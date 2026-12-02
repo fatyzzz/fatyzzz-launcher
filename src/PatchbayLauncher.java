@@ -687,7 +687,24 @@ public final class PatchbayLauncher {
     private JComponent topBar() {
         JPanel bar = new JPanel(new BorderLayout(16, 0));
         bar.setBackground(Theme.TITLE);
-        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), new EmptyBorder(11, 18, 11, 18)));
+        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), new EmptyBorder(Platform.MAC ? 8 : 11, Platform.MAC ? 88 : 18, Platform.MAC ? 8 : 11, 18)));
+        if (Platform.MAC) { // the bar is the window's title bar: the system's three buttons sit at its left, and it moves the window
+            java.awt.event.MouseAdapter move = new java.awt.event.MouseAdapter() {
+                private Point from;
+                @Override public void mousePressed(java.awt.event.MouseEvent e) { from = e.getLocationOnScreen(); }
+                @Override public void mouseDragged(java.awt.event.MouseEvent e) {
+                    if (from == null || frame.getExtendedState() != Frame.NORMAL) return;
+                    Point at = e.getLocationOnScreen(), w = frame.getLocation();
+                    frame.setLocation(w.x + at.x - from.x, w.y + at.y - from.y);
+                    from = at;
+                }
+                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                    if (e.getClickCount() == 2) frame.setExtendedState(frame.getExtendedState() == Frame.NORMAL ? Frame.MAXIMIZED_BOTH : Frame.NORMAL);
+                }
+            };
+            bar.addMouseListener(move);
+            bar.addMouseMotionListener(move);
+        }
 
         JLabel name = Theme.label("Patchbay Launcher", Theme.bold(14f), Theme.TEXT);
         JLabel version = Theme.label(VERSION, Theme.mono(11f), Theme.MUTED);
@@ -1357,6 +1374,11 @@ public final class PatchbayLauncher {
             Theme.seeThrough(root);
         }
         frame.setContentPane(root);
+        if (Platform.MAC) { // our top bar instead of the system's grey title strip
+            frame.getRootPane().putClientProperty("apple.awt.fullWindowContent", true);
+            frame.getRootPane().putClientProperty("apple.awt.transparentTitleBar", true);
+            frame.getRootPane().putClientProperty("apple.awt.windowTitleVisible", false);
+        }
         java.net.URL iconUrl = PatchbayLauncher.class.getResource("/icon-128.png");
         if (iconUrl != null) frame.setIconImage(new ImageIcon(iconUrl).getImage());
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
