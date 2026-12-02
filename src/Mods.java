@@ -694,7 +694,7 @@ final class Mods {
         private final JPanel batchBar = new Theme.Card(new FlowLayout(FlowLayout.LEFT, 8, 6), Theme.FRAME);
         private final JComponent batchRow = spaced(batchBar), problemRow = spaced(problemBar);
         private final JButton updateAllButton = Theme.button(" ", "secondary");
-        private final JButton selectAllButton = Theme.button(PatchbayLauncher.t("Zaznacz wszystko", "Select all"), "plain");
+        private final JButton selectAllButton = Theme.button(PatchbayLauncher.t("Zaznacz wszystko", "Select all"), "secondary");
         private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
         private final JLabel status = Theme.label(" ", Theme.text(14f), Theme.MUTED);
         /** The progress meter under the list. */
@@ -919,7 +919,6 @@ final class Mods {
                 }
             });
             table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_A, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), "selectAll");
-            selectAllButton.putClientProperty("small", true);
             selectAllButton.setToolTipText(PatchbayLauncher.t("Zaznacza wszystkie mody na tej liście (Cmd/Ctrl+A)", "Selects every mod in this list (Cmd/Ctrl+A)"));
             selectAllButton.addActionListener(e -> { table.requestFocusInWindow(); table.selectAll(); });
             // a click on a column's head sorts by it; a second click goes back to the order by status
