@@ -155,7 +155,16 @@ final class I18n {
         add("GitHub token (optional). The lists of releases are read from GitHub's pages, which have no hourly limit; the few questions left for GitHub's API are limited to 60 an hour without a token. A token with no permissions at all is enough (github.com → Settings → Developer settings → Personal access tokens). Kept in the launcher's settings, sent only to api.github.com.",
             "GitHub-Token (optional). Die Release-Listen werden von GitHubs Seiten gelesen, die kein Stundenlimit haben; die wenigen Fragen, die für GitHubs API bleiben, sind ohne Token auf 60 pro Stunde begrenzt. Ein Token ganz ohne Berechtigungen genügt (github.com → Settings → Developer settings → Personal access tokens). Es wird in den Einstellungen des Launchers gespeichert und nur an api.github.com gesendet.",
             "Jeton GitHub (facultatif). Les listes de versions sont lues sur les pages de GitHub, sans limite horaire ; les quelques questions qui restent pour l'API de GitHub sont limitées à 60 par heure sans jeton. Un jeton sans aucune autorisation suffit (github.com → Settings → Developer settings → Personal access tokens). Il est gardé dans les réglages du lanceur et envoyé uniquement à api.github.com.");
-        add("Selects every mod in this list (Cmd/Ctrl+A)", "Wählt alle Mods dieser Liste aus (Cmd/Strg+A)", "Sélectionne tous les mods de cette liste (Cmd/Ctrl+A)");
+        add("Click a column's head to sort; right-click to choose the columns", "Klicke auf einen Spaltenkopf zum Sortieren; Rechtsklick wählt die Spalten", "Cliquez sur un en-tête de colonne pour trier ; clic droit pour choisir les colonnes");
+        add("Your Bitwig and the active Patchbay", "Dein Bitwig und das aktive Patchbay", "Votre Bitwig et le Patchbay actif");
+        add("Updated", "Aktualisiert", "Mis à jour");
+        add("Compatibility", "Kompatibilität", "Compatibilité");
+        add("Native", "Nativ", "Natif");
+        add("Translated", "Übersetzt", "Traduit");
+        add("Not compatible", "Nicht kompatibel", "Incompatible");
+        add("Select every mod in this list, or clear the selection (Cmd/Ctrl+A, Esc)", "Alle Mods dieser Liste auswählen oder die Auswahl aufheben (Cmd/Strg+A, Esc)", "Sélectionner tous les mods de cette liste ou effacer la sélection (Cmd/Ctrl+A, Échap)");
+        add("Clear", "Aufheben", "Effacer");
+        add("Clear the selection (Esc)", "Auswahl aufheben (Esc)", "Effacer la sélection (Échap)");
         add("Download failed: HTTP ", "Download fehlgeschlagen: HTTP ", "Échec du téléchargement : HTTP ");
         add("The download is incomplete.", "Der Download ist unvollständig.", "Le téléchargement est incomplet.");
         add("The archive is damaged (unzip: ", "Das Archiv ist beschädigt (unzip: ", "L'archive est endommagée (unzip : ");
@@ -306,7 +315,6 @@ final class I18n {
         add("Switched on", "Eingeschaltet", "Activé");
         add("Switched off", "Ausgeschaltet", "Désactivé");
         add("switched off", "ausgeschaltet", "désactivé");
-        add("Click a column's head to sort", "Zum Sortieren auf einen Spaltenkopf klicken", "Cliquez sur un en-tête de colonne pour trier");
         add("1 mod needs attention", "1 Mod braucht Aufmerksamkeit", "1 mod demande votre attention");
         add("{n} mods need attention", "{n} Mods brauchen Aufmerksamkeit", "{n} mods demandent votre attention");
         add("Not installed", "Nicht installiert", "Non installés");
@@ -565,6 +573,7 @@ final class I18n {
         add("Copy", "Kopieren", "Copier");
         add("Paste", "Einfügen", "Coller");
         add("Select all", "Alles auswählen", "Tout sélectionner");
+        add("Clear selection ({n})", "Auswahl aufheben ({n})", "Effacer la sélection ({n})");
         add("Wait until the launcher finishes what it is doing.", "Warte, bis der Launcher fertig ist.", "Attendez que le lanceur ait terminé.");
         add("What's new", "Was ist neu", "Nouveautés");
         add("A new Patchbay Launcher version is available: ", "Eine neue Version von Patchbay Launcher ist verfügbar: ", "Une nouvelle version de Patchbay Launcher est disponible : ");

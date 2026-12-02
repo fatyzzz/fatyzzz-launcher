@@ -1162,27 +1162,16 @@ public final class Theme {
      * with a status line on the left and actions on the right. Any part may be null.
      */
     /**
-     * A section with a list, the same on every such tab: the title with the counts at the right of its line,
-     * an optional strip under it, the list beside its details (see split with tools), and the foot.
+     * A section with a list, the same on every such tab: an optional strip, the list beside its details (see split
+     * with tools), and the foot. No title and no counts line: the tab strip names the section and the side panel
+     * counts (title and stats are kept for the callers; stats may be null).
      */
     static JPanel listPage(String title, JLabel stats, JComponent strip, JComponent body, JComponent footLeft, JComponent footRight) {
-        stats.setFont(mono(12f));
-        stats.setHorizontalAlignment(SwingConstants.RIGHT);
-        JPanel titleLine = new JPanel(new BorderLayout(16, 0));
-        titleLine.setOpaque(false);
-        titleLine.add(rack() ? label(title.toUpperCase(Locale.ROOT), engraved(bold(17f)), ACCENT) : label(title, bold(20f), TEXT), BorderLayout.WEST);
-        titleLine.add(stats, BorderLayout.CENTER);
-        JPanel top = new JPanel(new BorderLayout(0, 10));
-        top.setOpaque(false);
-        top.add(titleLine, BorderLayout.NORTH);
-        if (strip != null) top.add(strip, BorderLayout.SOUTH);
         JPanel all = new JPanel(new BorderLayout(0, 10));
         all.setOpaque(false);
-        all.add(top, BorderLayout.NORTH);
+        if (strip != null) all.add(strip, BorderLayout.NORTH);
         all.add(body, BorderLayout.CENTER);
         JPanel p = page(title, null, null, all, footLeft, footRight);
-        // page() adds its own title line: this layout has the title in its first row instead
-        p.remove(((BorderLayout) p.getLayout()).getLayoutComponent(BorderLayout.NORTH));
         ((JComponent) ((BorderLayout) p.getLayout()).getLayoutComponent(BorderLayout.CENTER)).setBorder(
             new EmptyBorder(16, 18, footLeft == null && footRight == null ? 18 : 0, 18));
         return p;
@@ -1241,7 +1230,6 @@ public final class Theme {
         int tall = Math.max(overList.getPreferredSize().height, overDetails.getPreferredSize().height);
         overList.setPreferredSize(new Dimension(overList.getPreferredSize().width, tall));
         overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall));
-        JPanel underDetails = new JPanel(new BorderLayout());
         // the details are never narrower than the keys under them (their words change: counts, language), so none is cut off
         JPanel right = new JPanel(new BorderLayout(0, 10)) {
             @Override public Dimension getMinimumSize() {
@@ -1251,19 +1239,44 @@ public final class Theme {
         right.setOpaque(false);
         right.add(overDetails, BorderLayout.NORTH);
         right.add(details, BorderLayout.CENTER);
-        JPanel underList = new JPanel(new BorderLayout(12, 0));
-        underList.setOpaque(false);
-        if (status != null) underList.add(status, BorderLayout.CENTER);
-        if (listActions != null) underList.add(listActions, BorderLayout.EAST);
-        underDetails.setOpaque(false);
-        if (detailsActions != null) underDetails.add(detailsActions, BorderLayout.EAST);
-        if (listKeys != null) underList.add(listKeys, BorderLayout.WEST);
-        int low = Math.max(32, Math.max(underList.getPreferredSize().height, underDetails.getPreferredSize().height));
-        underList.setPreferredSize(new Dimension(underList.getPreferredSize().width, low));
-        underDetails.setPreferredSize(new Dimension(underDetails.getPreferredSize().width, low));
-        left.add(underList, BorderLayout.SOUTH);
-        right.add(underDetails, BorderLayout.SOUTH);
+        // the rows under the list and the details take no room while they have nothing to show (no status, no key, no meter)
+        JPanel[] under = new JPanel[2];
+        for (int i = 0; i < 2; i++) {
+            int gap = i == 0 ? 12 : 0;
+            under[i] = new JPanel(new BorderLayout(gap, 0)) {
+                @Override public Dimension getPreferredSize() {
+                    if (!live(under[0]) && !live(under[1])) return new Dimension(0, 0);
+                    Dimension a = under[0].getLayout().preferredLayoutSize(under[0]), b = under[1].getLayout().preferredLayoutSize(under[1]);
+                    return new Dimension(super.getPreferredSize().width, Math.max(a.height, b.height));
+                }
+            };
+            under[i].setOpaque(false);
+            under[i].setBorder(new EmptyBorder(10, 0, 0, 0));
+        }
+        if (status != null) under[0].add(status, BorderLayout.CENTER);
+        if (listActions != null) under[0].add(listActions, BorderLayout.EAST);
+        if (listKeys != null) under[0].add(listKeys, BorderLayout.WEST);
+        if (detailsActions != null) under[1].add(detailsActions, BorderLayout.EAST);
+        ((BorderLayout) left.getLayout()).setVgap(0);
+        ((BorderLayout) right.getLayout()).setVgap(0);
+        overList.setBorder(new EmptyBorder(0, 0, 10, 0));
+        overDetails.setBorder(new EmptyBorder(0, 0, 10, 0));
+        overList.setPreferredSize(new Dimension(overList.getPreferredSize().width, tall + 10));
+        overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall + 10));
+        left.add(under[0], BorderLayout.SOUTH);
+        right.add(under[1], BorderLayout.SOUTH);
         return split(left, right);
+    }
+
+    /** True when a part has something to show: it is visible and, for a label, says something; for a panel, one of its parts does. */
+    private static boolean live(Component c) {
+        if (!c.isVisible()) return false;
+        if (c instanceof JLabel l) return l.getIcon() != null || (l.getText() != null && !l.getText().isBlank());
+        if (c instanceof Container box && !(c instanceof AbstractButton) && !(c instanceof JComboBox) && box.getComponentCount() > 0) {
+            for (Component part : box.getComponents()) if (live(part)) return true;
+            return false;
+        }
+        return !(c instanceof JPanel p) || p.getComponentCount() > 0;
     }
 
     /**
@@ -1448,10 +1461,8 @@ public final class Theme {
         JPanel titles = new JPanel();
         titles.setOpaque(false);
         titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
-        JLabel t = rack() ? label(title.toUpperCase(Locale.ROOT), engraved(bold(17f)), ACCENT) : label(title, bold(20f), TEXT);
-        titles.add(t);
+        // no big title: the tab strip already names the section
         if (subtitle != null) {
-            titles.add(Box.createVerticalStrut(3));
             if (subtitle instanceof JLabel l && l.getClientProperty("prose") == null) l.setFont(mono(12f));
             titles.add(subtitle);
         }
@@ -1462,11 +1473,11 @@ public final class Theme {
             right.add(actions, BorderLayout.SOUTH);
             head.add(right, BorderLayout.EAST);
         }
-        p.add(head, BorderLayout.NORTH);
+        if (subtitle != null || actions != null) p.add(head, BorderLayout.NORTH);
         if (body != null) {
             JPanel wrap = new JPanel(new BorderLayout());
             wrap.setOpaque(false);
-            wrap.setBorder(new EmptyBorder(0, 18, footLeft == null && footRight == null ? 18 : 0, 18));
+            wrap.setBorder(new EmptyBorder(subtitle != null || actions != null ? 0 : 16, 18, footLeft == null && footRight == null ? 18 : 0, 18));
             wrap.add(body, BorderLayout.CENTER);
             p.add(wrap, BorderLayout.CENTER);
         }

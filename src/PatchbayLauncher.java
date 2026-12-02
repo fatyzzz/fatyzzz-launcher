@@ -527,6 +527,18 @@ public final class PatchbayLauncher {
     private final JLabel installedLabel = Theme.label(" ", Theme.text(14f), Theme.MUTED);
     private final JLabel latestLabel = Theme.label(" ", Theme.bold(16f), Theme.TEXT);
     private final JLabel activeLabel = Theme.label(" ", Theme.mono(12f), Theme.MUTED);
+    private String activeText = "", bitwigText = "";
+
+    /** The Mods tab knows the user's Bitwig: it stands beside the active Patchbay, left of Start. */
+    private void bitwigShown(String text) {
+        bitwigText = text;
+        showActive();
+    }
+
+    private void showActive() {
+        String both = bitwigText.isEmpty() || activeText.isEmpty() ? bitwigText + activeText : bitwigText + "   " + activeText;
+        activeLabel.setText(both.isEmpty() ? " " : both);
+    }
     private final JComboBox<String> versionBox = new JComboBox<>();
     private final JButton installButton = Theme.button(" ", "primary");
     private final JButton restoreButton = Theme.button(t("Przywróć mody Patchbay", "Restore Patchbay's mods"), "secondary");
@@ -541,7 +553,7 @@ public final class PatchbayLauncher {
     private final CardLayout cards = new CardLayout();
     private final JPanel content = new JPanel(cards);
     private final Map<String, JButton> nav = new LinkedHashMap<>();
-    private final Mods.Panel modsPanel = new Mods.Panel(this::modUpdatesFound, this::modsChanged);
+    private final Mods.Panel modsPanel = new Mods.Panel(this::modUpdatesFound, this::modsChanged, this::bitwigShown);
     private final Devices.Panel devicesPanel = new Devices.Panel();
     private final Themes.Panel themesPanel = new Themes.Panel();
     private final Sources.Panel sourcesPanel = new Sources.Panel(this::sourcesChanged, this::newSourcesFound);
@@ -715,7 +727,7 @@ public final class PatchbayLauncher {
         middle.add(tabs);
         bar.add(middle, BorderLayout.CENTER);
 
-        activeLabel.setToolTipText(t("Aktywny Patchbay", "Active Patchbay"));
+        activeLabel.setToolTipText(t("Twój Bitwig i aktywny Patchbay", "Your Bitwig and the active Patchbay"));
         bar.add(Theme.row(12, activeLabel, startButton), BorderLayout.EAST);
         ((JPanel) bar.getComponent(bar.getComponentCount() - 1)).setLayout(new GridBagLayout());
         // narrow windows (and longer words in German or French) drop the extras first
@@ -1426,7 +1438,8 @@ public final class PatchbayLauncher {
             ? t("Patchbay nie jest jeszcze zainstalowany.", "Patchbay isn't installed yet.")
             : t("Zainstalowana wersja: ", "Installed version: ") + cur)
             + " · " + t("Źródło: ", "Source: ") + Sources.patchbay().repo());
-        activeLabel.setText(cur == null ? " " : "BML " + cur);
+        activeText = cur == null ? "" : "BML " + cur;
+        showActive();
         refreshButtons();
     }
 
