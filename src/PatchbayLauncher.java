@@ -387,12 +387,41 @@ public final class PatchbayLauncher {
     private final CardLayout cards = new CardLayout();
     private final JPanel content = new JPanel(cards);
     private final Map<String, JButton> nav = new LinkedHashMap<>();
-    private final Mods.Panel modsPanel = new Mods.Panel(this::modUpdatesFound);
+    private final Mods.Panel modsPanel = new Mods.Panel(this::modUpdatesFound, this::modsChanged);
     private final Devices.Panel devicesPanel = new Devices.Panel();
     private final Themes.Panel themesPanel = new Themes.Panel();
     private final Sources.Panel sourcesPanel = new Sources.Panel(this::sourcesChanged, this::newSourcesFound);
     private List<Release> releases = List.of();
     private boolean busy;
+
+    /** Mods switched, installed, updated or removed in this window: Bitwig takes them up when it next starts. */
+    private int pendingChanges;
+    /** Bitwig was found running the last time the launcher looked (after a change, and when the window comes to the front). */
+    private boolean bitwigSeen;
+
+    private void modsChanged(int count) {
+        pendingChanges += count;
+        showPending();
+        lookForBitwig();
+    }
+
+    /** "Start Patchbay", with the changes waiting; "Restart Bitwig" when it is known to be running without them. */
+    private void showPending() {
+        String changes = pendingChanges == 1 ? t("1 zmiana", "1 change") : t("zmiany: {n}", "{n} changes").replace("{n}", String.valueOf(pendingChanges));
+        startButton.setText(pendingChanges == 0 ? t("Uruchom Patchbay", "Start Patchbay")
+            : (bitwigSeen ? t("Uruchom Bitwig ponownie", "Restart Bitwig") : t("Uruchom Patchbay", "Start Patchbay")) + " · " + changes);
+        startButton.setToolTipText(pendingChanges == 0 ? null : bitwigSeen
+            ? t("Bitwig działa bez tych zmian: zamknij go i uruchom Patchbay.", "Bitwig is running without these changes: quit it and start Patchbay.")
+            : t("Zmiany w modach zadziałają po uruchomieniu Patchbay.", "The mod changes take effect when Patchbay starts."));
+    }
+
+    private void lookForBitwig() {
+        if (pendingChanges == 0) return;
+        new Thread(() -> {
+            boolean running = bitwigRunning();
+            SwingUtilities.invokeLater(() -> { bitwigSeen = running; showPending(); });
+        }, "bitwig-look").start();
+    }
 
     private void modUpdatesFound(int updates) {
         JButton b = nav.get("mods");
@@ -1145,6 +1174,7 @@ public final class PatchbayLauncher {
         }
         frame.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override public void windowClosing(java.awt.event.WindowEvent e) { saveWindow(); }
+            @Override public void windowActivated(java.awt.event.WindowEvent e) { lookForBitwig(); }
         });
         frame.addComponentListener(new java.awt.event.ComponentAdapter() {
             private void note() { if (frame.getExtendedState() == Frame.NORMAL) normalBounds = frame.getBounds(); }
@@ -1792,6 +1822,15 @@ public final class PatchbayLauncher {
                 "the mods a Patchbay install came with are read from BUILD-INFO.json, missing ones found");
             check(copyMissingBundled(fresh, inst).equals(List.of("gone")) && "mine".equals(Files.readString(inst.resolve("mods/kept/mod.json")))
                 && missingBundled(inst).isEmpty(), "restoring Patchbay's mods adds only the missing ones, nothing overwritten");
+            {
+                Map<String, Object> sound = Mods.Json.object(Mods.Json.parse("{\"mod\":{\"id\":\"a-mod\",\"version\":\"1.0.0\"},\"built_against\":{\"bitwig_version\":\"6.0\"},\"targets\":{}}"));
+                Map<String, Object> noTargets = Mods.Json.object(Mods.Json.parse("{\"mod\":{\"id\":\"a-mod\",\"version\":\"1.0.0\"},\"built_against\":{\"bitwig_version\":\"6.0\"}}"));
+                check(Mods.manifestFault(sound, "a-mod") == null && Mods.manifestFault(noTargets, "a-mod") != null && Mods.manifestFault(sound, "b-mod") != null
+                    && Mods.manifestFault(null, "a-mod") != null, "manifest check: sound, no targets, wrong folder, unreadable");
+                Map<String, Mods.Installed> have = Map.of("lib", new Mods.Installed("lib", "Lib", "1.2.0"));
+                check(Mods.met(new Mods.Requirement("lib", "1.0.0"), have) && Mods.met(new Mods.Requirement("lib", null), have)
+                    && !Mods.met(new Mods.Requirement("lib", "1.3.0"), have) && !Mods.met(new Mods.Requirement("gone", null), have), "requirement met: version, any, too old, absent");
+            }
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);
