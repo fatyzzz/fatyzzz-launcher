@@ -55,7 +55,7 @@ Windows Security (Defender) may wrongly flag the launcher or Patchbay: neither i
 
 Built-in sources: [shaboogen-dev/Patchbay](https://github.com/shaboogen-dev/Patchbay), [shaboogen-dev/Mods](https://github.com/shaboogen-dev/Mods), [polarity/bitwig-mods](https://github.com/polarity/bitwig-mods), [polarity/bitwig-devices](https://github.com/polarity/bitwig-devices), [csabacsaba/bw6themes](https://github.com/csabacsaba/bw6themes). The theme source is borrowed for now, mainly to test the Themes section (MIT licence; its author hasn't been asked yet, so thanks to csabacsaba), and may change.
 
-GitHub allows 60 requests an hour without signing in; the launcher caches what it can, and the connection lamp says when the limit is reached.
+Release lists are read from GitHub's own pages (the releases feed and each release's file list), which have no hourly limit; the few questions left for GitHub's API (a repository's file list, the topic search) are limited to 60 an hour without a token. An optional GitHub token (Settings, or `GITHUB_TOKEN` / `GH_TOKEN`, or the `gh` tool when signed in) raises that to 5000; it is sent to api.github.com only. The status line says when GitHub can't be reached or the limit is used up.
 
 ## For mod authors
 

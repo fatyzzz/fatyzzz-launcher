@@ -1214,7 +1214,7 @@ public final class Theme {
     /**
      * The list beside its details with a row of controls over each and a row under each, so the controls follow
      * the divider: over the list, tools at its left and atListEdge (Tick all) at its right edge; over the details,
-     * atEdge (Refresh) at the window's edge. Under the list, the connection key and listKeys (ON / OFF) at its left,
+     * atEdge (Refresh) at the window's edge. Under the list, listKeys at its left,
      * the status beside them and listActions ending at the list's right edge; under the details, detailsActions
      * ending at the window's edge.
      */
@@ -1257,69 +1257,13 @@ public final class Theme {
         if (listActions != null) underList.add(listActions, BorderLayout.EAST);
         underDetails.setOpaque(false);
         if (detailsActions != null) underDetails.add(detailsActions, BorderLayout.EAST);
-        underList.add(listKeys == null ? connectionKey() : row(8, connectionKey(), listKeys), BorderLayout.WEST);
-        int low = Math.max(underList.getPreferredSize().height, underDetails.getPreferredSize().height);
+        if (listKeys != null) underList.add(listKeys, BorderLayout.WEST);
+        int low = Math.max(32, Math.max(underList.getPreferredSize().height, underDetails.getPreferredSize().height));
         underList.setPreferredSize(new Dimension(underList.getPreferredSize().width, low));
         underDetails.setPreferredSize(new Dimension(underDetails.getPreferredSize().width, low));
         left.add(underList, BorderLayout.SOUTH);
         right.add(underDetails, BorderLayout.SOUTH);
         return split(left, right);
-    }
-
-    /**
-     * The connection key on the lower bar, like Start: a lamp and a word. Lit "Online" while GitHub answers,
-     * grey "Offline" when it can't be reached (the kept lists are shown), red "GitHub limit" while GitHub holds
-     * requests back; the tooltip says how many requests are left or when they come back. A click asks again,
-     * with a request that doesn't count against the limit.
-     */
-    static JButton connectionKey() {
-        String[] words = { "Online", "Offline", PatchbayLauncher.t("Limit GitHuba", "GitHub limit"), "GitHub" };
-        JButton b = new JButton("") {
-            /** As wide as its longest word, so the keys beside it stay put when the state changes. */
-            @Override public Dimension getPreferredSize() {
-                Dimension d = super.getPreferredSize();
-                FontMetrics fm = getFontMetrics(rack() ? engraved(getFont()) : getFont());
-                String now = rack() ? getText().toUpperCase(Locale.ROOT) : getText();
-                int widest = 0;
-                for (String w : words) widest = Math.max(widest, fm.stringWidth(rack() ? w.toUpperCase(Locale.ROOT) : w));
-                return new Dimension(d.width + widest - fm.stringWidth(now), d.height);
-            }
-        };
-        b.putClientProperty("kind", "secondary");
-        b.updateUI();
-        Runnable show = () -> {
-            Connection.State s = Connection.state();
-            Color lamp = switch (s) { case ONLINE -> ACCENT; case LIMIT -> FAULT; default -> rack() ? new Color(0x2A2B2D) : DIM; };
-            b.setIcon(new Lamp(lamp, s == Connection.State.ONLINE || s == Connection.State.LIMIT));
-            b.setText(words[switch (s) { case ONLINE -> 0; case OFFLINE -> 1; case LIMIT -> 2; default -> 3; }]);
-            String left = Connection.remaining() >= 0 && Connection.limit() > 0
-                ? PatchbayLauncher.t(" Zostało ", " ") + Connection.remaining() + PatchbayLauncher.t(" z ", " of ") + Connection.limit()
-                    + PatchbayLauncher.t(" zapytań na tę godzinę.", " requests left this hour.") : "";
-            String back = Connection.reset() > 0 ? java.time.LocalTime.ofInstant(java.time.Instant.ofEpochSecond(Connection.reset()),
-                java.time.ZoneId.systemDefault()).withNano(0).withSecond(0).toString() : "?";
-            b.setToolTipText(switch (s) {
-                case ONLINE -> PatchbayLauncher.t("GitHub odpowiada.", "GitHub answers.") + left;
-                case OFFLINE -> PatchbayLauncher.t("Brak połączenia z GitHubem: Launcher pokazuje zapamiętane listy.",
-                    "GitHub can't be reached: the launcher shows the lists it kept.");
-                case LIMIT -> PatchbayLauncher.t("GitHub wstrzymał zapytania (limit na godzinę) do ", "GitHub holds requests back (hourly limit) until ") + back
-                    + PatchbayLauncher.t(". Do tego czasu Launcher pokazuje zapamiętane listy.", ". Until then the launcher shows the lists it kept.");
-                default -> PatchbayLauncher.t("Jeszcze nie pytano GitHuba.", "GitHub hasn't been asked yet.");
-            } + PatchbayLauncher.t(" Kliknij, żeby sprawdzić teraz.", " Click to check now."));
-            b.setVisible(s == Connection.State.OFFLINE || s == Connection.State.LIMIT); // nothing to say while GitHub answers
-            b.getAccessibleContext().setAccessibleName(b.getText());
-            b.revalidate();
-            b.repaint();
-        };
-        show.run();
-        Connection.onChange(() -> SwingUtilities.invokeLater(show));
-        b.addActionListener(e -> {
-            b.setEnabled(false);
-            new Thread(() -> {
-                Connection.check();
-                SwingUtilities.invokeLater(() -> b.setEnabled(true));
-            }, "connection-check").start();
-        });
-        return b;
     }
 
     /**

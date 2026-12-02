@@ -315,6 +315,11 @@ final class Mods {
             if (Files.exists(Path.of(offline, repo.replace('/', '_') + ".gone"))) throw new PatchbayLauncher.Gone(repo); // offline test: a deleted repository
             return List.of(Files.readString(Path.of(offline, repo.replace('/', '_') + ".json")));
         }
+        try {
+            return List.of(PatchbayLauncher.webReleases(repo)); // GitHub's pages, not counted against the API's hourly limit
+        } catch (PatchbayLauncher.Gone gone) {
+            throw gone;
+        } catch (IOException | RuntimeException unreadable) { /* the API, as before */ }
         List<String> pages = new ArrayList<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
             String json;
@@ -363,26 +368,38 @@ final class Mods {
      * repository, withdrawn the ones their author withdrew (withdrawn.json) with the reason.
      */
     static Map<String, Available> fetchCatalog(Set<String> removed, Map<String, String> withdrawn) throws IOException {
+        return fetchCatalog(removed, withdrawn, null);
+    }
+
+    /** As above; the sources are asked together, and soFar (may be null) gets the catalogue each time one of them has answered. */
+    static Map<String, Available> fetchCatalog(Set<String> removed, Map<String, String> withdrawn, java.util.function.Consumer<Map<String, Available>> soFar) throws IOException {
         Map<String, Available> all = new TreeMap<>();
-        IOException failure = null;
+        IOException[] failure = { null };
         String offline = System.getProperty("launcher.fixtures"); // offline test: <repo name>.json files in this folder
-        for (Sources.Source src : Sources.enabled(Sources.MODS)) {
+        PatchbayLauncher.each(Sources.enabled(Sources.MODS), src -> {
             String repo = src.repo();
             try {
                 Set<String> inRepo = modFolders(repo, offline);
-                withdrawn.putAll(Sources.withdrawn(repo, "mods"));
-                for (String json : releasePages(repo, offline))
-                    for (Available a : parseCatalog(json, repo, Sources.glob(src.filter())).values()) {
+                Map<String, String> pulled = Sources.withdrawn(repo, "mods");
+                List<Available> found = new ArrayList<>();
+                for (String json : releasePages(repo, offline)) found.addAll(parseCatalog(json, repo, Sources.glob(src.filter())).values());
+                synchronized (all) {
+                    withdrawn.putAll(pulled);
+                    for (Available a : found) {
                         if (inRepo != null && !inRepo.contains(a.id())) removed.add(a.id());
                         merge(all, a);
                     }
+                    if (soFar != null) soFar.accept(new TreeMap<>(all));
+                }
                 Sources.answered(Sources.MODS, repo, null);
             } catch (IOException | RuntimeException ex) {
-                failure = ex instanceof IOException io ? io : new IOException(repo + ": " + ex.getMessage());
-                Sources.answered(Sources.MODS, repo, failure);
+                IOException io = ex instanceof IOException i ? i : new IOException(repo + ": " + ex.getMessage());
+                synchronized (all) { failure[0] = io; }
+                Sources.answered(Sources.MODS, repo, io);
             }
-        }
-        if (all.isEmpty() && failure != null) throw failure;
+            return repo;
+        });
+        if (all.isEmpty() && failure[0] != null) throw failure[0];
         return all;
     }
 
@@ -677,6 +694,7 @@ final class Mods {
         private final JPanel batchBar = new Theme.Card(new FlowLayout(FlowLayout.LEFT, 8, 6), Theme.FRAME);
         private final JComponent batchRow = spaced(batchBar), problemRow = spaced(problemBar);
         private final JButton updateAllButton = Theme.button(" ", "secondary");
+        private final JButton selectAllButton = Theme.button(PatchbayLauncher.t("Zaznacz wszystko", "Select all"), "plain");
         private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
         private final JLabel status = Theme.label(" ", Theme.text(14f), Theme.MUTED);
         /** The progress meter under the list. */
@@ -900,6 +918,10 @@ final class Mods {
                     if (!busy) switchMods(mine, mine.stream().noneMatch(r -> switchedOn.contains(r.id())));
                 }
             });
+            table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_A, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), "selectAll");
+            selectAllButton.putClientProperty("small", true);
+            selectAllButton.setToolTipText(PatchbayLauncher.t("Zaznacza wszystkie mody na tej liście (Cmd/Ctrl+A)", "Selects every mod in this list (Cmd/Ctrl+A)"));
+            selectAllButton.addActionListener(e -> { table.requestFocusInWindow(); table.selectAll(); });
             // a click on a column's head sorts by it; a second click goes back to the order by status
             table.getTableHeader().addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mouseClicked(java.awt.event.MouseEvent e) {
@@ -945,12 +967,12 @@ final class Mods {
             list.setOpaque(false);
             list.add(bars, BorderLayout.NORTH);
             list.add(Theme.framed(table), BorderLayout.CENTER);
-            JComponent body = Theme.split(tools, updateAllButton, SidePanel.beside(side, list), Theme.row(8, bitwigLabel, bitwigBox), refreshButton, details,
+            JComponent body = Theme.split(tools, Theme.row(8, selectAllButton, updateAllButton), SidePanel.beside(side, list), Theme.row(8, bitwigLabel, bitwigBox), refreshButton, details,
                 status, null, null, leds);
             add(Theme.listPage(PatchbayLauncher.t("Mody", "Mods"), subtitle, null, body, null, null), BorderLayout.CENTER);
 
             updateAllButton.addActionListener(e -> installRows(all.stream().filter(r -> r.rank() == 0 && !unavailable(r)).toList()));
-            refreshButton.addActionListener(e -> reload());
+            refreshButton.addActionListener(e -> { PatchbayLauncher.refreshNow(); reload(); });
             updateAllButton.setVisible(false);
             showSelected();
             refreshButtons();
@@ -1258,13 +1280,11 @@ final class Mods {
             int run = ++infoRun;
             List<Available> todo = new ArrayList<>(catalog.values());
             Path mods = modsDir();
-            new Thread(() -> {
-                for (Available a : todo) {
-                    if (run != infoRun) return;
-                    if (infos.containsKey(a.id())) continue;
-                    Info info = mods == null ? null : infoOf(readManifest(mods.resolve(a.id()).resolve("mod.json")));
-                    if (info == null) info = fetchInfo(a);
-                    if (info == null) continue;
+            new Thread(() -> PatchbayLauncher.each(todo, a -> {
+                    if (run != infoRun || infos.containsKey(a.id())) return a;
+                    Info local = mods == null ? null : infoOf(readManifest(mods.resolve(a.id()).resolve("mod.json")));
+                    Info info = local != null ? local : fetchInfo(a);
+                    if (info == null) return a;
                     infos.put(a.id(), info);
                     SwingUtilities.invokeLater(() -> {
                         for (int r = 0; r < rows.size(); r++) {
@@ -1274,8 +1294,8 @@ final class Mods {
                         }
                         refilterSoon.restart();
                     });
-                }
-            }, "mods-info").start();
+                    return a;
+            }), "mods-info").start();
         }
 
         /** Fetches the catalogue again and rebuilds the list. */
@@ -1289,13 +1309,18 @@ final class Mods {
                 return;
             }
             setBusy(true, PatchbayLauncher.t("Pobieranie listy modów…", "Loading the mod list…"));
+            boolean first = catalog.isEmpty(); // nothing shown yet: each source's mods appear as it answers
             new Thread(() -> {
                 try {
                     String version = Compat.norm(Platform.bitwigVersion());
                     Set<String> gone = new HashSet<>();
                     Map<String, String> pulled = new HashMap<>();
-                    Map<String, Available> found = fetchCatalog(gone, pulled);
-                    SwingUtilities.invokeLater(() -> { detectedBitwig = version; detecting = false; catalog = found; removed = gone; withdrawn = pulled; rebuild(); setBusy(false, ""); loadInfos(); reloadIfAsked(); SwingUtilities.invokeLater(this::askAboutGone); });
+                    Map<String, Available> found = fetchCatalog(gone, pulled, part -> {
+                        Set<String> goneNow = new HashSet<>(gone);
+                        Map<String, String> pulledNow = new HashMap<>(pulled);
+                        SwingUtilities.invokeLater(() -> { if (busy && first) { catalog = part; removed = goneNow; withdrawn = pulledNow; rebuild(); } });
+                    });
+                    SwingUtilities.invokeLater(() -> { detectedBitwig = version; detecting = false; catalog = found; removed = gone; withdrawn = pulled; rebuild(); setBusy(false, Connection.trouble()); loadInfos(); reloadIfAsked(); SwingUtilities.invokeLater(this::askAboutGone); });
                 } catch (IOException ex) {
                     SwingUtilities.invokeLater(() -> { rebuild(); setBusy(false, ex.getMessage()); reloadIfAsked(); });
                 }
@@ -1533,6 +1558,7 @@ final class Mods {
             batchBar.repaint();
             updateAllButton.setEnabled(ready);
             refreshButton.setEnabled(!busy);
+            selectAllButton.setEnabled(rows.size() > 1 && chosen.size() < rows.size());
             table.repaint();
         }
 

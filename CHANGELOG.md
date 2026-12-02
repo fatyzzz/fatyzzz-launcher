@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (ux-rework)
+
+- **Mods tab reworked:** one switch per row (or Install), two-line rows with the description, one Version column with an inline Update, all filters in the left sidebar (Installed, Updates, Problems, Not installed, Favourites, then the categories), a banner for mods that need attention, a fuller details card, batch actions in a bar when two or more mods are selected, Select all (Cmd/Ctrl+A), Cmd/Ctrl+F for search, Space for the switch.
+- **Start button shows pending changes** ("Restart Bitwig · 3 changes" when Bitwig is running).
+- **Dark mode in the Minimal Dark look** with the Lato font (replaces the rack look); light mode gets the same layout.
+- **No more GitHub hourly limit for release lists:** they are read from GitHub's pages (releases feed and each release's file list) instead of the API, with the API as a fallback. Sources are asked eight at a time and mods appear as each source answers; an answer less than five minutes old is reused unless Refresh is pressed.
+- **Optional GitHub token** (Settings, `GITHUB_TOKEN` / `GH_TOKEN`, or the `gh` tool) for the API requests that remain; sent to api.github.com only.
+- **The connection lamp is gone:** the status line says when GitHub can't be reached or the limit is used up.
+
 ## 0.9.9
 
 - **Author filter shows the real author:** in Mods, the author comes from the mod itself (the `author` field of its `mod.json`); in Devices, from the device file (its maker, read from the first kilobyte, which doesn't count against GitHub's limit, and remembered). The GitHub account of the source is used only when the mod or device doesn't name an author. Details and Search use the same author.

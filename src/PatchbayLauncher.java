@@ -24,7 +24,6 @@ import java.util.zip.ZipEntry;
 public final class PatchbayLauncher {
     static final String VERSION = "0.9.9";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
-    static String api() { return "https://api.github.com/repos/" + Sources.patchbay().repo() + "/releases?per_page=100"; }
     static String t(String pl, String en) { return I18n.t(pl, en); }
 
     record Release(String tag, String version, String url) { }
@@ -136,11 +135,144 @@ public final class PatchbayLauncher {
         return out;
     }
 
+    // ---------- release lists without GitHub's API (which allows 60 requests an hour) ----------
+
+    /** Eight requests at a time: the sources, and each one's releases, are asked together rather than one by one. */
+    private static final java.util.concurrent.ForkJoinPool POOL = new java.util.concurrent.ForkJoinPool(8);
+
+    /** f for every item, eight at a time, in the items' order. Safe to nest: a waiting task works on the others. */
+    static <T, R> List<R> each(Collection<T> items, java.util.function.Function<T, R> f) {
+        if (java.util.concurrent.ForkJoinTask.inForkJoinPool()) return items.parallelStream().map(f).toList();
+        try {
+            return POOL.submit(() -> items.parallelStream().map(f).toList()).get();
+        } catch (InterruptedException stop) {
+            Thread.currentThread().interrupt();
+            throw new UncheckedIOException(new IOException("interrupted"));
+        } catch (java.util.concurrent.ExecutionException ex) {
+            if (ex.getCause() instanceof RuntimeException run) throw run;
+            throw new IllegalStateException(ex.getCause());
+        }
+    }
+
+    /**
+     * A repository's releases in the shape of GitHub's API answer (tag_name, html_url, published_at, assets with
+     * name, browser_download_url, digest, created_at), read from its pages instead: they are not counted
+     * against the API's hourly limit. The API is asked only when the pages can't be read.
+     */
+    static String releasesJson(String repo) throws IOException {
+        try {
+            return webReleases(repo);
+        } catch (Gone gone) {
+            throw gone;
+        } catch (IOException | RuntimeException ex) {
+            return httpText("https://api.github.com/repos/" + repo + "/releases?per_page=100");
+        }
+    }
+
+    /** Releases in the feed per page, and how many pages at most (as many releases as the API route reads). */
+    private static final int FEED_PAGE = 10, FEED_PAGES = 50;
+
+    /** The feed (releases.atom, ten a page) names the releases; each one's files come from its expanded_assets page. */
+    static String webReleases(String repo) throws IOException {
+        List<String[]> releases = new ArrayList<>();
+        String after = "";
+        for (int page = 0; page < FEED_PAGES; page++) {
+            List<String[]> found = parseFeed(httpText("https://github.com/" + repo + "/releases.atom" + after));
+            releases.addAll(found);
+            if (found.size() < FEED_PAGE) break;
+            after = "?after=" + found.get(found.size() - 1)[0];
+        }
+        try {
+            return Mods.Json.write(each(releases, r -> {
+                try {
+                    Map<String, Object> release = new LinkedHashMap<>();
+                    release.put("tag_name", java.net.URLDecoder.decode(r[0], StandardCharsets.UTF_8));
+                    release.put("html_url", "https://github.com/" + repo + "/releases/tag/" + r[0]);
+                    release.put("published_at", r[1]);
+                    release.put("assets", parseAssets(httpText("https://github.com/" + repo + "/releases/expanded_assets/" + r[0])));
+                    return release;
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            }));
+        } catch (UncheckedIOException ex) {
+            throw ex.getCause();
+        }
+    }
+
+    private static final Pattern FEED_TAG = Pattern.compile("<link[^>]*href=\"[^\"]*/releases/tag/([^\"]+)\""),
+        FEED_DATE = Pattern.compile("<updated>([^<]+)</updated>"),
+        ASSET_LINK = Pattern.compile("href=\"(/[^\"]+/releases/download/[^\"]+)\""),
+        ASSET_DIGEST = Pattern.compile("(sha256:[0-9a-f]{64})"), ASSET_DATE = Pattern.compile("datetime=\"([^\"]+)\"");
+
+    /** The releases in one page of a releases.atom feed: the tag as it stands in the address, and the date. */
+    static List<String[]> parseFeed(String xml) throws IOException {
+        if (!xml.contains("<feed")) throw new IOException("not a release feed");
+        List<String[]> out = new ArrayList<>();
+        String[] entries = xml.split("<entry>");
+        for (int i = 1; i < entries.length; i++) {
+            Matcher tag = FEED_TAG.matcher(entries[i]), date = FEED_DATE.matcher(entries[i]);
+            if (!tag.find()) throw new IOException("a release without a tag in the feed");
+            out.add(new String[] { tag.group(1), date.find() ? date.group(1) : "" });
+        }
+        return out;
+    }
+
+    /** The files of one release, from its expanded_assets page: one list item per file, with its digest and date. */
+    static List<Object> parseAssets(String html) {
+        List<Object> out = new ArrayList<>();
+        for (String item : html.split("<li ")) {
+            Matcher link = ASSET_LINK.matcher(item);
+            if (!link.find()) continue;
+            String href = link.group(1).replace("&amp;", "&");
+            Map<String, Object> asset = new LinkedHashMap<>();
+            asset.put("name", java.net.URLDecoder.decode(href.substring(href.lastIndexOf('/') + 1).replace("+", "%2B"), StandardCharsets.UTF_8));
+            asset.put("browser_download_url", "https://github.com" + href);
+            Matcher digest = ASSET_DIGEST.matcher(item), date = ASSET_DATE.matcher(item);
+            if (digest.find()) asset.put("digest", digest.group(1));
+            if (date.find()) asset.put("created_at", date.group(1));
+            out.add(asset);
+        }
+        return out;
+    }
+
+    /** --compare-releases owner/repo...: the release list read from the pages against the API's, per repository. */
+    private static void compareReleases(String[] args) throws IOException {
+        for (int i = 1; i < args.length; i++) {
+            String repo = args[i];
+            List<String> pages = new ArrayList<>();
+            for (int page = 1; page <= Mods.MAX_PAGES; page++) {
+                String json = httpText("https://api.github.com/repos/" + repo + "/releases?per_page=100&page=" + page);
+                pages.add(json);
+                if (Mods.Json.array(Mods.Json.parse(json)).size() < 100) break;
+            }
+            Map<String, Mods.Available> api = new TreeMap<>();
+            List<Release> apiZips = new ArrayList<>();
+            for (String json : pages) {
+                Mods.parseCatalog(json, repo).values().forEach(a -> { Mods.Available h = api.get(a.id()); if (h == null || compareVersions(a.version(), h.version()) > 0) api.put(a.id(), a); });
+                apiZips.addAll(parseReleases(json, Sources.glob("*")));
+            }
+            String web = webReleases(repo);
+            Map<String, Mods.Available> fromWeb = Mods.parseCatalog(web, repo);
+            List<Release> webZips = parseReleases(web, Sources.glob("*"));
+            apiZips.sort(Comparator.comparing(Release::url));
+            webZips.sort(Comparator.comparing(Release::url));
+            boolean same = api.equals(fromWeb) && apiZips.equals(webZips);
+            System.out.println(repo + ": " + (same ? "same" : "DIFFERENT") + " (" + apiZips.size() + " files, " + api.size() + " mods)");
+            if (!same) {
+                for (String id : new TreeSet<>(api.keySet())) if (!api.get(id).equals(fromWeb.get(id))) System.out.println("  api " + api.get(id) + "\n  web " + fromWeb.get(id));
+                for (String id : fromWeb.keySet()) if (!api.containsKey(id)) System.out.println("  web only " + fromWeb.get(id));
+                for (Release r : apiZips) if (!webZips.contains(r)) System.out.println("  api only " + r);
+                for (Release r : webZips) if (!apiZips.contains(r)) System.out.println("  web only " + r);
+            }
+        }
+    }
+
     static List<Release> fetchReleases() throws IOException {
         Sources.Source src = Sources.patchbay();
         String offline = System.getProperty("launcher.fixtures"); // offline test: <owner>_<repo>.json in this folder
         Path kept = offline == null ? null : Path.of(offline, src.repo().replace('/', '_') + ".json");
-        String json = kept != null && Files.isRegularFile(kept) ? Files.readString(kept) : httpText(api());
+        String json = kept != null && Files.isRegularFile(kept) ? Files.readString(kept) : releasesJson(src.repo());
         List<Release> list = parseReleases(json, Sources.glob(src.filter()));
         if (list.isEmpty()) throw new IOException(t("Na liście wydań nie ma pliku dla macOS.", "No macOS download in the release list."));
         return list;
@@ -149,8 +281,10 @@ public final class PatchbayLauncher {
     /** GitHub said no because of its request limit; retrying now will not help. */
     static final class RateLimited extends IOException {
         RateLimited() {
-            super(t("GitHub chwilowo ogranicza zapytania z tego adresu. Spróbuj za godzinę.",
-                "GitHub is rate-limiting this address. Try again in an hour."));
+            super(Connection.token() != null
+                ? t("GitHub chwilowo ogranicza zapytania. Spróbuj za godzinę.", "GitHub is rate-limiting requests. Try again in an hour.")
+                : t("GitHub pozwala na 60 zapytań na godzinę bez tokenu i limit się skończył. Dodaj token GitHub w Ustawieniach (5000 na godzinę) albo spróbuj za godzinę.",
+                    "GitHub allows 60 requests an hour without a token, and they are used up. Add a GitHub token in Settings (5000 an hour), or try again in an hour."));
         }
     }
 
@@ -165,10 +299,21 @@ public final class PatchbayLauncher {
      * hourly limit), and when GitHub can't be reached or is rate-limiting, the last good answer is used.
      * A failed request is tried once more before that, since a first failure often clears.
      */
+    static final long FRESH_MS = 5 * 60_000;
+    private static volatile long freshSince;
+
+    /** Refresh was pressed: answers kept before now are asked for again, however fresh. */
+    static void refreshNow() { freshSince = System.currentTimeMillis(); }
+
     static String httpText(String url) throws IOException {
         Path dir = data().resolve("cache").resolve("http");
         String key = cacheKey(url);
         Path body = dir.resolve(key + ".txt"), tag = dir.resolve(key + ".etag");
+        // asked less than five minutes ago, and not since Refresh was pressed: the kept answer will do
+        try {
+            long kept = Files.isRegularFile(body) ? Files.getLastModifiedTime(body).toMillis() : 0;
+            if (kept > Math.max(System.currentTimeMillis() - FRESH_MS, freshSince)) return Files.readString(body);
+        } catch (IOException none) { /* ask GitHub */ }
         IOException last = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
@@ -206,7 +351,12 @@ public final class PatchbayLauncher {
             int status;
             try { status = c.getResponseCode(); } catch (IOException none) { Connection.unreachable(); throw none; }
             Connection.answered(c, status);
-            if (status == 304) return Files.readString(body);
+            if (status == 304) {
+                try { Files.setLastModifiedTime(body, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis())); } catch (IOException ignored) { }
+                return Files.readString(body);
+            }
+            if (status == 401 && url.startsWith("https://api.github.com/") && Connection.token() != null)
+                throw new IOException(t("GitHub odrzucił token (HTTP 401). Sprawdź go w Ustawieniach.", "GitHub refused the token (HTTP 401). Check it in Settings."));
             if (status == 403 || status == 429) throw new RateLimited();
             if (status == 404) throw new Gone(url);
             if (status != 200) throw new IOException("GitHub: HTTP " + status + " (" + url + ")");
@@ -232,6 +382,10 @@ public final class PatchbayLauncher {
         c.setConnectTimeout(20_000);
         c.setReadTimeout(60_000);
         c.setRequestProperty("User-Agent", "PatchbayLauncher/" + VERSION);
+        if (url.startsWith("https://api.github.com/")) { // the token goes to GitHub's API only, never to a download or a raw file
+            String token = Connection.token();
+            if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
+        }
         return c;
     }
 
@@ -1042,6 +1196,39 @@ public final class PatchbayLauncher {
         col.add(section(null, null, memory));
         col.add(Box.createVerticalStrut(12));
 
+        JPasswordField tokenField = new JPasswordField(I18n.setting("githubToken") == null ? "" : I18n.setting("githubToken"));
+        tokenField.setPreferredSize(new Dimension(260, 32));
+        tokenField.getAccessibleContext().setAccessibleName(t("Token GitHub (opcjonalny)", "GitHub token (optional)"));
+        JLabel tokenState = Theme.label(" ", Theme.text(12f), Theme.MUTED);
+        Runnable tokenFrom = () -> new Thread(() -> {
+            String from = Connection.tokenSource();
+            String text = from == null ? t("Bez tokenu: 60 zapytań na godzinę.", "No token: 60 requests an hour.")
+                : (from.equals("settings") ? t("Używany token z tego pola", "Using the token from this field")
+                    : from.equals("environment") ? t("Używany token ze zmiennej GITHUB_TOKEN / GH_TOKEN", "Using the token from GITHUB_TOKEN / GH_TOKEN")
+                    : t("Używany token z programu gh", "Using the token from the gh tool")) + t(": 5000 zapytań na godzinę.", ": 5000 requests an hour.");
+            SwingUtilities.invokeLater(() -> tokenState.setText(text));
+        }, "token-source").start();
+        JButton saveToken = Theme.button(t("Zapisz", "Save"), "secondary");
+        saveToken.addActionListener(e -> {
+            I18n.remember("githubToken", new String(tokenField.getPassword()).strip());
+            refreshNow();
+            tokenFrom.run();
+        });
+        tokenField.addActionListener(e -> saveToken.doClick());
+        tokenFrom.run();
+        JPanel tokenText = new JPanel(new BorderLayout(0, 4));
+        tokenText.setOpaque(false);
+        tokenText.add(Theme.wrapped(t("Token GitHub (opcjonalny). Listy wydań Launcher czyta ze stron GitHuba, które nie mają limitu na godzinę; nieliczne pytania, które zostają dla API GitHuba, są bez tokenu ograniczone do 60 na godzinę. Wystarczy token bez żadnych uprawnień (github.com → Settings → Developer settings → Personal access tokens). Zapisywany w ustawieniach Launchera, wysyłany tylko do api.github.com.",
+            "GitHub token (optional). The lists of releases are read from GitHub's pages, which have no hourly limit; the few questions left for GitHub's API are limited to 60 an hour without a token. A token with no permissions at all is enough (github.com → Settings → Developer settings → Personal access tokens). Kept in the launcher's settings, sent only to api.github.com."),
+            420, Theme.MUTED, 13f), BorderLayout.CENTER);
+        tokenText.add(tokenState, BorderLayout.SOUTH);
+        JPanel tokenRow = new JPanel(new BorderLayout(12, 0));
+        tokenRow.setOpaque(false);
+        tokenRow.add(tokenText, BorderLayout.CENTER);
+        tokenRow.add(Theme.row(8, tokenField, saveToken), BorderLayout.EAST);
+        col.add(section(null, null, tokenRow));
+        col.add(Box.createVerticalStrut(12));
+
         JPanel about = new JPanel(new BorderLayout());
         about.setOpaque(false);
         about.add(Theme.wrapped(aboutText(), 620, Theme.MUTED, 13f), BorderLayout.CENTER);
@@ -1687,6 +1874,7 @@ public final class PatchbayLauncher {
 
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("--selftest")) { SelfTest.run(args); return; }
+        if (args.length > 1 && args[0].equals("--compare-releases")) { compareReleases(args); return; }
         if (Platform.MAC) {
             System.setProperty("apple.awt.application.name", "Patchbay Launcher");
             System.setProperty("apple.awt.application.appearance", Theme.lightChosen() ? "NSAppearanceNameAqua" : "NSAppearanceNameDarkAqua");
@@ -1825,6 +2013,15 @@ public final class PatchbayLauncher {
             {
                 Map<String, Object> sound = Mods.Json.object(Mods.Json.parse("{\"mod\":{\"id\":\"a-mod\",\"version\":\"1.0.0\"},\"built_against\":{\"bitwig_version\":\"6.0\"},\"targets\":{}}"));
                 Map<String, Object> noTargets = Mods.Json.object(Mods.Json.parse("{\"mod\":{\"id\":\"a-mod\",\"version\":\"1.0.0\"},\"built_against\":{\"bitwig_version\":\"6.0\"}}"));
+                List<String[]> feed = parseFeed("<feed><entry><link rel=\"alternate\" href=\"https://github.com/o/r/releases/tag/v1%2B2\"/><updated>2026-01-02T03:04:05Z</updated></entry></feed>");
+                List<Object> files = parseAssets("<ul><li class=\"Box-row\"><a href=\"/o/r/releases/download/v1/a-mod-0.1.0.zip\">x</a> sha256:" + "ab".repeat(32)
+                    + " <relative-time datetime=\"2026-01-02T03:04:05Z\"></li><li class=\"Box-row\"><a href=\"/o/r/archive/refs/tags/v1.zip\">Source code</a></li></ul>");
+                check(feed.size() == 1 && feed.get(0)[0].equals("v1%2B2") && feed.get(0)[1].startsWith("2026-01-02") && files.size() == 1
+                    && Mods.parseCatalog(Mods.Json.write(List.of(Map.of("html_url", "p", "assets", files))), "o/r").get("a-mod").sha256().equals("ab".repeat(32)),
+                    "release pages: the feed's tag and date, a file with its digest, no source archives");
+                boolean notFeed = false;
+                try { parseFeed("<html>sign in</html>"); } catch (IOException expected) { notFeed = true; }
+                check(notFeed, "release pages: a page that is no feed is refused (the API is asked instead)");
                 check(Mods.manifestFault(sound, "a-mod") == null && Mods.manifestFault(noTargets, "a-mod") != null && Mods.manifestFault(sound, "b-mod") != null
                     && Mods.manifestFault(null, "a-mod") != null, "manifest check: sound, no targets, wrong folder, unreadable");
                 Map<String, Mods.Installed> have = Map.of("lib", new Mods.Installed("lib", "Lib", "1.2.0"));

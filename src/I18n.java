@@ -139,9 +139,23 @@ final class I18n {
             "Déplacez d'abord Patchbay Launcher dans le dossier Applications, puis ajoutez-le au Dock.");
         // errors
         add("No macOS download in the release list.", "In der Release-Liste gibt es keinen Download für macOS.", "Aucun téléchargement pour macOS dans la liste des versions.");
-        add("GitHub is rate-limiting this address. Try again in an hour.",
-            "GitHub begrenzt gerade die Anfragen von dieser Adresse. Versuche es in einer Stunde erneut.",
-            "GitHub limite temporairement les requêtes depuis cette adresse. Réessayez dans une heure.");
+        add("GitHub is rate-limiting requests. Try again in an hour.",
+            "GitHub begrenzt gerade die Anfragen. Versuche es in einer Stunde erneut.",
+            "GitHub limite temporairement les requêtes. Réessayez dans une heure.");
+        add("GitHub allows 60 requests an hour without a token, and they are used up. Add a GitHub token in Settings (5000 an hour), or try again in an hour.",
+            "GitHub erlaubt ohne Token 60 Anfragen pro Stunde, und sie sind aufgebraucht. Trage in den Einstellungen ein GitHub-Token ein (5000 pro Stunde) oder versuche es in einer Stunde erneut.",
+            "GitHub autorise 60 requêtes par heure sans jeton, et elles sont épuisées. Ajoutez un jeton GitHub dans les Réglages (5000 par heure) ou réessayez dans une heure.");
+        add("GitHub refused the token (HTTP 401). Check it in Settings.", "GitHub hat das Token abgelehnt (HTTP 401). Prüfe es in den Einstellungen.", "GitHub a refusé le jeton (HTTP 401). Vérifiez-le dans les Réglages.");
+        add("GitHub token (optional)", "GitHub-Token (optional)", "Jeton GitHub (facultatif)");
+        add("No token: 60 requests an hour.", "Kein Token: 60 Anfragen pro Stunde.", "Pas de jeton : 60 requêtes par heure.");
+        add("Using the token from this field", "Das Token aus diesem Feld wird benutzt", "Le jeton de ce champ est utilisé");
+        add("Using the token from GITHUB_TOKEN / GH_TOKEN", "Das Token aus GITHUB_TOKEN / GH_TOKEN wird benutzt", "Le jeton de GITHUB_TOKEN / GH_TOKEN est utilisé");
+        add("Using the token from the gh tool", "Das Token des Programms gh wird benutzt", "Le jeton de l'outil gh est utilisé");
+        add(": 5000 requests an hour.", ": 5000 Anfragen pro Stunde.", " : 5000 requêtes par heure.");
+        add("GitHub token (optional). The lists of releases are read from GitHub's pages, which have no hourly limit; the few questions left for GitHub's API are limited to 60 an hour without a token. A token with no permissions at all is enough (github.com → Settings → Developer settings → Personal access tokens). Kept in the launcher's settings, sent only to api.github.com.",
+            "GitHub-Token (optional). Die Release-Listen werden von GitHubs Seiten gelesen, die kein Stundenlimit haben; die wenigen Fragen, die für GitHubs API bleiben, sind ohne Token auf 60 pro Stunde begrenzt. Ein Token ganz ohne Berechtigungen genügt (github.com → Settings → Developer settings → Personal access tokens). Es wird in den Einstellungen des Launchers gespeichert und nur an api.github.com gesendet.",
+            "Jeton GitHub (facultatif). Les listes de versions sont lues sur les pages de GitHub, sans limite horaire ; les quelques questions qui restent pour l'API de GitHub sont limitées à 60 par heure sans jeton. Un jeton sans aucune autorisation suffit (github.com → Settings → Developer settings → Personal access tokens). Il est gardé dans les réglages du lanceur et envoyé uniquement à api.github.com.");
+        add("Selects every mod in this list (Cmd/Ctrl+A)", "Wählt alle Mods dieser Liste aus (Cmd/Strg+A)", "Sélectionne tous les mods de cette liste (Cmd/Ctrl+A)");
         add("Download failed: HTTP ", "Download fehlgeschlagen: HTTP ", "Échec du téléchargement : HTTP ");
         add("The download is incomplete.", "Der Download ist unvollständig.", "Le téléchargement est incomplet.");
         add("The archive is damaged (unzip: ", "Das Archiv ist beschädigt (unzip: ", "L'archive est endommagée (unzip : ");
@@ -364,20 +378,13 @@ final class I18n {
             "Patchbay Launcher est un projet non officiel créé et maintenu par Marius R. Il ne fait pas partie de Patchbay : signalez les problèmes du lanceur sur sa page GitHub, pas aux auteurs de Patchbay.");
         add("Click a mod in the list to see what it does and needs.", "Klicke auf einen Mod in der Liste, um zu sehen, was er macht und braucht.", "Cliquez sur un mod de la liste pour voir ce qu'il fait et ce qu'il nécessite.");
         add("All authors", "Alle Autoren", "Tous les auteurs");
-        add("GitHub limit", "GitHub-Limit", "Limite GitHub");
-        add("GitHub answers.", "GitHub antwortet.", "GitHub répond.");
         add("Working…", "Läuft…", "En cours…");
         add("Show only the switched-on ones.", "Nur die eingeschalteten zeigen.", "N'afficher que ceux qui sont activés.");
         add("Show only the switched-off ones.", "Nur die ausgeschalteten zeigen.", "N'afficher que ceux qui sont désactivés.");
         add("Shows only the switched-on ones. Click to take this filter off.", "Zeigt nur die eingeschalteten. Klicken, um diesen Filter aufzuheben.", "N'affiche que ceux qui sont activés. Cliquez pour retirer ce filtre.");
         add("Shows only the switched-off ones. Click to take this filter off.", "Zeigt nur die ausgeschalteten. Klicken, um diesen Filter aufzuheben.", "N'affiche que ceux qui sont désactivés. Cliquez pour retirer ce filtre.");
-        add(" requests left this hour.", " Anfragen übrig in dieser Stunde.", " requêtes restantes cette heure-ci.");
         add(" of ", " von ", " sur ");
         add("GitHub can't be reached: the launcher shows the lists it kept.", "GitHub ist nicht erreichbar: Der Launcher zeigt die gemerkten Listen.", "GitHub est injoignable : le lanceur montre les listes gardées.");
-        add("GitHub holds requests back (hourly limit) until ", "GitHub hält Anfragen zurück (Stundenlimit) bis ", "GitHub retient les requêtes (limite horaire) jusqu'à ");
-        add(". Until then the launcher shows the lists it kept.", ". Bis dahin zeigt der Launcher die gemerkten Listen.", ". D'ici là, le lanceur montre les listes gardées.");
-        add("GitHub hasn't been asked yet.", "GitHub wurde noch nicht gefragt.", "GitHub n'a pas encore été interrogé.");
-        add(" Click to check now.", " Klicken, um jetzt zu prüfen.", " Cliquez pour vérifier maintenant.");
         add("Author", "Autor", "Auteur");
         add("Built for", "Gebaut für", "Compilé pour");
         add("Needs", "Benötigt", "Nécessite");

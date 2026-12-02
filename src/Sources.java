@@ -359,14 +359,14 @@ final class Sources {
             switch (s.group()) {
                 case PATCHBAY -> {
                     List<PatchbayLauncher.Release> found = PatchbayLauncher.parseReleases(
-                        PatchbayLauncher.httpText("https://api.github.com/repos/" + s.repo() + "/releases?per_page=100"), glob(s.filter()));
+                        PatchbayLauncher.releasesJson(s.repo()), glob(s.filter()));
                     return found.isEmpty()
                         ? PatchbayLauncher.t("Repozytorium istnieje, ale w jego wydaniach nie ma plików pasujących do wzoru.", "The repository exists, but its releases have no files matching the pattern.")
                         : PatchbayLauncher.t("Znaleziono wersje Patchbay: ", "Patchbay versions found: ") + found.size()
                             + PatchbayLauncher.t(". Najnowsza: ", ". Latest: ") + found.get(0).version();
                 }
                 case MODS -> {
-                    int n = Mods.parseCatalog(PatchbayLauncher.httpText("https://api.github.com/repos/" + s.repo() + "/releases?per_page=100"),
+                    int n = Mods.parseCatalog(PatchbayLauncher.releasesJson(s.repo()),
                         s.repo(), glob(s.filter())).size();
                     return n == 0
                         ? PatchbayLauncher.t("Repozytorium istnieje, ale w jego wydaniach nie ma ZIP-ów modów (nazwa-wersja.zip).", "The repository exists, but its releases have no mod ZIPs (name-version.zip).")
@@ -463,7 +463,7 @@ final class Sources {
             add.addActionListener(e -> startNew(MODS));
             restoreButton.addActionListener(e -> restoreBuiltins());
             JButton refresh = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
-            refresh.addActionListener(e -> refreshOnline());
+            refresh.addActionListener(e -> { PatchbayLauncher.refreshNow(); refreshOnline(); });
             refreshOnline = refresh;
             listActions = Theme.row(8, restoreButton, add);
             JPanel actions = Theme.row(8, listActions, refresh);
@@ -493,7 +493,7 @@ final class Sources {
             add(Theme.page(PatchbayLauncher.t("Źródła", "Sources"),
                 prose(Theme.label(PatchbayLauncher.t("Repozytoria GitHub, z których Launcher pobiera Patchbay, mody, urządzenia i motywy.",
                     "GitHub repositories the launcher gets Patchbay, mods, devices and themes from."), Theme.text(13f), Theme.MUTED)),
-                null, both, Theme.row(0, Theme.connectionKey()), null), BorderLayout.CENTER);
+                null, both, null, null), BorderLayout.CENTER);
             showView("active");
             buildOnline();
             missingChanged = () -> { rebuild(); countUnseen(); };
