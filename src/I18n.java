@@ -595,6 +595,28 @@ final class I18n {
             "Klicke bei einer Quelle auf Bearbeiten, um ihre Einstellungen zu ändern, oder auf + Hinzufügen für eine neue. Der Schalter schaltet eine Quelle ein und aus.",
             "Cliquez sur Modifier à côté d'une source pour changer ses réglages, ou sur + Ajouter pour en ajouter une. L'interrupteur active ou désactive une source.");
         add("Mods and themes move to the new version.", "Mods und Themes werden in die neue Version übernommen.", "Les mods et les thèmes passent à la nouvelle version.");
+        // Devices and Themes in the look of the Mods list
+        add("Removed from its repository", "Aus dem Repository entfernt", "Retiré de son dépôt");
+        add("new version", "neue Version", "nouvelle version");
+        add("1 device needs attention", "1 Gerät braucht Aufmerksamkeit", "1 appareil demande votre attention");
+        add("{n} devices need attention", "{n} Geräte brauchen Aufmerksamkeit", "{n} appareils demandent votre attention");
+        add("removed from the repository", "aus dem Repository entfernt", "retirés du dépôt");
+        add("Switch this device on or off", "Dieses Gerät ein- oder ausschalten", "Activer ou désactiver cet appareil");
+        add("This build is for another Bitwig than yours.", "Diese Dateiversion ist für ein anderes Bitwig als deines.", "Cette version des fichiers est pour un autre Bitwig que le vôtre.");
+        add("Active in Patchbay", "Aktiv in Patchbay", "Actif dans Patchbay");
+        add("Installed, not active", "Installiert, nicht aktiv", "Installé, non actif");
+        add("local", "lokal", "local");
+        add("1 theme needs attention", "1 Theme braucht Aufmerksamkeit", "1 thème demande votre attention");
+        add("{n} themes need attention", "{n} Themes brauchen Aufmerksamkeit", "{n} thèmes demandent votre attention");
+        add("For an older Bitwig: lacks Bitwig 6's main colours, changes very little", "Für ein älteres Bitwig: Die Hauptfarben von Bitwig 6 fehlen, es ändert sich kaum etwas",
+            "Pour un Bitwig plus ancien : sans les couleurs principales de Bitwig 6, il change très peu");
+        add("for an older Bitwig", "für ein älteres Bitwig", "pour un Bitwig plus ancien");
+        add("Use this theme, or turn themes off", "Dieses Theme verwenden oder Themes ausschalten", "Utiliser ce thème ou désactiver les thèmes");
+        add("Compatibility", "Kompatibilität", "Compatibilité");
+        add("an older Bitwig", "älteres Bitwig", "Bitwig plus ancien");
+        add("Files", "Dateien", "Fichiers");
+        add("Added. Turn it on with the switch in its row.", "Hinzugefügt. Schalte es mit dem Schalter in seiner Zeile ein.", "Ajouté. Activez-le avec l'interrupteur de sa ligne.");
+        add("Installed. Turn a theme on with the switch in its row.", "Installiert. Schalte ein Theme mit dem Schalter in seiner Zeile ein.", "Installé. Activez un thème avec l'interrupteur de sa ligne.");
     }
 
     /** "<mod> needs <id> [min version]" in the language in use; installedVersion is null when the needed mod is absent. */

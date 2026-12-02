@@ -151,7 +151,7 @@ final class SidePanel extends JPanel {
         line.setPreferredSize(new Dimension(10, 13));
         line.setMaximumSize(new Dimension(Integer.MAX_VALUE, 13));
         line.setAlignmentX(LEFT_ALIGNMENT);
-        items.add(line);
+        if (!categories.isEmpty()) items.add(line);
         for (Entry e : categories) { items.add(new Item(e)); known |= e.key().equals(selected); }
         if (!known) selected = ALL;
         items.revalidate();
