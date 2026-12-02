@@ -574,6 +574,11 @@ final class I18n {
         add("Paste", "Einfügen", "Coller");
         add("Select all", "Alles auswählen", "Tout sélectionner");
         add("Clear selection ({n})", "Auswahl aufheben ({n})", "Effacer la sélection ({n})");
+        add("Space", "Leertaste", "Espace");
+        add("Copy name", "Namen kopieren", "Copier le nom");
+        add("Copy names", "Namen kopieren", "Copier les noms");
+        add("Copy ID", "ID kopieren", "Copier l'ID");
+        add("Copy IDs", "IDs kopieren", "Copier les ID");
         add("Wait until the launcher finishes what it is doing.", "Warte, bis der Launcher fertig ist.", "Attendez que le lanceur ait terminé.");
         add("What's new", "Was ist neu", "Nouveautés");
         add("A new Patchbay Launcher version is available: ", "Eine neue Version von Patchbay Launcher ist verfügbar: ", "Une nouvelle version de Patchbay Launcher est disponible : ");

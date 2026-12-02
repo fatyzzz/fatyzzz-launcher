@@ -209,6 +209,28 @@ final class Rows {
         return b;
     }
 
+    /** A right-click on a row opens the menu made for the selection; a row that was not selected becomes the selection first. */
+    static void menuOn(JTable table, java.util.function.Supplier<JPopupMenu> menu) {
+        table.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mousePressed(java.awt.event.MouseEvent e) { open(e); }
+            @Override public void mouseReleased(java.awt.event.MouseEvent e) { open(e); }
+            private void open(java.awt.event.MouseEvent e) {
+                int r = table.rowAtPoint(e.getPoint());
+                if (!e.isPopupTrigger() || r < 0) return;
+                if (!table.isRowSelected(r)) table.setRowSelectionInterval(r, r);
+                JPopupMenu m = menu.get();
+                if (m.getComponentCount() > 0) m.show(table, e.getX(), e.getY());
+            }
+        });
+    }
+
+    static void copy(String text) {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text), null);
+    }
+
+    /** "Words" for one row, "Words (3)" for several. */
+    static String counted(String words, int n) { return n > 1 ? words + " (" + n + ")" : words; }
+
     /** Runs changed whenever the text of a search field changes. */
     static void onTyping(JTextField field, Runnable changed) {
         field.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {

@@ -580,6 +580,7 @@ final class Themes {
         Panel() {
             super(new BorderLayout());
             Rows.style(table, new Rows.Cells(this::look, null, () -> busy), false);
+            Rows.menuOn(table, this::rowMenu);
             table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) { showSelected(); refreshButtons(); } });
             // the switch, Install and Update sit in the row: a click on them acts on that theme
             table.addMouseListener(new java.awt.event.MouseAdapter() {
@@ -750,6 +751,33 @@ final class Themes {
             problemRow.setVisible(problems > 0 && !list.equals(Rows.PROBLEMS));
             showSelected();
             refreshButtons();
+        }
+
+        /** Right-click on a theme: what can be done with the selected themes. */
+        private JPopupMenu rowMenu() {
+            JPopupMenu menu = Theme.menu();
+            List<Row> chosen = selectedRows();
+            if (chosen.isEmpty()) return menu;
+            boolean ready = !busy && components() != null;
+            int n = chosen.size();
+            List<Item> toInstall = chosen.stream().filter(r -> r.rank() == 2).map(Row::item).toList();
+            List<Item> toUpdate = chosen.stream().filter(r -> r.rank() == 0).map(Row::item).toList();
+            List<Row> mine = chosen.stream().filter(r -> r.rank() != 2).toList();
+            Row row = chosen.get(0);
+            if (n == 1 && row.rank() != 2)
+                menu.add(Theme.item(row.active() ? PatchbayLauncher.t("Wyłącz motywy", "Turn themes off") : PatchbayLauncher.t("Użyj tego motywu", "Use this theme"), null, ready, () -> flip(row)));
+            if (!toUpdate.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.updateWord(), toUpdate.size()), null, ready, () -> installItems(toUpdate)));
+            if (!toInstall.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.installWord(), toInstall.size()), null, ready, () -> installItems(toInstall)));
+            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Odinstaluj", "Uninstall"), mine.size()), null, ready, () -> removeThemes(mine)));
+            if (n == 1 && !row.item().isLocal()) {
+                menu.addSeparator();
+                menu.add(Theme.item(PatchbayLauncher.t("Strona projektu", "Project page"), null, true,
+                    () -> Platform.open("https://github.com/" + row.item().repo() + (row.item().isFolder() ? "/tree/HEAD/" + row.item().folder().replace(" ", "%20") : ""))));
+            }
+            menu.addSeparator();
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj nazwę", "Copy name") : PatchbayLauncher.t("Kopiuj nazwy", "Copy names"), null, true,
+                () -> Rows.copy(String.join("\n", chosen.stream().map(r -> r.item().name()).toList()))));
+            return menu;
         }
 
         /** The bar over the list while two or more themes are selected: what can be done with all of them at once. */

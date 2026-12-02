@@ -494,6 +494,7 @@ final class Devices {
             super(new BorderLayout());
             Rows.style(table, new Rows.Cells(this::look, r -> favourites.contains(key(rows.get(r).item())), () -> busy), true);
             SidePanel.starClicks(table, 0, r -> key(rows.get(r).item()), favourites, "favouriteDevices", this::refilter);
+            Rows.menuOn(table, this::rowMenu);
             table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) { showSelected(); refreshButtons(); } });
             // the switch, Install and Update sit in the row: a click on them acts on that device
             table.addMouseListener(new java.awt.event.MouseAdapter() {
@@ -732,6 +733,41 @@ final class Devices {
                 parts.add(new SidePanel.Entry(SidePanel.categoryKey(e.getKey()), e.getKey(), Categories.icon(Categories.deviceIcon(e.getKey()), categories.colour(e.getKey()), 20), e.getValue()));
             side.show(Rows.smartLists(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW, SidePanel.FAVOURITES),
                 list -> (int) found.stream().filter(r -> inList(list, r)).count()), parts);
+        }
+
+        /** Right-click on a device: what can be done with the selected devices. */
+        private JPopupMenu rowMenu() {
+            JPopupMenu menu = Theme.menu();
+            List<Row> chosen = selectedRows();
+            if (chosen.isEmpty()) return menu;
+            int n = chosen.size();
+            List<Item> toInstall = chosen.stream().filter(r -> r.rank() == 2).map(Row::item).toList();
+            List<Item> toUpdate = chosen.stream().filter(r -> r.rank() == 0).map(Row::item).toList();
+            List<Item> mine = chosen.stream().filter(r -> r.rank() != 2).map(Row::item).toList();
+            List<Item> off = chosen.stream().filter(r -> r.rank() == 3).map(Row::item).toList();
+            List<Item> on = chosen.stream().filter(r -> r.rank() == 0 || r.rank() == 1).map(Row::item).toList();
+            if (!off.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Włącz", "Switch on"), off.size()), null, !busy, () -> switchDevices(off, true)));
+            if (!on.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Wyłącz", "Switch off"), on.size()), null, !busy, () -> switchDevices(on, false)));
+            if (!toUpdate.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.updateWord(), toUpdate.size()), null, !busy, () -> installItems(toUpdate)));
+            if (!toInstall.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.installWord(), toInstall.size()), null, !busy, () -> installItems(toInstall)));
+            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Odinstaluj", "Uninstall"), mine.size()), null, !busy, () -> removeDevices(mine)));
+            menu.addSeparator();
+            boolean starred = chosen.stream().allMatch(r -> favourites.contains(key(r.item())));
+            menu.add(Theme.item(starred ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites"), null, true, () -> {
+                for (Row r : chosen) { if (starred) favourites.remove(key(r.item())); else favourites.add(key(r.item())); }
+                I18n.remember("favouriteDevices", String.join(",", new java.util.TreeSet<>(favourites)));
+                refilter();
+            }));
+            if (n == 1) {
+                Row row = chosen.get(0);
+                menu.addSeparator();
+                menu.add(Theme.item(PatchbayLauncher.t("Strona projektu", "Project page"), null, true, () -> Platform.open("https://github.com/" + row.item().repo())));
+                if (row.rank() != 2) menu.add(Theme.item(PatchbayLauncher.t("Pokaż folder", "Show folder"), null, true, () -> Platform.open(folderOf(row.item()).toString())));
+            }
+            menu.addSeparator();
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj nazwę", "Copy name") : PatchbayLauncher.t("Kopiuj nazwy", "Copy names"), null, true,
+                () -> Rows.copy(String.join("\n", chosen.stream().map(r -> r.item().name()).toList()))));
+            return menu;
         }
 
         /** The bar over the list while two or more devices are selected: what can be done with all of them at once. */

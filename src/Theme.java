@@ -141,24 +141,110 @@ public final class Theme {
         Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
             if (!(e instanceof java.awt.event.MouseEvent m) || !m.isPopupTrigger()
                 || !(m.getComponent() instanceof javax.swing.text.JTextComponent t) || !t.isShowing()) return;
-            JPopupMenu menu = new JPopupMenu();
             boolean editable = t.isEditable() && t.isEnabled();
             boolean selected = t.getSelectionStart() != t.getSelectionEnd();
-            JMenuItem cut = new JMenuItem(PatchbayLauncher.t("Wytnij", "Cut"));
-            cut.setEnabled(editable && selected);
-            cut.addActionListener(a -> t.cut());
-            JMenuItem copy = new JMenuItem(PatchbayLauncher.t("Kopiuj", "Copy"));
-            copy.setEnabled(selected);
-            copy.addActionListener(a -> t.copy());
-            JMenuItem paste = new JMenuItem(PatchbayLauncher.t("Wklej", "Paste"));
-            paste.setEnabled(editable);
-            paste.addActionListener(a -> t.paste());
-            JMenuItem all = new JMenuItem(PatchbayLauncher.t("Zaznacz wszystko", "Select all"));
-            all.addActionListener(a -> { t.requestFocusInWindow(); t.selectAll(); });
-            menu.add(cut); menu.add(copy); menu.add(paste); menu.addSeparator(); menu.add(all);
+            String cmd = Platform.MAC ? "⌘" : "Ctrl+";
+            JPopupMenu menu = menu();
+            menu.add(item(PatchbayLauncher.t("Wytnij", "Cut"), cmd + "X", editable && selected, t::cut));
+            menu.add(item(PatchbayLauncher.t("Kopiuj", "Copy"), cmd + "C", selected, t::copy));
+            menu.add(item(PatchbayLauncher.t("Wklej", "Paste"), cmd + "V", editable, t::paste));
+            menu.addSeparator();
+            menu.add(item(PatchbayLauncher.t("Zaznacz wszystko", "Select all"), cmd + "A", true, () -> { t.requestFocusInWindow(); t.selectAll(); }));
             menu.show(t, m.getX(), m.getY());
             m.consume();
         }, AWTEvent.MOUSE_EVENT_MASK);
+    }
+
+    /** Every right-click menu of the launcher: a small dark panel in Bitwig's menu look (a light one in light mode). */
+    static JPopupMenu menu() {
+        Color bg = light() ? FRAME : new Color(0x262626), edge = light() ? EDGE : new Color(0x3A3A3A);
+        JPopupMenu menu = new JPopupMenu() {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(bg);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                g2.setColor(edge);
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 8, 8);
+                g2.dispose();
+            }
+            @Override public void addSeparator() {
+                add(new JComponent() {
+                    @Override public Dimension getPreferredSize() { return new Dimension(10, 9); }
+                    @Override protected void paintComponent(Graphics g) { g.setColor(edge); g.fillRect(8, 4, getWidth() - 16, 1); }
+                });
+            }
+        };
+        menu.setOpaque(false);
+        menu.setBorder(new EmptyBorder(4, 4, 4, 4));
+        return menu;
+    }
+
+    /** A menu's line: the words, a shortcut hint at the right (may be null), greyed when it cannot be used now. */
+    static JMenuItem item(String words, String hint, boolean enabled, Runnable action) {
+        JMenuItem item = new MenuLine(words, hint, null);
+        item.setEnabled(enabled);
+        item.addActionListener(e -> action.run());
+        return item;
+    }
+
+    /** A menu's line that is on or off: a tick in front while on; the menu closes and changed gets the new state. */
+    static JMenuItem tick(String words, boolean on, Consumer<Boolean> changed) {
+        JMenuItem item = new MenuLine(words, null, on);
+        item.addActionListener(e -> changed.accept(!on));
+        return item;
+    }
+
+    /** A line that opens a further menu of these lines. */
+    static JMenu submenu(String words, JMenuItem... lines) {
+        JMenu sub = new JMenu(words) {
+            @Override public Dimension getPreferredSize() { return MenuLine.size(this, getText(), "›"); }
+            @Override protected void paintComponent(Graphics g) { MenuLine.paint(g, this, getText(), "›", null, isSelected()); }
+        };
+        sub.getPopupMenu().setBorder(new javax.swing.border.CompoundBorder(BorderFactory.createLineBorder(light() ? EDGE : new Color(0x3A3A3A)), new EmptyBorder(3, 3, 3, 3)));
+        sub.getPopupMenu().setBackground(light() ? FRAME : new Color(0x262626));
+        sub.setBorder(null);
+        sub.setOpaque(false);
+        for (JMenuItem line : lines) sub.add(line);
+        return sub;
+    }
+
+    private static final class MenuLine extends JMenuItem {
+        private final String hint;
+        private final Boolean on;
+
+        MenuLine(String words, String hint, Boolean on) { super(words); this.hint = hint; this.on = on; }
+
+        static Dimension size(JComponent c, String words, String hint) {
+            FontMetrics fm = c.getFontMetrics(text(13f));
+            return new Dimension(28 + fm.stringWidth(words) + (hint == null ? 0 : 28 + fm.stringWidth(hint)) + 14, 24);
+        }
+
+        static void paint(Graphics g, JComponent c, String words, String hint, Boolean on, boolean lit) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            int w = c.getWidth(), h = c.getHeight();
+            lit &= c.isEnabled();
+            if (lit) { g2.setColor(ACCENT); g2.fillRoundRect(0, 0, w, h, 6, 6); }
+            g2.setFont(text(13f));
+            FontMetrics fm = g2.getFontMetrics();
+            int base = (h + fm.getAscent() - fm.getDescent()) / 2;
+            g2.setColor(!c.isEnabled() ? DIM : lit ? ACCENT_INK : TEXT);
+            if (Boolean.TRUE.equals(on)) {
+                g2.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawPolyline(new int[] { 9, 13, 20 }, new int[] { h / 2, h / 2 + 4, h / 2 - 4 }, 3);
+            }
+            g2.drawString(words, 28, base);
+            if (hint != null) {
+                if (!lit && c.isEnabled()) g2.setColor(MUTED);
+                g2.drawString(hint, w - 12 - fm.stringWidth(hint), base);
+            }
+            g2.dispose();
+        }
+
+        @Override public Dimension getPreferredSize() { return size(this, getText(), hint); }
+        @Override protected void paintComponent(Graphics g) { paint(g, this, getText(), hint, on, isArmed()); }
     }
 
     /** Sets the look before any window is built. */

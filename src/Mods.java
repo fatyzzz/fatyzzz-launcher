@@ -845,21 +845,59 @@ final class Mods {
             return false;
         }
 
+        /** Right-click on a mod: what can be done with the selected mods, as in the bar and the card. */
+        private JPopupMenu rowMenu() {
+            JPopupMenu menu = Theme.menu();
+            List<Row> chosen = selectedRows();
+            if (chosen.isEmpty()) return menu;
+            boolean ready = !busy && modsDir() != null;
+            int n = chosen.size();
+            List<Row> toInstall = chosen.stream().filter(r -> r.rank() == 2 && installable(r)).toList();
+            List<Row> toUpdate = chosen.stream().filter(this::hasUpdate).toList();
+            List<Row> mine = chosen.stream().filter(r -> r.installed() != null).toList();
+            List<Row> on = mine.stream().filter(r -> switchedOn.contains(r.id())).toList(), off = mine.stream().filter(r -> !switchedOn.contains(r.id())).toList();
+            if (!off.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Włącz", "Switch on"), off.size()), n == 1 ? PatchbayLauncher.t("Spacja", "Space") : null, ready, () -> switchMods(off, true)));
+            if (!on.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Wyłącz", "Switch off"), on.size()), n == 1 ? PatchbayLauncher.t("Spacja", "Space") : null, ready, () -> switchMods(on, false)));
+            if (!toUpdate.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Aktualizuj", "Update"), toUpdate.size()), null, ready, () -> installRows(toUpdate)));
+            if (!toInstall.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Zainstaluj", "Install"), toInstall.size()), null, ready, () -> installRows(toInstall)));
+            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Odinstaluj", "Uninstall"), mine.size()), null, ready, () -> uninstallMods(mine)));
+            if (menu.getComponentCount() > 0) menu.addSeparator();
+            boolean starred = chosen.stream().allMatch(r -> favourites.contains(r.id()));
+            menu.add(Theme.item(starred ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites"), null, true, () -> {
+                for (Row r : chosen) { if (starred) favourites.remove(r.id()); else favourites.add(r.id()); }
+                I18n.remember("favouriteMods", String.join(",", new TreeSet<>(favourites)));
+                refilter();
+            }));
+            Row one = chosen.get(0);
+            if (n == 1) {
+                menu.addSeparator();
+                if (one.available() != null) {
+                    menu.add(Theme.item("Readme", null, true, () -> Platform.open("https://github.com/" + one.available().repo() + "/tree/HEAD/" + one.id() + "#readme")));
+                    if (one.available().page() != null) menu.add(Theme.item(PatchbayLauncher.t("Strona wydania", "Release page"), null, true, () -> Platform.open(one.available().page())));
+                }
+                if (one.installed() != null && modsDir() != null)
+                    menu.add(Theme.item(PatchbayLauncher.t("Pokaż folder", "Show folder"), null, true, () -> Platform.open(modsDir().resolve(one.id()).toString())));
+            }
+            menu.addSeparator();
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj nazwę", "Copy name") : PatchbayLauncher.t("Kopiuj nazwy", "Copy names"), null, true,
+                () -> Rows.copy(String.join("\n", chosen.stream().map(r -> withoutCategory(nameOf(r))).toList()))));
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj ID", "Copy ID") : PatchbayLauncher.t("Kopiuj ID", "Copy IDs"), null, true,
+                () -> Rows.copy(String.join("\n", chosen.stream().map(Row::id).toList()))));
+            return menu;
+        }
+
         /** Right-click on the list's head: which columns to show. */
         private void chooseColumns(java.awt.event.MouseEvent e) {
-            JPopupMenu menu = new JPopupMenu();
-            for (int m : new int[] { CATEGORY, AUTHOR, VERSION, RELEASED, UPDATED, SOURCE, COMPAT }) {
-                JCheckBoxMenuItem item = new JCheckBoxMenuItem(titles[m], shown(m));
-                item.addActionListener(a -> {
-                    if (item.isSelected()) {
+            JPopupMenu menu = Theme.menu();
+            for (int m : new int[] { CATEGORY, AUTHOR, VERSION, RELEASED, UPDATED, SOURCE, COMPAT })
+                menu.add(Theme.tick(titles[m], shown(m), on -> {
+                    if (on) {
                         table.getColumnModel().addColumn(cols[m]);
                         int last = table.getColumnModel().getColumnCount() - 1; // before the switch when that is at the end
                         if (last > 0 && table.getColumnModel().getColumn(last - 1).getModelIndex() == SWITCH) table.getColumnModel().moveColumn(last, last - 1);
                     } else table.getColumnModel().removeColumn(cols[m]);
                     saveColumns();
-                });
-                menu.add(item);
-            }
+                }));
             menu.show(e.getComponent(), e.getX(), e.getY());
         }
 
@@ -1032,6 +1070,7 @@ final class Mods {
             loadColumns();
             table.getTableHeader().setReorderingAllowed(true); // drag a head to move its column
             SidePanel.starClicks(table, STAR, r -> rows.get(r).id(), favourites, "favouriteMods", this::refilter);
+            Rows.menuOn(table, this::rowMenu);
             table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) { showSelected(); refreshButtons(); } });
             // the switch, Install and Update sit in the row: a click on them acts on that mod
             table.addMouseListener(new java.awt.event.MouseAdapter() {

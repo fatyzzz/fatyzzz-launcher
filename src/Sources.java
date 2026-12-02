@@ -728,7 +728,16 @@ final class Sources {
             row.add(text, BorderLayout.CENTER);
             row.getAccessibleContext().setAccessibleName(x.repo());
             java.awt.event.MouseAdapter pick = new java.awt.event.MouseAdapter() {
-                @Override public void mouseClicked(java.awt.event.MouseEvent e) { pick(x, inFound); }
+                @Override public void mouseClicked(java.awt.event.MouseEvent e) { if (SwingUtilities.isLeftMouseButton(e)) pick(x, inFound); }
+                @Override public void mousePressed(java.awt.event.MouseEvent e) { menu(e); }
+                @Override public void mouseReleased(java.awt.event.MouseEvent e) { menu(e); }
+                private void menu(java.awt.event.MouseEvent e) {
+                    if (!e.isPopupTrigger()) return;
+                    JPopupMenu menu = Theme.menu();
+                    menu.add(Theme.item(PatchbayLauncher.t("Strona projektu", "Project page"), null, true, () -> Platform.open("https://github.com/" + x.repo())));
+                    menu.add(Theme.item(PatchbayLauncher.t("Kopiuj nazwę", "Copy name"), null, true, () -> Rows.copy(x.repo())));
+                    menu.show(e.getComponent(), e.getX(), e.getY());
+                }
             };
             row.addMouseListener(pick);
             for (Component c : text.getComponents()) c.addMouseListener(pick);

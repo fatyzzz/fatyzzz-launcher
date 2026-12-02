@@ -122,7 +122,7 @@ final class SidePanel extends JPanel {
         table.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 int r = table.rowAtPoint(e.getPoint()), c = table.columnAtPoint(e.getPoint());
-                if (r < 0 || c < 0 || table.convertColumnIndexToModel(c) != column) return;
+                if (r < 0 || c < 0 || table.convertColumnIndexToModel(c) != column || !SwingUtilities.isLeftMouseButton(e)) return;
                 String key = keyOf.apply(table.convertRowIndexToModel(r));
                 if (!starred.remove(key)) starred.add(key);
                 I18n.remember(setting, String.join(",", new java.util.TreeSet<>(starred)));
