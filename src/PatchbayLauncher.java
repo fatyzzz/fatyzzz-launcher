@@ -2041,6 +2041,11 @@ public final class PatchbayLauncher {
                 check(Mods.met(new Mods.Requirement("lib", "1.0.0"), have) && Mods.met(new Mods.Requirement("lib", null), have)
                     && !Mods.met(new Mods.Requirement("lib", "1.3.0"), have) && !Mods.met(new Mods.Requirement("gone", null), have), "requirement met: version, any, too old, absent");
             }
+            {
+                List<SidePanel.Entry> lists = Rows.smartLists(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW, SidePanel.FAVOURITES), key -> key.length());
+                check(lists.stream().map(SidePanel.Entry::key).toList().equals(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW, SidePanel.FAVOURITES))
+                    && lists.get(1).count() == Rows.INSTALLED.length(), "Devices and Themes: the smart lists in order, each with its count");
+            }
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);
