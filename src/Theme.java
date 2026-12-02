@@ -281,6 +281,7 @@ public final class Theme {
                 case "primary" -> !b.isEnabled() ? CONTROL : m.isPressed() ? ACCENT.darker() : m.isRollover() ? ACCENT.brighter() : ACCENT;
                 case "start" -> !b.isEnabled() ? CONTROL : m.isPressed() ? START.darker() : m.isRollover() ? START.brighter() : START;
                 case "nav" -> on ? NAV_ON : m.isRollover() ? FRAME : null;
+                case "link" -> null; // words alone, brighter under the pointer
                 case "danger" -> !b.isEnabled() ? DISABLED : m.isRollover() ? DANGER_HOVER : light ? null : CONTROL;
                 default -> !b.isEnabled() ? DISABLED : m.isPressed() ? LINE : m.isRollover() ? CONTROL_HOVER : CONTROL;
             };
@@ -401,6 +402,7 @@ public final class Theme {
                 case "start" -> START_INK;
                 case "nav" -> on ? STRONG : SOFT;
                 case "danger" -> FAULT_TEXT;
+                case "link" -> b.getModel().isRollover() ? TEXT : MUTED;
                 default -> TEXT;
             };
             Graphics2D g2 = (Graphics2D) g;

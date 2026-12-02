@@ -54,7 +54,7 @@ final class Rows {
         private final BooleanSupplier busy;
         private Look look;
         private int role;
-        private boolean selected, star, first;
+        private boolean selected, star, first, hover;
 
         Cells(IntFunction<Look> looks, IntPredicate starred, BooleanSupplier busy) {
             this.looks = looks;
@@ -68,6 +68,7 @@ final class Rows {
             first = c == 0;
             selected = s;
             star = starred != null && starred.test(r);
+            hover = Integer.valueOf(r).equals(t.getClientProperty("hoverRow"));
             setToolTipText(switch (role) {
                 case 0 -> star ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites");
                 case 1 -> look.fault() ? look.second() : look.name();
@@ -105,7 +106,9 @@ final class Rows {
             if (selected && first) { g2.setColor(Theme.ACCENT); g2.fillRect(0, 0, 2, h); } // the selected row's accent edge
             boolean dim = look.dim();
             switch (role) {
-                case 0 -> Categories.icon(star ? "favorites-filled" : "favorites", star ? Theme.ACCENT : Theme.DIM, 16).paintIcon(this, g2, (w - 16) / 2 + 1, (h - 16) / 2);
+                case 0 -> { // the star of a row that is not a favourite shows only under the pointer
+                    if (star || hover) Categories.icon(star ? "favorites-filled" : "favorites", star ? Theme.ACCENT : Theme.MUTED, 18).paintIcon(this, g2, (w - 18) / 2 + 1, (h - 18) / 2);
+                }
                 case 1 -> {
                     String part = look.chip() == null ? "" : look.chip();
                     Color colour = dim ? Theme.DIM : look.chipColour();
@@ -168,21 +171,41 @@ final class Rows {
         fix(table, n - 1, endWidth(table));
         table.getInputMap(JComponent.WHEN_FOCUSED).put(
             KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_A, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), "selectAll");
+        table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "clearSelection");
+        java.awt.event.MouseAdapter hover = new java.awt.event.MouseAdapter() {
+            @Override public void mouseMoved(java.awt.event.MouseEvent e) {
+                int r = table.rowAtPoint(e.getPoint());
+                table.setCursor(Cursor.getPredefinedCursor(star && r >= 0 && table.columnAtPoint(e.getPoint()) == 0 ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+                if (!Integer.valueOf(r).equals(table.getClientProperty("hoverRow"))) { table.putClientProperty("hoverRow", r); table.repaint(); }
+            }
+            @Override public void mouseExited(java.awt.event.MouseEvent e) { table.putClientProperty("hoverRow", -1); table.repaint(); }
+        };
+        table.addMouseMotionListener(hover);
+        table.addMouseListener(hover);
     }
 
     static void fix(JTable table, int column, int width) {
         table.getColumnModel().getColumn(column).setMinWidth(width);
         table.getColumnModel().getColumn(column).setMaxWidth(width);
+        table.getColumnModel().getColumn(column).setPreferredWidth(width);
     }
 
     /** The version column: room for the text alone, or for the text and its Update key. */
     static void versionWidth(JTable table, boolean updates) { fix(table, table.getColumnCount() - 2, updates ? 250 : 130); }
 
-    /** "Select all": selects every row the list shows now, so the batch bar works on them. */
+    /** A quiet link: "Select all" (every row the list shows now), or "Clear selection (N)" while several rows are selected. */
     static JButton selectAll(JTable table) {
-        JButton b = Theme.button(PatchbayLauncher.t("Zaznacz wszystkie", "Select all"), "secondary");
-        b.setToolTipText((Platform.MAC ? "⌘A" : "Ctrl+A"));
-        b.addActionListener(e -> { if (table.getRowCount() > 0) { table.selectAll(); table.requestFocusInWindow(); } });
+        JButton b = Theme.button(PatchbayLauncher.t("Zaznacz wszystkie", "Select all"), "link");
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setToolTipText(Platform.MAC ? "⌘A, Esc" : "Ctrl+A, Esc");
+        b.addActionListener(e -> {
+            if (table.getSelectedRowCount() > 1) table.clearSelection();
+            else if (table.getRowCount() > 0) { table.selectAll(); table.requestFocusInWindow(); }
+        });
+        table.getSelectionModel().addListSelectionListener(e -> {
+            int n = table.getSelectedRowCount();
+            b.setText(n > 1 ? PatchbayLauncher.t("Wyczyść zaznaczenie ({n})", "Clear selection ({n})").replace("{n}", String.valueOf(n)) : PatchbayLauncher.t("Zaznacz wszystkie", "Select all"));
+        });
         return b;
     }
 
@@ -290,36 +313,6 @@ final class Rows {
      * details atEdge (Refresh); under the list the progress meter and the status. No connection lamp.
      */
     static JSplitPane page(JComponent tools, JComponent atListEdge, JComponent list, JComponent atEdge, JComponent details, JComponent status, JComponent leds) {
-        JPanel overList = new JPanel(new BorderLayout(8, 0));
-        overList.setOpaque(false);
-        overList.add(tools, BorderLayout.CENTER);
-        overList.add(atListEdge, BorderLayout.EAST);
-        JPanel overDetails = new JPanel(new BorderLayout(8, 0));
-        overDetails.setOpaque(false);
-        overDetails.add(atEdge, BorderLayout.EAST);
-        // both rows are as tall as the taller one, so the list and the details start on one line
-        int tall = Math.max(overList.getPreferredSize().height, overDetails.getPreferredSize().height);
-        overList.setPreferredSize(new Dimension(overList.getPreferredSize().width, tall));
-        overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall));
-        JPanel underList = new JPanel(new BorderLayout(12, 0));
-        underList.setOpaque(false);
-        underList.add(leds, BorderLayout.WEST);
-        underList.add(status, BorderLayout.CENTER);
-        JPanel left = new JPanel(new BorderLayout(0, 10)) {
-            /** Never narrower than the tools over it at their smallest: the details give way instead. */
-            @Override public Dimension getMinimumSize() {
-                return new Dimension(Math.max(420, tools.getMinimumSize().width + 8 + atListEdge.getPreferredSize().width), 100);
-            }
-        };
-        left.setOpaque(false);
-        left.add(overList, BorderLayout.NORTH);
-        left.add(list, BorderLayout.CENTER);
-        left.add(underList, BorderLayout.SOUTH);
-        JPanel right = new JPanel(new BorderLayout(0, 10));
-        right.setOpaque(false);
-        right.add(overDetails, BorderLayout.NORTH);
-        right.add(details, BorderLayout.CENTER);
-        right.add(Box.createVerticalStrut(underList.getPreferredSize().height), BorderLayout.SOUTH); // the cards end on one line
-        return Theme.split(left, right);
+        return Theme.split(tools, atListEdge, list, null, atEdge, details, status, null, null, leds);
     }
 }

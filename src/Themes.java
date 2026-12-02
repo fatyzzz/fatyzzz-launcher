@@ -616,7 +616,7 @@ final class Themes {
 
             updateAllButton.addActionListener(e -> installItems(allRows.stream().filter(r -> r.rank() == 0).map(Row::item).toList()));
             updateAllButton.setVisible(false);
-            refreshButton.addActionListener(e -> reload());
+            refreshButton.addActionListener(e -> { PatchbayLauncher.refreshNow(); reload(); });
             addFileButton.setToolTipText(PatchbayLauncher.t("Dodaj motyw z pliku .bte na tym komputerze (tylko motywy dla Bitwiga 6)",
                 "Add a theme from a .bte file on this computer (themes for Bitwig 6 only)"));
             addFileButton.addActionListener(e -> addFile());

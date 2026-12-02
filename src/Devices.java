@@ -546,7 +546,7 @@ final class Devices {
             buildBox.addActionListener(e -> { if (!filling) rebuild(); });
             updateAllButton.addActionListener(e -> installItems(allRows.stream().filter(r -> r.rank() == 0).map(Row::item).toList()));
             updateAllButton.setVisible(false);
-            refreshButton.addActionListener(e -> reload());
+            refreshButton.addActionListener(e -> { PatchbayLauncher.refreshNow(); reload(); });
             showSelected();
             refreshButtons();
         }

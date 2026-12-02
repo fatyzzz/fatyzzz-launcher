@@ -704,7 +704,7 @@ final class Mods {
         private final JPanel batchBar = new Theme.Card(new FlowLayout(FlowLayout.LEFT, 8, 6), Theme.FRAME);
         private final JComponent batchRow = spaced(batchBar), problemRow = spaced(problemBar);
         private final JButton updateAllButton = Theme.button(" ", "secondary");
-        private final JButton selectLink = Theme.button(" ", "plain");
+        private final JButton selectLink = Theme.button(" ", "link");
         private int hoverRow = -1;
         private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
         private final JLabel status = Theme.label(" ", Theme.text(14f), Theme.MUTED);
@@ -1113,7 +1113,6 @@ final class Mods {
             updateAllButton.addActionListener(e -> installRows(all.stream().filter(r -> r.rank() == 0 && !unavailable(r)).toList()));
             refreshButton.addActionListener(e -> { PatchbayLauncher.refreshNow(); reload(); });
             updateAllButton.setVisible(false);
-            selectLink.setForeground(Theme.MUTED);
             selectLink.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             selectLink.setToolTipText(PatchbayLauncher.t("Zaznacz wszystkie mody na tej liście albo wyczyść zaznaczenie (Cmd/Ctrl+A, Esc)", "Select every mod in this list, or clear the selection (Cmd/Ctrl+A, Esc)"));
             selectLink.addActionListener(e -> {
