@@ -97,3 +97,11 @@ Working log, newest state at the bottom. Spec: see the task (Mods tab rework, Mi
 - ux-dt merged without conflicts. Devices/Themes: Refresh calls refreshNow(), Rows.selectAll is the same link, Esc, hover stars, Rows.page now delegates to Theme.split (no bottom gap). NOT done there: header-click sorting for more columns, column chooser, start placeholders. Unused now: Theme.pillCells, Theme.OnOff (SelfTest still checks OnOff) - left.
 - Installed 01:35, log clean. Screenshots (sandbox copy of the data via /tmp/pbview.sh, never the user's): Mods, Devices, Themes ok.
 - Next: A (own menus), B (title bar), C (Settings rework incl. the Patchbay tab moved into Settings).
+
+## Milestone 01:55: A, B, C done (commits 3b1bb3d, 78f79e4, and the Settings one)
+
+- C: Settings has parts at the left (Patchbay (BML), General, Appearance, Sources and GitHub, Backup, Advanced); every old option kept, plus a light/dark switch and "Show the logs". The Patchbay tab is gone: its page is the first part. `select("patchbay")` (first start without a BML, old launcher.tab values) opens Settings at that part. A newer Patchbay: "update available" in accent beside the Start button (click opens Settings > Patchbay) and a red count on the Settings key. `-Dlauncher.part=<key>` opens a given part (used for the screenshots).
+- Password field (GitHub token) now drawn like the other text fields (was white in dark mode).
+- res/fonts/Inter-* removed (Lato is the UI font), README fonts line updated, CHANGELOG "Unreleased" extended.
+- SelfUpdate: nothing is replaced on start; an update is only offered when the upstream release is newer than VERSION (0.9.9; upstream latest is v0.9.9 on 2026-12-03) and applied only when the user presses the key. If upstream ships 0.9.10 the launcher will offer it and accepting would replace this build.
+- Not done: Windows/Linux own title bar (left decorated: not testable here); Devices/Themes column chooser and extra sort columns; Settings options still apply at once as before (no Save except the token).

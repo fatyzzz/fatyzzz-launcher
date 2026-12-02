@@ -638,6 +638,15 @@ final class I18n {
         add("Files", "Dateien", "Fichiers");
         add("Added. Turn it on with the switch in its row.", "Hinzugefügt. Schalte es mit dem Schalter in seiner Zeile ein.", "Ajouté. Activez-le avec l'interrupteur de sa ligne.");
         add("Installed. Turn a theme on with the switch in its row.", "Installiert. Schalte ein Theme mit dem Schalter in seiner Zeile ein.", "Installé. Activez un thème avec l'interrupteur de sa ligne.");
+        add("update available", "Update verfügbar", "mise à jour disponible");
+        add("Your Bitwig and the active Patchbay. Click to choose the Patchbay version.", "Dein Bitwig und das aktive Patchbay. Klicke, um die Patchbay-Version zu wählen.", "Votre Bitwig et le Patchbay actif. Cliquez pour choisir la version de Patchbay.");
+        add("General", "Allgemein", "Général");
+        add("Appearance", "Erscheinungsbild", "Apparence");
+        add("Sources and GitHub", "Quellen und GitHub", "Sources et GitHub");
+        add("Backup", "Sicherung", "Sauvegarde");
+        add("Advanced", "Erweitert", "Avancé");
+        add("Show the logs", "Logs anzeigen", "Afficher les journaux");
+        add("Light appearance. Off: the dark look in the style of Minimal Dark. The switch at the lower left of the window does the same.", "Helles Erscheinungsbild. Aus: das dunkle Aussehen im Stil von Minimal Dark. Der Schalter unten links im Fenster macht dasselbe.", "Apparence claire. Désactivé : l'apparence sombre dans le style Minimal Dark. L'interrupteur en bas à gauche de la fenêtre fait la même chose.");
     }
 
     /** "<mod> needs <id> [min version]" in the language in use; installedVersion is null when the needed mod is absent. */

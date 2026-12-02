@@ -8,6 +8,11 @@
 - **No more GitHub hourly limit for release lists:** they are read from GitHub's pages (releases feed and each release's file list) instead of the API, with the API as a fallback. Sources are asked eight at a time and mods appear as each source answers; an answer less than five minutes old is reused unless Refresh is pressed.
 - **Optional GitHub token** (Settings, `GITHUB_TOKEN` / `GH_TOKEN`, or the `gh` tool) for the API requests that remain; sent to api.github.com only.
 - **The connection lamp is gone:** the status line says when GitHub can't be reached or the limit is used up.
+- **Mods list columns:** click a column head to sort (also by Released and Updated), right-click it to choose the columns; order and widths are remembered. Rows show a neutral placeholder until their state is known.
+- **Compact header:** no page titles or count lines; your Bitwig and the active Patchbay sit beside the Start button, in the window's title bar on macOS.
+- **Own right-click menus** in the launcher's look, with the row's actions in Mods, Devices, Themes and Sources.
+- **Settings in parts** (Patchbay (BML), General, Appearance, Sources and GitHub, Backup, Advanced). The Patchbay tab moved there as the first part; a new Patchbay shows beside the Start button and on Settings.
+- **Devices and Themes** follow the Mods tab: a switch per row, sidebar lists, batch bar.
 
 ## 0.9.9
 

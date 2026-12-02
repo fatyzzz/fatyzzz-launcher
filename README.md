@@ -72,7 +72,7 @@ Full rules, the list of categories, a checklist and a ready-made prompt for an A
 
 ## Fonts
 
-The launcher bundles [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the SIL Open Font License 1.1 (`res/fonts/`).
+The launcher bundles [Lato](https://www.latofonts.com/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the SIL Open Font License 1.1 (`res/fonts/`).
 
 ## Building
 

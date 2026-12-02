@@ -537,7 +537,9 @@ public final class PatchbayLauncher {
 
     private void showActive() {
         String both = bitwigText.isEmpty() || activeText.isEmpty() ? bitwigText + activeText : bitwigText + "   " + activeText;
+        if (patchbayUpdate) both += "  ·  " + t("jest aktualizacja", "update available");
         activeLabel.setText(both.isEmpty() ? " " : both);
+        activeLabel.setForeground(patchbayUpdate ? Theme.ACCENT : Theme.MUTED);
     }
     private final JComboBox<String> versionBox = new JComboBox<>();
     private final JButton installButton = Theme.button(" ", "primary");
@@ -616,7 +618,10 @@ public final class PatchbayLauncher {
         themesPanel.sourcesChanged();
     }
 
-    private void select(String key) {
+    private void select(String asked) {
+        // Patchbay's page is the first part of Settings now
+        String key = asked.equals("patchbay") ? "settings" : asked;
+        if (asked.equals("patchbay")) showPart("patchbay");
         shownTab = key;
         cards.show(content, key);
         for (Map.Entry<String, JButton> e : nav.entrySet()) {
@@ -627,7 +632,7 @@ public final class PatchbayLauncher {
         guideButton.putClientProperty("current", key.equals("guide"));
         guideButton.repaint();
         settingsButton.repaint();
-        if (key.equals("patchbay")) refreshButtons(); // Restore Patchbay's mods shows when one was uninstalled in Mods
+        if (key.equals("settings")) showPart(settingsPart);
         if (key.equals("devices")) devicesPanel.shown();
         if (key.equals("themes")) themesPanel.shown();
         if (key.equals("sources")) sourcesPanel.shown();
@@ -732,7 +737,7 @@ public final class PatchbayLauncher {
         bar.add(brand, BorderLayout.WEST);
 
         JPanel tabs = Theme.tabStrip(t("Sekcje", "Sections"));
-        String[][] items = { { "patchbay", "Patchbay" }, { "mods", t("Mody", "Mods") }, { "devices", t("Urządzenia", "Devices") }, { "themes", t("Motywy", "Themes") }, { "sources", t("Źródła", "Sources") } };
+        String[][] items = { { "mods", t("Mody", "Mods") }, { "devices", t("Urządzenia", "Devices") }, { "themes", t("Motywy", "Themes") }, { "sources", t("Źródła", "Sources") } };
         for (String[] it : items) {
             JButton b = Theme.button(it[1], "nav");
             b.addActionListener(e -> select(it[0]));
@@ -744,7 +749,11 @@ public final class PatchbayLauncher {
         middle.add(tabs);
         bar.add(middle, BorderLayout.CENTER);
 
-        activeLabel.setToolTipText(t("Twój Bitwig i aktywny Patchbay", "Your Bitwig and the active Patchbay"));
+        activeLabel.setToolTipText(t("Twój Bitwig i aktywny Patchbay. Kliknij, żeby wybrać wersję Patchbay.", "Your Bitwig and the active Patchbay. Click to choose the Patchbay version."));
+        activeLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        activeLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) { select("patchbay"); }
+        });
         bar.add(Theme.row(12, activeLabel, startButton), BorderLayout.EAST);
         ((JPanel) bar.getComponent(bar.getComponentCount() - 1)).setLayout(new GridBagLayout());
         // narrow windows (and longer words in German or French) drop the extras first
@@ -1127,6 +1136,7 @@ public final class PatchbayLauncher {
     private final Count patchbayCount = new Count();
     private final JLabel carryLabel = Theme.label(" ", Theme.text(13f), Theme.MUTED);
 
+    /** Settings, first part: the Patchbay (BML) version to use, with its install and restore keys. */
     private JComponent patchbayPage() {
         JPanel col = new JPanel();
         col.setOpaque(false);
@@ -1170,23 +1180,32 @@ public final class PatchbayLauncher {
         latestLabel.setFont(Theme.text(13f));
         col.add(section(latestLabel, patchbayCount, v));
 
-        // the page follows the window's width, so the buttons on the right never fall off a narrow window
-        JPanel top = new Theme.Column();
-        col.setAlignmentX(Component.LEFT_ALIGNMENT);
-        top.add(col);
-        JScrollPane scroll = new JScrollPane(top, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setOpaque(false);
-        scroll.setOpaque(false);
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
-        return Theme.page("Patchbay", installedLabel, null, scroll, null, null);
+        installedLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        col.add(Box.createVerticalStrut(10));
+        col.add(installedLabel);
+        return col;
     }
 
     /** The launcher's own settings, opened from the bottom bar: language, the settings backup, the data folder, and whose project this is. */
     private JComponent settingsPage() {
-        JPanel col = new JPanel();
-        col.setOpaque(false);
-        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
+        Map<String, JPanel> parts = new LinkedHashMap<>();
+        String[][] names = { { "patchbay", "Patchbay (BML)" }, { "general", t("Ogólne", "General") }, { "appearance", t("Wygląd", "Appearance") },
+            { "github", t("Źródła i GitHub", "Sources and GitHub") }, { "backup", t("Kopia ustawień", "Backup") }, { "advanced", t("Zaawansowane", "Advanced") } };
+        for (String[] n : names) {
+            JPanel part = new JPanel();
+            part.setOpaque(false);
+            part.setLayout(new BoxLayout(part, BoxLayout.Y_AXIS));
+            parts.put(n[0], part);
+        }
+        put(parts.get("patchbay"), patchbayPage());
+
+        Theme.Switch lightSwitch = new Theme.Switch(Theme.light(), t("Jasny wygląd", "Light appearance"), this::appearanceChosen);
+        JPanel look = new JPanel(new BorderLayout(12, 0));
+        look.setOpaque(false);
+        look.add(Theme.wrapped(t("Jasny wygląd. Wyłączony: ciemny wygląd w stylu Minimal Dark. To samo robi przełącznik w lewym dolnym rogu okna.",
+            "Light appearance. Off: the dark look in the style of Minimal Dark. The switch at the lower left of the window does the same."), 420, Theme.MUTED, 13f), BorderLayout.CENTER);
+        look.add(Theme.row(8, lightSwitch), BorderLayout.EAST);
+        put(parts.get("appearance"), section(null, null, look));
 
         languageBox.addItem(t("Język systemu", "System language"));
         for (String name : new String[] { "Polski", "English", "Deutsch", "Français" }) languageBox.addItem(name);
@@ -1195,11 +1214,9 @@ public final class PatchbayLauncher {
         languageBox.setPreferredSize(new Dimension(190, 32));
         languageBox.getAccessibleContext().setAccessibleName(t("Język", "Language"));
         JPanel language = Theme.row(10, Theme.label(t("Język", "Language"), Theme.text(13f), Theme.MUTED), languageBox);
-        col.add(section(null, null, language));
-        col.add(Box.createVerticalStrut(12));
+        put(parts.get("general"), section(null, null, language));
 
-        col.add(backupSection());
-        col.add(Box.createVerticalStrut(12));
+        put(parts.get("backup"), backupSection());
 
         JButton folder = Theme.button(t("Pokaż folder z danymi", "Show the data folder"), "secondary");
         folder.addActionListener(e -> {
@@ -1210,9 +1227,13 @@ public final class PatchbayLauncher {
         files.setOpaque(false);
         files.add(Theme.wrapped(t("Folder z danymi Launchera: zainstalowane wersje Patchbay, ustawienia i logi.",
             "The launcher's data folder: the installed Patchbay versions, settings and logs."), 420, Theme.MUTED, 13f), BorderLayout.CENTER);
-        files.add(Theme.row(8, dockButton, folder), BorderLayout.EAST);
-        col.add(section(null, null, files));
-        col.add(Box.createVerticalStrut(12));
+        JButton logs = Theme.button(t("Pokaż logi", "Show the logs"), "secondary");
+        logs.addActionListener(e -> {
+            try { Files.createDirectories(data().resolve("logs")); } catch (Exception ignored) { }
+            Platform.open(data().resolve("logs").toString());
+        });
+        files.add(Theme.row(8, dockButton, folder, logs), BorderLayout.EAST);
+        put(parts.get("advanced"), section(null, null, files));
 
         JButton clear = Theme.button(t("Wyczyść pamięć GitHub", "Clear the GitHub memory"), "secondary");
         clear.addActionListener(e -> clearGitHubMemory(clear));
@@ -1222,8 +1243,7 @@ public final class PatchbayLauncher {
             "The launcher keeps the lists it got from GitHub to save requests. If it shows something its repository no longer has, clear this memory: everything is fetched again. Installed mods, devices and themes stay."),
             420, Theme.MUTED, 13f), BorderLayout.CENTER);
         memory.add(Theme.row(8, clear), BorderLayout.EAST);
-        col.add(section(null, null, memory));
-        col.add(Box.createVerticalStrut(12));
+        put(parts.get("github"), section(null, null, memory));
 
         JPasswordField tokenField = new JPasswordField(I18n.setting("githubToken") == null ? "" : I18n.setting("githubToken"));
         tokenField.setPreferredSize(new Dimension(260, 32));
@@ -1255,23 +1275,71 @@ public final class PatchbayLauncher {
         tokenRow.setOpaque(false);
         tokenRow.add(tokenText, BorderLayout.CENTER);
         tokenRow.add(Theme.row(8, tokenField, saveToken), BorderLayout.EAST);
-        col.add(section(null, null, tokenRow));
-        col.add(Box.createVerticalStrut(12));
+        put(parts.get("github"), section(null, null, tokenRow));
 
         JPanel about = new JPanel(new BorderLayout());
         about.setOpaque(false);
         about.add(Theme.wrapped(aboutText(), 620, Theme.MUTED, 13f), BorderLayout.CENTER);
-        col.add(section(null, null, about));
+        put(parts.get("advanced"), section(null, null, about));
 
-        JPanel top = new Theme.Column();
-        col.setAlignmentX(Component.LEFT_ALIGNMENT);
-        top.add(col);
-        JScrollPane scroll = new JScrollPane(top, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setOpaque(false);
-        scroll.setOpaque(false);
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
-        return Theme.page(t("Ustawienia", "Settings"), Theme.label("Patchbay Launcher " + VERSION, Theme.mono(12f), Theme.MUTED), null, scroll, null, null);
+        // the parts at the left, the chosen part's options beside them
+        CardLayout shown = new CardLayout();
+        JPanel right = new JPanel(shown);
+        right.setOpaque(false);
+        JPanel list = new JPanel();
+        list.setOpaque(false);
+        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+        list.setBorder(new EmptyBorder(0, 0, 0, 18));
+        settingsParts.clear();
+        for (String[] n : names) {
+            JPanel top = new Theme.Column();
+            parts.get(n[0]).setAlignmentX(Component.LEFT_ALIGNMENT);
+            top.add(parts.get(n[0]));
+            JScrollPane scroll = new JScrollPane(top, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+            scroll.setBorder(BorderFactory.createEmptyBorder());
+            scroll.getViewport().setOpaque(false);
+            scroll.setOpaque(false);
+            scroll.getVerticalScrollBar().setUnitIncrement(16);
+            right.add(scroll, n[0]);
+            JButton b = Theme.button(n[1], "nav");
+            b.setHorizontalAlignment(SwingConstants.LEFT);
+            b.setAlignmentX(Component.LEFT_ALIGNMENT);
+            b.setMaximumSize(new Dimension(200, 34));
+            b.setPreferredSize(new Dimension(200, 34));
+            b.addActionListener(e -> showPart(n[0]));
+            settingsParts.put(n[0], b);
+            list.add(b);
+            list.add(Box.createVerticalStrut(4));
+        }
+        settingsCards = () -> shown.show(right, settingsPart);
+        showPart(settingsParts.containsKey(settingsPart) ? settingsPart : "patchbay");
+        JPanel both = new JPanel(new BorderLayout());
+        both.setOpaque(false);
+        both.add(list, BorderLayout.WEST);
+        both.add(right, BorderLayout.CENTER);
+        return Theme.page(t("Ustawienia", "Settings"), Theme.label("Patchbay Launcher " + VERSION, Theme.mono(12f), Theme.MUTED), null, both, null, null);
+    }
+
+    /** The part of Settings shown now; kept while the window is rebuilt (language, appearance). */
+    private static String settingsPart = System.getProperty("launcher.part", "patchbay");
+    private final Map<String, JButton> settingsParts = new LinkedHashMap<>();
+    private Runnable settingsCards = () -> { };
+
+    private void showPart(String key) {
+        settingsPart = key;
+        settingsCards.run();
+        for (Map.Entry<String, JButton> e : settingsParts.entrySet()) {
+            e.getValue().putClientProperty("current", e.getKey().equals(key));
+            e.getValue().repaint();
+        }
+        if (key.equals("patchbay")) refreshButtons(); // Restore Patchbay's mods shows when one was uninstalled in Mods
+    }
+
+    /** One more card in a part of Settings, a little under the one before. */
+    private static void put(JPanel part, JComponent card) {
+        if (part.getComponentCount() > 0) part.add(Box.createVerticalStrut(12));
+        card.setAlignmentX(Component.LEFT_ALIGNMENT);
+        part.add(card);
     }
 
     /** Deletes what the launcher kept from GitHub (lists, ETags, mod details) and fetches everything again. */
@@ -1348,7 +1416,6 @@ public final class PatchbayLauncher {
         versionBox.addActionListener(e -> refreshButtons());
 
         content.setBackground(Theme.WELL);
-        content.add(patchbayPage(), "patchbay");
         content.add(modsPanel, "mods");
         content.add(devicesPanel, "devices");
         content.add(themesPanel, "themes");
@@ -1404,7 +1471,7 @@ public final class PatchbayLauncher {
         });
         refreshLocal();
         String tab = keptTab != null ? keptTab : System.getProperty("launcher.tab", currentVersion() == null ? "patchbay" : "mods");
-        select(nav.containsKey(tab) ? tab : "patchbay");
+        select(nav.containsKey(tab) || tab.equals("settings") || tab.equals("guide") ? tab : "patchbay");
         frame.setVisible(true);
         // the first tab would take the keyboard focus and look selected; the page takes it instead
         content.setFocusable(true);
@@ -1645,13 +1712,12 @@ public final class PatchbayLauncher {
 
     private boolean patchbayUpdate;
 
-    /** The red count on the Patchbay tab: a new Patchbay (a new launcher is shown in the top bar instead). */
+    /** A new Patchbay shows as a red count on Settings and in the active version at the top right, which opens Settings at Patchbay. */
     private void patchbayTabBadge() {
-        JButton tab = nav.get("patchbay");
-        if (tab == null) return;
-        tab.putClientProperty("badge", patchbayUpdate ? 1 : 0);
-        tab.revalidate();
-        tab.repaint();
+        settingsButton.putClientProperty("badge", patchbayUpdate ? 1 : 0);
+        settingsButton.revalidate();
+        settingsButton.repaint();
+        showActive();
     }
 
     // ---------- the launcher's own window: version and updates, what's new, system information ----------

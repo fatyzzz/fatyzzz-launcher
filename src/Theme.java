@@ -283,11 +283,11 @@ public final class Theme {
         put(d, WELL, "Panel.background", "OptionPane.background", "Viewport.background", "ScrollPane.background",
             "Table.background", "SplitPane.background", "CheckBox.background", "TextArea.background", "EditorPane.background", "ProgressBar.background");
         put(d, TEXT, "Label.foreground", "Panel.foreground", "OptionPane.messageForeground", "Table.foreground", "CheckBox.foreground",
-            "TextField.foreground", "TextArea.foreground", "ComboBox.foreground", "Button.foreground", "TextField.caretForeground",
+            "TextField.foreground", "PasswordField.foreground", "PasswordField.caretForeground", "TextArea.foreground", "ComboBox.foreground", "Button.foreground", "TextField.caretForeground",
             "ComboBox.selectionForeground", "Table.selectionForeground", "List.foreground", "List.selectionForeground", "ToolTip.foreground", "EditorPane.foreground");
-        put(d, ACCENT_SEL, "Table.selectionBackground", "ComboBox.selectionBackground", "List.selectionBackground", "TextField.selectionBackground");
+        put(d, ACCENT_SEL, "Table.selectionBackground", "ComboBox.selectionBackground", "List.selectionBackground", "TextField.selectionBackground", "PasswordField.selectionBackground");
         put(d, CONTROL, "ComboBox.background", "ComboBox.buttonBackground", "List.background", "ToolTip.background");
-        put(d, TITLE, "TextField.background", "TextField.inactiveBackground");
+        put(d, TITLE, "TextField.background", "TextField.inactiveBackground", "PasswordField.background", "PasswordField.inactiveBackground");
         put(d, MUTED, "Label.disabledForeground", "ComboBox.disabledForeground", "TextField.inactiveForeground");
         put(d, HAIR, "Table.gridColor", "SplitPane.dividerFocusColor", "Separator.foreground");
         put(d, ACCENT, "ProgressBar.foreground", "ProgressBar.selectionBackground");
@@ -296,6 +296,7 @@ public final class Theme {
         d.put("ProgressBar.selectionForeground", new ColorUIResource(ACCENT_INK));
         d.put("ComboBox.border", BorderFactory.createEmptyBorder(4, 8, 4, 4));
         d.put("TextField.border", new Round(4, LINE, new Insets(7, 10, 7, 10)));
+        d.put("PasswordField.border", d.get("TextField.border"));
         d.put("ToolTip.border", BorderFactory.createEmptyBorder(6, 8, 6, 8));
         d.put("ScrollPane.border", BorderFactory.createEmptyBorder());
         d.put("SplitPane.border", BorderFactory.createEmptyBorder());
