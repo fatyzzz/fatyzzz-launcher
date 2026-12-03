@@ -33,11 +33,13 @@ final class MacTitleBar {
             send = LINKER.downcallHandle(msgSend, FunctionDescriptor.of(ID, ID, ID));
             sendLong = LINKER.downcallHandle(msgSend, FunctionDescriptor.of(ID, ID, ID, ID));
 
+            // called again when the window is rebuilt (dark / light switch): the old one may still be in the list, so take the visible one
+            window = 0;
             long windows = msg(msg(cls("NSApplication"), "sharedApplication"), "windows");
             long count = msg(windows, "count");
             for (long i = 0; i < count && window == 0; i++) {
                 long w = (long) sendLong.invokeExact(windows, sel("objectAtIndex:"), i);
-                if (title.equals(string(msg(w, "title")))) window = w;
+                if (title.equals(string(msg(w, "title"))) && (msg(w, "isVisible") & 0xff) != 0) window = w;
             }
             if (window == 0) return false;
 
