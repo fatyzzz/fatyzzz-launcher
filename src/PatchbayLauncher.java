@@ -559,6 +559,9 @@ public final class PatchbayLauncher {
     private final Devices.Panel devicesPanel = new Devices.Panel();
     private final Themes.Panel themesPanel = new Themes.Panel();
     private final Sources.Panel sourcesPanel = new Sources.Panel(this::sourcesChanged, this::newSourcesFound);
+    private final Map<String, JButton> kindKeys = new LinkedHashMap<>();
+    private final CardLayout kinds = new CardLayout();
+    private final JPanel kindCards = new JPanel(kinds);
     private List<Release> releases = List.of();
     private boolean busy;
 
@@ -593,6 +596,7 @@ public final class PatchbayLauncher {
 
     private void modUpdatesFound(int updates) {
         JButton b = nav.get("mods");
+        if (b == null) b = kindKeys.get("mods");
         if (b == null) return;
         b.putClientProperty("badge", updates);
         b.getAccessibleContext().setAccessibleDescription(updates > 0 ? t("Aktualizacje: ", "Updates: ") + updates : null);
@@ -623,7 +627,8 @@ public final class PatchbayLauncher {
         String key = asked.equals("patchbay") ? "settings" : asked;
         if (asked.equals("patchbay")) showPart("patchbay");
         shownTab = key;
-        cards.show(content, key);
+        boolean library = key.equals("gear") || key.equals("browse");
+        cards.show(content, library ? "library" : key);
         for (Map.Entry<String, JButton> e : nav.entrySet()) {
             e.getValue().putClientProperty("current", e.getKey().equals(key));
             e.getValue().repaint();
@@ -633,9 +638,49 @@ public final class PatchbayLauncher {
         guideButton.repaint();
         settingsButton.repaint();
         if (key.equals("settings")) showPart(settingsPart);
-        if (key.equals("devices")) devicesPanel.shown();
-        if (key.equals("themes")) themesPanel.shown();
         if (key.equals("sources")) sourcesPanel.shown();
+        if (library) {
+            String kind = String.valueOf(I18n.setting(key + "Kind"));
+            if (!kindKeys.containsKey(kind)) kind = "mods";
+            showLibraryKind(kind);
+        }
+    }
+
+    /** The My gear / Browse page: sub-tabs for Mods / Devices / Themes over the three panels. */
+    private JPanel libraryPage() {
+        JPanel strip = Theme.tabStrip(t("Rodzaj", "Kind"));
+        String[][] items = { { "mods", t("Mody", "Mods") }, { "devices", t("Urządzenia", "Devices") }, { "themes", t("Motywy", "Themes") } };
+        for (String[] it : items) {
+            JButton b = Theme.button(it[1], "nav");
+            final String kind = it[0];
+            b.addActionListener(e -> showLibraryKind(kind));
+            kindKeys.put(it[0], b);
+            strip.add(b);
+        }
+        kindCards.setOpaque(false);
+        kindCards.add(modsPanel, "mods");
+        kindCards.add(devicesPanel, "devices");
+        kindCards.add(themesPanel, "themes");
+        JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        head.setOpaque(false);
+        head.setBorder(new javax.swing.border.EmptyBorder(14, 18, 0, 18));
+        head.add(strip);
+        JPanel page = new JPanel(new BorderLayout());
+        page.setOpaque(false);
+        page.add(head, BorderLayout.NORTH);
+        page.add(kindCards, BorderLayout.CENTER);
+        return page;
+    }
+
+    private void showLibraryKind(String kind) {
+        kinds.show(kindCards, kind);
+        for (Map.Entry<String, JButton> e : kindKeys.entrySet()) {
+            e.getValue().putClientProperty("current", e.getKey().equals(kind));
+            e.getValue().repaint();
+        }
+        I18n.remember(shownTab + "Kind", kind);
+        if (kind.equals("devices")) devicesPanel.shown();
+        if (kind.equals("themes")) themesPanel.shown();
     }
 
     /** The mark beside the name: a socket with two jacks and a cable, drawn in the accent. */
@@ -737,7 +782,7 @@ public final class PatchbayLauncher {
         bar.add(brand, BorderLayout.WEST);
 
         JPanel tabs = Theme.tabStrip(t("Sekcje", "Sections"));
-        String[][] items = { { "mods", t("Mody", "Mods") }, { "devices", t("Urządzenia", "Devices") }, { "themes", t("Motywy", "Themes") }, { "sources", t("Źródła", "Sources") } };
+        String[][] items = { { "gear", t("Mój sprzęt", "My gear") }, { "browse", t("Przeglądaj", "Browse") }, { "sources", t("Źródła", "Sources") } };
         for (String[] it : items) {
             JButton b = Theme.button(it[1], "nav");
             b.addActionListener(e -> select(it[0]));
@@ -1416,9 +1461,7 @@ public final class PatchbayLauncher {
         versionBox.addActionListener(e -> refreshButtons());
 
         content.setBackground(Theme.WELL);
-        content.add(modsPanel, "mods");
-        content.add(devicesPanel, "devices");
-        content.add(themesPanel, "themes");
+        content.add(libraryPage(), "library");
         content.add(sourcesPanel, "sources");
         content.add(settingsPage(), "settings");
         content.add(Guide.page(), "guide");
