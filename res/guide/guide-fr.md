@@ -9,15 +9,6 @@ Dans l'onglet Patchbay, vous installez, mettez à jour et changez de version de 
 - **Restaurer les mods de Patchbay :** le bouton apparaît quand un mod venu avec Patchbay manque, par ex. après la désinstallation d'un framework. Le lanceur télécharge à nouveau la même version et n'ajoute que les mods manquants, activés. Rien n'est écrasé. Bitwig et la fenêtre Patchbay doivent être fermés.
 - **Afficher les mods de Patchbay dans l'onglet Mods :** un interrupteur sous le choix de version. Désactivé par défaut, pour que les frameworks venus avec Patchbay n'encombrent pas la liste des Mods. Activez-le pour les voir.
 
-## My gear et Browse
-
-La barre du haut a Patchbay, My gear, Browse et Sources. Sous My gear et Browse se trouvent Mods, Appareils et Thèmes, et chacun des deux garde celui que vous aviez ouvert.
-
-- **My gear :** seulement ce que vous avez installé ou téléchargé. Ici vous activez, désactivez, mettez à jour et désinstallez.
-- **Browse :** tout ce que vos sources proposent. Ce que vous n'avez pas encore affiche « + obtenir » : cochez-le et installez-le d'ici.
-
-Les deux fonctionnent de la même façon : les catégories à gauche, Afficher, Auteur, Trier et Rechercher au-dessus de la liste, comme décrit plus bas pour Mods et Appareils.
-
 ## Mods
 
 Dans Mods, vous choisissez, installez, mettez à jour, désactivez et désinstallez les mods de Patchbay.
@@ -26,7 +17,7 @@ Dans Mods, vous choisissez, installez, mettez à jour, désactivez et désinstal
 - **Favoris :** cliquez sur l'étoile à côté d'un mod. Les favoris font partie de la sauvegarde des réglages.
 - **Catégorie :** elle vient du nom du mod (« Catégorie : Nom »). Un mod sans catégorie de la liste va dans Other.
 - **Afficher :** Tous, Compatibles, Installés, Mises à jour, Incompatibles, Supprimés du dépôt et Hors sources. Pour retirer d'un coup tous les mods hors sources : Afficher → Hors sources, « Tout cocher », puis « Désinstaller ».
-- **ON et OFF** (touches à voyant dans la barre du bas, à côté du voyant de connexion) : ON n'affiche que les mods activés, OFF que les désactivés, les deux ensemble tous les mods installés, aucune tout. Elles fonctionnent avec Afficher, Auteur et la recherche, et le lanceur garde votre choix. Une touche enfoncée allume son voyant en orange. Un mod activé a un point orange dans la liste, un mod désactivé un anneau vide.
+- **ON et OFF** (touches à voyant dans la barre du bas, à côté du voyant de connexion) : ON n'affiche que les mods activés, OFF que les désactivés, les deux ensemble tous les mods installés, aucune tout. Elles fonctionnent avec Afficher, Auteur et la recherche, et le lanceur garde votre choix. Une touche enfoncée allume son voyant en ambre. Un mod activé a un voyant vert dans la liste.
 - **Auteur :** n'affiche que les mods d'un auteur, tel qu'il s'est indiqué dans le mod (`mod.json`). Si le mod ne l'indique pas, l'auteur est le compte GitHub auquel appartient sa source. Le lanceur retient votre choix.
 - **Installer :** cochez des mods et cliquez sur « Installer la sélection ». « Tout cocher » coche les mods à installer ou à mettre à jour. Quand la liste n'a rien à installer (par ex. Afficher → Hors sources ou Supprimés du dépôt), il coche tous les mods installés, sauf ceux de Patchbay. Les coches restent quand vous changez de catégorie, d'affichage ou de recherche : vous pouvez choisir des mods de plusieurs catégories et les installer ensemble.
 - **Désactiver / Activer :** le mod reste sur le disque, Patchbay ne le charge pas. Cochez-en un ou plusieurs et utilisez le bouton sous la liste.
@@ -49,7 +40,7 @@ Pour désactiver et désinstaller, Bitwig et la fenêtre de Patchbay doivent êt
 
 Appareils récupère les fichiers d'appareils Bitwig (.bwdevice, .bwmodulator, modules Grid) et les enregistre auprès de Patchbay.
 
-- **Version des fichiers :** le lanceur la choisit pour votre Bitwig. Vous pouvez la changer dans le champ au-dessus des détails, à côté de Actualiser.
+- **Version des fichiers :** le lanceur la choisit pour votre Bitwig. Vous pouvez la changer dans le champ en haut à gauche.
 - **Afficher :** Tous, Nouveaux et Supprimés.
 - **ON et OFF :** comme dans Mods. ON n'affiche que les appareils téléchargés (activés), OFF que les désactivés. Pour réactiver d'un coup tous les appareils désactivés : OFF, « Tout cocher », puis « Activer ».
 - **Auteur :** n'affiche que les appareils d'un auteur, tel qu'il s'est indiqué dans le fichier de l'appareil. Si le fichier ne l'indique pas, l'auteur est le compte GitHub de sa source. Le lanceur retient votre choix.
@@ -108,8 +99,8 @@ GitHub autorise 60 requêtes par heure depuis une même adresse. Quand elles son
 - **Signaler un problème** (barre du bas) : ouvre un nouveau signalement sur GitHub avec les informations système déjà remplies. Ajoutez ce qui s'est passé et ce qui aurait dû se passer.
 - **Avertissement Bitwig :** avant « Lancer Patchbay », le lanceur vérifie que Patchbay prend en charge votre Bitwig. Sinon, il montre les versions prises en charge et demande : Annuler ou Démarrer quand même.
 - **Fenêtre :** la première fois, elle s'adapte à l'écran, ensuite elle s'ouvre là où elle était, à la même taille qu'à la fermeture.
-- **Voyant de connexion** (sous la liste dans Mods, Appareils, Thèmes et Sources) : **Online** (orange), GitHub répond ; **Offline** (gris), pas d'internet, le lanceur montre les listes gardées ; **Limite GitHub** (rouge), GitHub retient les requêtes (60 par heure), l'info-bulle dit quand elles reviennent. Un clic vérifie la connexion tout de suite et n'use pas la limite.
-- **Fine ligne** (sous le voyant de connexion et ON / OFF) : pendant le chargement d'une liste, un segment orange la parcourt ; quand vous installez plusieurs mods ou appareils, elle se remplit, avec le compte à côté (par ex. 3 / 8).
+- **Voyant de connexion** (sous la liste dans Mods, Appareils, Thèmes et Sources) : **Online** (ambre), GitHub répond ; **Offline** (gris), pas d'internet, le lanceur montre les listes gardées ; **Limite GitHub** (rouge), GitHub retient les requêtes (60 par heure), l'info-bulle dit quand elles reviennent. Un clic vérifie la connexion tout de suite et n'use pas la limite.
+- **Petits carrés** (après ON et OFF) : pendant le chargement d'une liste, ils s'allument un à un en ambre ; quand vous installez plusieurs mods ou appareils, ils montrent l'avancement, avec le compte à côté (par ex. 3 / 8).
 
 ## Quand quelque chose ne va pas
 

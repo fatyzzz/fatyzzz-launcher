@@ -97,39 +97,6 @@ final class SidePanel extends JPanel {
             new Entry(FAVOURITES, PatchbayLauncher.t("Ulubione", "Favourites"), Categories.icon("favorites", Theme.ACCENT, 20), favourites));
     }
 
-    /**
-     * A row over or under the panel and its list: first (Show, or the connection key) at the panel, the rest from the
-     * list's left edge, so each control stands over what it filters. stretch: first as wide as the panel, else its own
-     * width. Folded to icons the panel is too narrow, so first keeps its own width and the rest follows it.
-     */
-    static JComponent over(SidePanel side, JComponent first, JComponent rest, boolean stretch) {
-        JPanel row = new JPanel(new LayoutManager() {
-            private int column() { return side.folded() ? first.getPreferredSize().width : side.getPreferredSize().width; }
-            private int firstWidth() { return stretch ? column() : Math.min(first.getPreferredSize().width, column()); }
-            private int gap() { return side.folded() ? 8 : 12; }
-            @Override public void addLayoutComponent(String name, Component c) { }
-            @Override public void removeLayoutComponent(Component c) { }
-            @Override public Dimension preferredLayoutSize(Container c) {
-                return new Dimension(column() + gap() + rest.getPreferredSize().width, Math.max(first.getPreferredSize().height, rest.getPreferredSize().height));
-            }
-            @Override public Dimension minimumLayoutSize(Container c) {
-                return new Dimension(column() + gap() + rest.getMinimumSize().width, preferredLayoutSize(c).height);
-            }
-            @Override public void layoutContainer(Container c) {
-                int h = c.getHeight(), w = column(), fh = first.getPreferredSize().height, rh = rest.getPreferredSize().height;
-                first.setBounds(0, (h - fh) / 2, firstWidth(), fh);
-                rest.setBounds(w + gap(), (h - rh) / 2, Math.max(0, c.getWidth() - w - gap()), rh);
-            }
-        });
-        row.setOpaque(false);
-        row.add(first);
-        row.add(rest);
-        side.addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override public void componentResized(java.awt.event.ComponentEvent e) { row.revalidate(); row.repaint(); }
-        });
-        return row;
-    }
-
     /** The panel at the list's left, the list beside it. */
     static JComponent beside(SidePanel side, JComponent list) {
         JPanel both = new JPanel(new BorderLayout(12, 0));

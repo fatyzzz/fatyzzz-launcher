@@ -9,15 +9,6 @@ Im Tab Patchbay installierst, aktualisierst und wechselst du Patchbay-Versionen.
 - **Patchbay-Mods wiederherstellen:** Die Schaltfläche erscheint, wenn ein Mod fehlt, der mit Patchbay kam, z. B. nachdem ein Framework deinstalliert wurde. Der Launcher lädt dieselbe Version erneut und ergänzt nur die fehlenden Mods, eingeschaltet. Nichts wird überschrieben. Bitwig und das Patchbay-Fenster müssen geschlossen sein.
 - **Patchbay-Mods im Tab Mods anzeigen:** ein Schalter unter der Versionsauswahl. Standardmäßig aus, damit die Frameworks, die mit Patchbay kamen, die Mods-Liste nicht füllen. Schalte ihn ein, wenn du sie sehen willst.
 
-## My gear und Browse
-
-Die obere Leiste hat Patchbay, My gear, Browse und Quellen. Unter My gear und Browse liegen jeweils Mods, Geräte und Themes, und beide merken sich, was du zuletzt offen hattest.
-
-- **My gear:** nur das, was du installiert oder geladen hast. Hier schaltest du ein und aus, aktualisierst und deinstallierst.
-- **Browse:** alles, was deine Quellen anbieten. Was du noch nicht hast, zeigt „+ holen“: anhaken und von hier installieren.
-
-Beide funktionieren gleich: links die Kategorien, über der Liste Anzeigen, Autor, Sortieren und Suche, wie unten bei Mods und Geräten beschrieben.
-
 ## Mods
 
 Unter Mods wählst du Mods für Patchbay aus, installierst, aktualisierst, schaltest sie aus und deinstallierst sie.
@@ -26,7 +17,7 @@ Unter Mods wählst du Mods für Patchbay aus, installierst, aktualisierst, schal
 - **Favoriten:** Klicke auf den Stern neben einem Mod. Favoriten sind in der Sicherung der Einstellungen enthalten.
 - **Kategorie:** ergibt sich aus dem Namen des Mods („Kategorie: Name“). Ein Mod ohne Kategorie aus der Liste landet unter Other.
 - **Anzeigen:** Alle, Kompatibel, Installiert, Updates, Inkompatibel, Aus dem Repo entfernt und Nicht in Quellen. Um alle Mods, die nicht in Quellen sind, auf einmal loszuwerden: Anzeigen → Nicht in Quellen, „Alle auswählen“, dann „Deinstallieren“.
-- **ON und OFF** (Tasten mit Lampe in der unteren Leiste, neben der Verbindungslampe): ON zeigt nur die eingeschalteten Mods, OFF nur die ausgeschalteten, beide zusammen alle installierten, keine von beiden alles. Sie wirken zusammen mit Anzeigen, Autor und der Suche, und der Launcher merkt sich die Wahl. Eine gedrückte Taste lässt ihre Lampe orange leuchten. Ein eingeschalteter Mod hat in der Liste einen orangefarbenen Punkt, ein ausgeschalteter einen leeren Ring.
+- **ON und OFF** (Tasten mit Lampe in der unteren Leiste, neben der Verbindungslampe): ON zeigt nur die eingeschalteten Mods, OFF nur die ausgeschalteten, beide zusammen alle installierten, keine von beiden alles. Sie wirken zusammen mit Anzeigen, Autor und der Suche, und der Launcher merkt sich die Wahl. Eine gedrückte Taste lässt ihre Lampe bernsteinfarben leuchten. Ein eingeschalteter Mod hat in der Liste eine grüne Lampe.
 - **Autor:** zeigt nur die Mods eines Autors, so wie er sich im Mod eingetragen hat (`mod.json`). Steht dort keiner, ist der Autor das GitHub-Konto, zu dem die Quelle gehört. Der Launcher merkt sich die Wahl.
 - **Installieren:** Mods auswählen und „Ausgewählte installieren“ klicken. „Alle auswählen“ wählt die Mods zum Installieren oder Aktualisieren. Wenn die Liste nichts zum Installieren hat (z. B. Anzeigen → Nicht in Quellen oder Aus dem Repo entfernt), wählt es alle installierten, außer Mods aus Patchbay. Häkchen bleiben beim Wechsel von Kategorie, Anzeigen oder Suchen, so kannst du Mods aus mehreren Kategorien wählen und zusammen installieren.
 - **Ausschalten / Einschalten:** Der Mod bleibt auf dem Datenträger, Patchbay lädt ihn nicht. Markiere einen oder mehrere mit Häkchen und nutze die Schaltfläche unter der Liste.
@@ -49,7 +40,7 @@ Zum Ausschalten und Deinstallieren müssen Bitwig und das Patchbay-Fenster gesch
 
 Unter Geräte lädst du Bitwig-Gerätedateien (.bwdevice, .bwmodulator, Grid-Module) und registrierst sie bei Patchbay.
 
-- **Dateiversion:** Der Launcher wählt ihn passend zu deinem Bitwig. Du kannst ihn im Feld über den Details neben „Neu laden“ ändern.
+- **Dateiversion:** Der Launcher wählt ihn passend zu deinem Bitwig. Du kannst ihn im Feld oben links ändern.
 - **Anzeigen:** Alle, Neu und Entfernt.
 - **ON und OFF:** wie bei den Mods. ON zeigt nur die geladenen (eingeschalteten) Geräte, OFF nur die ausgeschalteten. Um alle ausgeschalteten Geräte auf einmal wieder einzuschalten: OFF, „Alle auswählen“, dann „Einschalten“.
 - **Autor:** zeigt nur die Geräte eines Autors, so wie er sich in der Gerätedatei eingetragen hat. Steht dort keiner, ist der Autor das GitHub-Konto der Quelle. Der Launcher merkt sich die Wahl.
@@ -108,8 +99,8 @@ GitHub erlaubt 60 Anfragen pro Stunde von einer Adresse. Sind sie aufgebraucht, 
 - **Problem melden** (untere Leiste): öffnet eine neue Meldung auf GitHub mit bereits eingetragenen Systeminformationen. Ergänze, was passiert ist und was hätte passieren sollen.
 - **Bitwig-Warnung:** Vor „Patchbay starten“ prüft der Launcher, ob Patchbay dein Bitwig unterstützt. Wenn nicht, zeigt er die unterstützten Versionen und fragt: Abbrechen oder Trotzdem starten.
 - **Fenster:** Beim ersten Mal passt es sich dem Bildschirm an, danach öffnet es sich dort und so groß, wie es beim Schließen war.
-- **Verbindungslampe** (unter der Liste bei Mods, Geräten, Themes und Quellen): **Online** (orange), GitHub antwortet; **Offline** (grau), kein Internet, der Launcher zeigt die gemerkten Listen; **GitHub-Limit** (rot), GitHub hält Anfragen zurück (60 pro Stunde), der Tooltip sagt, wann es weitergeht. Ein Klick prüft die Verbindung sofort und verbraucht kein Limit.
-- **Dünne Linie** (unter der Verbindungslampe und ON / OFF): Während eine Liste lädt, läuft ein orangefarbenes Stück darüber; wenn du mehrere Mods oder Geräte installierst, füllt sie sich, mit der Zahl daneben (z. B. 3 / 8).
+- **Verbindungslampe** (unter der Liste bei Mods, Geräten, Themes und Quellen): **Online** (Bernstein), GitHub antwortet; **Offline** (grau), kein Internet, der Launcher zeigt die gemerkten Listen; **GitHub-Limit** (rot), GitHub hält Anfragen zurück (60 pro Stunde), der Tooltip sagt, wann es weitergeht. Ein Klick prüft die Verbindung sofort und verbraucht kein Limit.
+- **Kleine Quadrate** (nach ON und OFF): Während eine Liste lädt, leuchten sie nacheinander bernsteinfarben auf; wenn Sie mehrere Mods oder Geräte installieren, zeigen sie den Fortschritt, mit der Zahl daneben (z. B. 3 / 8).
 
 ## Wenn etwas nicht stimmt
 

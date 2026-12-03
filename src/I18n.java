@@ -475,8 +475,6 @@ final class I18n {
         add("update", "Update", "mise à jour");
         add("installed", "installiert", "installé");
         add("new", "neu", "nouveau");
-        add("get", "holen", "obtenir");
-        add("Kind", "Art", "Type");
         add("Refresh", "Neu laden", "Actualiser");
         add("Loading the mod list…", "Mod-Liste wird geladen…", "Chargement de la liste des mods…");
         add("Update all (", "Alle aktualisieren (", "Tout mettre à jour (");

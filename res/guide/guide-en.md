@@ -9,15 +9,6 @@ In the Patchbay tab you install, update and switch Patchbay versions. Your mods 
 - **Restore Patchbay's mods:** the button shows when a mod that came with Patchbay is missing, e.g. after a framework was uninstalled. The launcher gets the same version again and adds only the missing mods, switched on. Nothing is overwritten. Bitwig and the Patchbay window must be closed.
 - **Show Patchbay's mods in the Mods tab:** a switch under the version picker. Off by default, so the frameworks that came with Patchbay don't take up room in the Mods list. Switch it on when you want to see them.
 
-## My gear and Browse
-
-The top bar has Patchbay, My gear, Browse and Sources. My gear and Browse each have Mods, Devices and Themes under them, and each remembers which one you had open.
-
-- **My gear:** only what you have installed or downloaded. Here you switch things on and off, update and uninstall them.
-- **Browse:** everything your sources offer. What you don't have yet says "+ get": tick it and install it from here.
-
-Both work the same way: the categories at the left, Show, Author, Sort and Search over the list, as described below for Mods and Devices.
-
 ## Mods
 
 In Mods you choose, install, update, switch off and uninstall mods for Patchbay.
@@ -26,7 +17,7 @@ In Mods you choose, install, update, switch off and uninstall mods for Patchbay.
 - **Favourites:** click the star beside a mod. Favourites are in the settings backup.
 - **Category:** comes from the mod's name ("Category: Name"). A mod without a category from the list goes under Other.
 - **Show:** All, Compatible, Installed, Updates, Incompatible, Removed from repo and Not in sources. To get rid of all mods not in sources at once: Show → Not in sources, "Tick all", then "Uninstall".
-- **ON and OFF** (keys with a lamp on the bottom bar, next to the connection lamp): ON shows only the switched-on mods, OFF only the switched-off ones, both together every installed mod, neither shows everything. They work together with Show, Author and search, and the launcher remembers your choice. A pressed key lights its lamp orange. A switched-on mod has an orange dot in the list, a switched-off one an empty ring.
+- **ON and OFF** (keys with a lamp on the bottom bar, next to the connection lamp): ON shows only the switched-on mods, OFF only the switched-off ones, both together every installed mod, neither shows everything. They work together with Show, Author and search, and the launcher remembers your choice. A pressed key lights its lamp amber. A switched-on mod has a green lamp in the list.
 - **Author:** shows only one author's mods, as the author signed the mod (`mod.json`). When a mod doesn't say, the author is the GitHub account its source belongs to. The launcher remembers your choice.
 - **Install:** tick mods and click "Install ticked". "Tick all" ticks the mods to install or update. When the list has nothing to install (e.g. Show → Not in sources or Removed from repo), it ticks all installed ones, except mods from Patchbay. Ticks stay when you change the category, Show or Search, so you can pick mods from several categories and install them together.
 - **Switch off / Switch on:** the mod stays on disk, Patchbay doesn't load it. Tick one or more and use the button under the list.
@@ -49,7 +40,7 @@ Switching off and uninstalling need Bitwig and the Patchbay window closed.
 
 Devices gets Bitwig device files (.bwdevice, .bwmodulator, Grid modules) and registers them with Patchbay.
 
-- **Build:** the launcher picks it for your Bitwig. You can change it in the box over the details, beside Refresh.
+- **Build:** the launcher picks it for your Bitwig. You can change it in the box at the top left.
 - **Show:** All, New and Removed.
 - **ON and OFF:** as in Mods. ON shows only the downloaded (switched-on) devices, OFF only the switched-off ones. To switch all switched-off devices back on at once: OFF, "Tick all", then "Switch on".
 - **Author:** shows only one author's devices, as the author signed the device file. When the file doesn't say, the author is the GitHub account of its source. The launcher remembers your choice.
@@ -108,8 +99,8 @@ GitHub allows 60 requests an hour from one address. When they run out, the launc
 - **Report a problem** (bottom bar): opens a new issue on GitHub with the system information filled in. Add what happened and what should have happened.
 - **Bitwig warning:** before "Start Patchbay" the launcher checks that Patchbay supports your Bitwig. If not, it shows the supported versions and asks: Cancel or Start anyway.
 - **Window:** the first time it fits the screen, then it opens where and as big as it was when you closed it.
-- **Connection lamp** (under the list in Mods, Devices, Themes and Sources): **Online** (orange), GitHub answers; **Offline** (grey), no internet, the launcher shows the lists it kept; **GitHub limit** (red), GitHub holds requests back (60 an hour), the tooltip says when they come back. A click checks the connection at once and doesn't use up the limit.
-- **Thin line** (under the connection lamp and ON / OFF): while a list loads an orange piece runs along it; when you install several mods or devices it fills as far as it got, with the count beside it (for example 3 / 8).
+- **Connection lamp** (under the list in Mods, Devices, Themes and Sources): **Online** (amber), GitHub answers; **Offline** (grey), no internet, the launcher shows the lists it kept; **GitHub limit** (red), GitHub holds requests back (60 an hour), the tooltip says when they come back. A click checks the connection at once and doesn't use up the limit.
+- **Small squares** (after ON and OFF): while a list loads they light one by one in amber; when you install several mods or devices they show how far it got, with the count beside them (for example 3 / 8).
 
 ## When something doesn't add up
 
