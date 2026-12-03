@@ -540,6 +540,10 @@ public final class PatchbayLauncher {
         if (patchbayUpdate) both += "  ·  " + t("jest aktualizacja", "update available");
         activeLabel.setText(both.isEmpty() ? " " : both);
         activeLabel.setForeground(patchbayUpdate ? Theme.ACCENT : Theme.MUTED);
+        // the versions live in Settings now; the gear says them and carries a dot when Patchbay has an update
+        settingsButton.setToolTipText(t("Ustawienia", "Settings") + (both.isBlank() ? "" : " · " + both.strip()));
+        settingsButton.putClientProperty("badge", patchbayUpdate ? 1 : 0);
+        settingsButton.repaint();
     }
     private final JComboBox<String> versionBox = new JComboBox<>();
     private final JButton installButton = Theme.button(" ", "primary");
@@ -549,7 +553,7 @@ public final class PatchbayLauncher {
     private final JLabel statusLabel = Theme.label(" ", Theme.text(13f), Theme.MUTED);
     private final JComboBox<String> languageBox = new JComboBox<>();
     private final JButton dockButton = Theme.button(Platform.pinLabel(), "secondary");
-    /** Opens the launcher's settings; it sits in the bottom bar, beside the dark / light switch. */
+    /** Opens the launcher's settings; the gear at the right of the title bar. */
     private final JButton settingsButton = Theme.button(t("Ustawienia", "Settings"), "secondary");
     private final JButton guideButton = Theme.button(t("Instrukcja", "Guide"), "secondary");
     private final CardLayout cards = new CardLayout();
@@ -743,7 +747,7 @@ public final class PatchbayLauncher {
         JPanel bar = new JPanel(new BorderLayout(16, 0));
         bar.setBackground(Theme.TITLE);
         // on a Mac the bar is as tall as the system's title bar, so its keys sit level with the three window buttons
-        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), new EmptyBorder(Platform.MAC ? 0 : 8, Platform.MAC ? 84 : 14, Platform.MAC ? 1 : 8, 10)));
+        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), TALL_TITLE ? new EmptyBorder(8, 88, 7, 14) : new EmptyBorder(Platform.MAC ? 0 : 8, Platform.MAC ? 84 : 14, Platform.MAC ? 1 : 8, 10)));
         if (Platform.MAC) { // the bar is the window's title bar: the system's three buttons sit at its left, and it moves the window
             java.awt.event.MouseAdapter move = new java.awt.event.MouseAdapter() {
                 private Point from;
@@ -762,30 +766,18 @@ public final class PatchbayLauncher {
             bar.addMouseMotionListener(move);
         }
 
-        JLabel name = Theme.label("Patchbay Launcher", Theme.bold(13f), Theme.TEXT);
+        // no logo or name here (the window and the Dock say it); only "New version" while a newer launcher is out
         JPanel brand = new JPanel(new GridBagLayout());
         brand.setOpaque(false);
-        GridBagConstraints g = new GridBagConstraints();
-        g.insets = new Insets(0, 0, 0, 8);
-        brand.add(appIcon(20), g);
-        g.insets = new Insets(0, 0, 0, 10);
-        brand.add(name, g);
-        g.insets = new Insets(0, 0, 0, 0);
-        brand.add(launcherLink, g); // only while a newer launcher is out
-        brand.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        brand.setToolTipText(t("Wersja, co nowego i informacje o systemie", "Version, what's new and system information"));
-        brand.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent e) { showLauncherPage(); }
-            @Override public void mouseEntered(java.awt.event.MouseEvent e) { name.setForeground(Theme.ACCENT); }
-            @Override public void mouseExited(java.awt.event.MouseEvent e) { name.setForeground(Theme.TEXT); }
-        });
+        brand.add(launcherLink);
         bar.add(brand, BorderLayout.WEST);
 
         JPanel tabs = Theme.tabStrip(t("Sekcje", "Sections"));
+        tabs.setBorder(new EmptyBorder(2, 2, 2, 2));
         String[][] items = { { "gear", t("Mój sprzęt", "My gear") }, { "browse", t("Przeglądaj", "Browse") }, { "sources", t("Źródła", "Sources") } };
         for (String[] it : items) {
             JButton b = Theme.button(it[1], "nav");
-            b.putClientProperty("compact", true);
+            b.putClientProperty("compact", !TALL_TITLE);
             b.addActionListener(e -> select(it[0]));
             nav.put(it[0], b);
             tabs.add(b);
@@ -795,15 +787,19 @@ public final class PatchbayLauncher {
         middle.add(tabs);
         bar.add(middle, BorderLayout.CENTER);
 
-        startButton.putClientProperty("compact", true);
+        startButton.putClientProperty("compact", !TALL_TITLE);
         JPanel right = new JPanel(new GridBagLayout());
         right.setOpaque(false);
+        for (JButton b : toolKeys()) right.add(b, gap(2));
+        right.add(new JSeparator(SwingConstants.VERTICAL) {
+            @Override public Dimension getPreferredSize() { return new Dimension(1, 16); }
+            @Override protected void paintComponent(Graphics g) { g.setColor(Theme.HAIR); g.fillRect(0, 0, 1, getHeight()); }
+        }, gap(10));
         right.add(startButton);
         bar.add(right, BorderLayout.EAST);
         // the left and right sides as wide as each other, so the tabs stay in the window's middle
         bar.addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override public void componentResized(java.awt.event.ComponentEvent e) {
-                name.setVisible(bar.getWidth() >= 900);
                 brand.setPreferredSize(null);
                 right.setPreferredSize(null);
                 int w = Math.max(brand.getPreferredSize().width, right.getPreferredSize().width);
@@ -815,11 +811,21 @@ public final class PatchbayLauncher {
         return bar;
     }
 
-    /** The thin bar along the bottom: on the left, the launcher's Discord channel and the dark / light switch. */
-    private JComponent bottomBar() {
-        JPanel bar = new JPanel(new BorderLayout());
-        bar.setBackground(Theme.TITLE);
-        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.HAIR), new EmptyBorder(5, 14, 5, 14)));
+    /**
+     * On a Mac with Java 22 or newer the title bar is a toolbar's height (see MacTitleBar), with the window buttons
+     * centred in it; else it is the system's thin one and the keys in it are smaller to stay level with those buttons.
+     */
+    static final boolean TALL_TITLE = Platform.MAC && Runtime.version().feature() >= 22
+        && PatchbayLauncher.class.getResource("/MacTitleBar.class") != null && System.getProperty("launcher.thinTitle") == null;
+
+    private static GridBagConstraints gap(int right) {
+        GridBagConstraints g = new GridBagConstraints();
+        g.insets = new Insets(0, 0, 0, right);
+        return g;
+    }
+
+    /** Guide, Help (report, project page, Discord) and Settings: quiet icon keys at the right of the title bar. */
+    private JButton[] toolKeys() {
         JButton discord = Theme.button("Discord", "secondary");
         discord.putClientProperty("small", true);
         discord.setFont(Theme.text(12f));
@@ -828,20 +834,7 @@ public final class PatchbayLauncher {
         discord.setToolTipText(t("Kanał Launchera na Discordzie Bitwiga", "The launcher's channel on the Bitwig Discord"));
         discord.getAccessibleContext().setAccessibleName(t("Otwórz kanał Launchera na Discordzie", "Open the launcher's Discord channel"));
         discord.addActionListener(e -> browse(DISCORD));
-        // left: what the launcher works with (a click chooses the Patchbay version)
-        activeLabel.setFont(Theme.mono(11f));
-        activeLabel.setToolTipText(t("Twój Bitwig i aktywny Patchbay. Kliknij, żeby wybrać wersję Patchbay.", "Your Bitwig and the active Patchbay. Click to choose the Patchbay version."));
-        activeLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        activeLabel.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent e) { select("patchbay"); }
-            @Override public void mouseEntered(java.awt.event.MouseEvent e) { activeLabel.setForeground(Theme.TEXT); }
-            @Override public void mouseExited(java.awt.event.MouseEvent e) { activeLabel.setForeground(Theme.MUTED); }
-        });
-        JPanel left = new JPanel(new GridBagLayout());
-        left.setOpaque(false);
-        left.add(activeLabel);
-        // right: Guide, Help (report, project page, Discord in one menu), Settings
-        JButton help = Theme.button(t("Pomoc", "Help"), "secondary");
+        JButton help = Theme.button("", "nav");
         JPopupMenu helpMenu = Theme.menu();
         JComponent[] about = aboutButtons();
         for (JComponent c : about) {
@@ -849,26 +842,45 @@ public final class PatchbayLauncher {
             helpMenu.add(Theme.item(b.getText(), null, true, b::doClick));
         }
         helpMenu.add(Theme.item("Discord", null, true, discord::doClick));
-        help.addActionListener(e -> helpMenu.show(help, 0, -helpMenu.getPreferredSize().height - 4));
-        help.setToolTipText(t("Zgłoś problem, strona projektu, Discord", "Report a problem, project page, Discord"));
-        for (JButton b : new JButton[] { guideButton, help, settingsButton }) {
-            b.putClientProperty("small", true);
-            b.setFont(Theme.text(12f));
-            b.setIconTextGap(6);
-        }
+        helpMenu.addSeparator();
+        helpMenu.add(Theme.item(t("O Patchbay Launcher ", "About Patchbay Launcher ") + VERSION, null, true, this::showLauncherPage));
+        help.addActionListener(e -> helpMenu.show(help, help.getWidth() - helpMenu.getPreferredSize().width, help.getHeight() + 4));
+        help.setIcon(new HelpIcon());
+        help.setToolTipText(t("Pomoc: zgłoś problem, strona projektu, Discord", "Help: report a problem, project page, Discord"));
+        settingsButton.setText("");
         settingsButton.setIcon(new GearIcon());
+        settingsButton.setToolTipText(t("Ustawienia", "Settings"));
         settingsButton.addActionListener(e -> select("settings"));
+        guideButton.setText("");
         guideButton.setIcon(new BookIcon());
-        guideButton.setToolTipText(t("Jak korzystać z Launchera", "How to use the launcher"));
+        guideButton.setToolTipText(t("Instrukcja: jak korzystać z Launchera", "Guide: how to use the launcher"));
         guideButton.addActionListener(e -> select("guide"));
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        right.setOpaque(false);
-        right.add(guideButton);
-        right.add(help);
-        right.add(settingsButton);
-        bar.add(left, BorderLayout.WEST);
-        bar.add(right, BorderLayout.EAST);
-        return bar;
+        JButton[] keys = { guideButton, help, settingsButton };
+        for (JButton b : keys) {
+            b.putClientProperty("compact", !TALL_TITLE);
+            b.putClientProperty("iconOnly", true);
+            b.setBorder(new EmptyBorder(0, 6, 0, 6));
+            b.getAccessibleContext().setAccessibleName(b.getToolTipText());
+        }
+        return keys;
+    }
+
+    /** A question mark in a ring, for Help (drawn). */
+    private static final class HelpIcon implements Icon {
+        @Override public int getIconWidth() { return 16; }
+        @Override public int getIconHeight() { return 16; }
+        @Override public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2.setColor(Theme.SOFT);
+            g2.setStroke(new BasicStroke(1.4f));
+            g2.drawOval(x + 1, y + 1, 14, 14);
+            g2.setFont(Theme.bold(10.5f));
+            FontMetrics fm = g2.getFontMetrics();
+            g2.drawString("?", x + 8 - fm.stringWidth("?") / 2f, y + 8 + (fm.getAscent() - fm.getDescent()) / 2f);
+            g2.dispose();
+        }
     }
 
     /** The tab on screen, so a rebuilt window opens on the same one. */
@@ -1015,7 +1027,7 @@ public final class PatchbayLauncher {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             g2.translate(x + 8, y + 8);
-            g2.setColor(Theme.ACCENT);
+            g2.setColor(Theme.SOFT);
             java.awt.geom.Area cog = new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Float(-5.2f, -5.2f, 10.4f, 10.4f));
             for (int i = 0; i < 8; i++) {
                 java.awt.geom.AffineTransform turn = java.awt.geom.AffineTransform.getRotateInstance(Math.PI / 4 * i);
@@ -1036,7 +1048,7 @@ public final class PatchbayLauncher {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             g2.translate(x, y);
-            g2.setColor(Theme.ACCENT);
+            g2.setColor(Theme.SOFT);
             g2.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             java.awt.geom.Path2D.Float left = new java.awt.geom.Path2D.Float(), right = new java.awt.geom.Path2D.Float();
             left.moveTo(8f, 4.2f); left.curveTo(6.2f, 2.8f, 3.6f, 2.8f, 1.6f, 3.4f); left.lineTo(1.6f, 13f); left.curveTo(3.6f, 12.4f, 6.2f, 12.4f, 8f, 13.8f);
@@ -1249,7 +1261,7 @@ public final class PatchbayLauncher {
         return col;
     }
 
-    /** The launcher's own settings, opened from the bottom bar: language, the settings backup, the data folder, and whose project this is. */
+    /** The launcher's own settings, opened from the gear in the title bar: language, the settings backup, the data folder, and whose project this is. */
     private JComponent settingsPage() {
         Map<String, JPanel> parts = new LinkedHashMap<>();
         String[][] names = { { "patchbay", "Patchbay (BML)" }, { "general", t("Ogólne", "General") }, { "appearance", t("Wygląd", "Appearance") },
@@ -1424,13 +1436,13 @@ public final class PatchbayLauncher {
     static final String DISCORD = "https://discord.com/channels/121395249003233280/1571878415781466153";
 
     /** Who makes the launcher and where to report problems with it, so they don't go to Patchbay's authors. */
-    /** Who makes the launcher and where to report its problems: shown on hovering the two buttons in the bottom bar. */
+    /** Who makes the launcher and where to report its problems: shown on hovering them in the Help menu. */
     static String aboutText() {
         return t("Patchbay Launcher to nieoficjalny projekt, który tworzy i wspiera Marius R. Nie jest częścią Patchbay: problemy z Launcherem zgłaszaj na jego stronie na GitHubie, a nie autorom Patchbay.",
             "Patchbay Launcher is an unofficial project made and supported by Marius R. It is not part of Patchbay: please report problems with the launcher on its GitHub page, not to the authors of Patchbay.");
     }
 
-    /** "Report a problem" and "Project page", small, for the bottom bar; hovering either explains whose project this is. */
+    /** "Report a problem" and "Project page", for the Help menu; hovering either explains whose project this is. */
     private JComponent[] aboutButtons() {
         String tip = "<html><div style='width:300px'>" + aboutText() + "</div></html>";
         JButton report = Theme.button(t("Zgłoś problem", "Report a problem"), "secondary");
@@ -1487,9 +1499,8 @@ public final class PatchbayLauncher {
         fillLauncherPage();
         JPanel root = Theme.rack() ? new Theme.Faceplate(new BorderLayout()) : new JPanel(new BorderLayout());
         root.setBackground(Theme.WELL);
-        JComponent top = topBar(), bottom = bottomBar();
+        JComponent top = topBar();
         root.add(top, BorderLayout.NORTH);
-        root.add(bottom, BorderLayout.SOUTH);
         root.add(content, BorderLayout.CENTER);
         if (Theme.rack()) { // the window as a rack unit: an ear down each side
             JPanel unit = new JPanel(new BorderLayout());
@@ -1497,8 +1508,7 @@ public final class PatchbayLauncher {
             unit.add(root, BorderLayout.CENTER);
             unit.add(new Theme.Ear(false), BorderLayout.EAST);
             root = unit;
-            top.setOpaque(false); // the top and bottom bars on the faceplate too
-            bottom.setOpaque(false);
+            top.setOpaque(false); // the top bar on the faceplate too
             Theme.seeThrough(root);
         }
         frame.setContentPane(root);
@@ -1535,6 +1545,10 @@ public final class PatchbayLauncher {
         String base = tab.split(":")[0]; // browse:devices opens Browse on Devices
         select(nav.containsKey(base) || List.of("settings", "guide", "mods", "devices", "themes").contains(base) ? tab : "patchbay");
         frame.setVisible(true);
+        if (TALL_TITLE) {
+            try { Class.forName("MacTitleBar").getDeclaredMethod("apply", String.class).invoke(null, frame.getTitle()); }
+            catch (ReflectiveOperationException | LinkageError none) { /* the window buttons stay at the top */ }
+        }
         // the first tab would take the keyboard focus and look selected; the page takes it instead
         content.setFocusable(true);
         content.requestFocusInWindow();

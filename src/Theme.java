@@ -346,7 +346,7 @@ public final class Theme {
             String k = kind((AbstractButton) c);
             int h = k.equals("nav") ? 30 : 32;
             if (Boolean.TRUE.equals(c.getClientProperty("small"))) h = 28;
-            if (Boolean.TRUE.equals(c.getClientProperty("compact"))) h = 26; // the keys in the window's title bar, level with the system's buttons
+            if (Boolean.TRUE.equals(c.getClientProperty("compact"))) h = 24; // the keys in the window's title bar, level with the system's buttons
             int w = d.width + (c.getClientProperty("badge") instanceof Integer n && n > 0 ? 26 : 0);
             if (rack() && !k.equals("plain")) {
                 AbstractButton b = (AbstractButton) c;
