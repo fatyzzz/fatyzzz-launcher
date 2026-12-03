@@ -452,6 +452,14 @@ final class Devices {
         private Map<String, String> withdrawn = Map.of();
         private String bitwig;
         private boolean busy, loaded, filling;
+        /** My gear (false): only what is installed; Browse (true): everything the sources offer. */
+        private boolean browse;
+
+        void browseMode(boolean on) {
+            if (on == browse) return;
+            browse = on;
+            refilter();
+        }
         private String shownPreview;
 
         private static String key(Item i) { return i.repo() + "/" + i.path(); }
@@ -680,7 +688,7 @@ final class Devices {
             for (Row r : selectedRows()) keep.add(key(r.item()));
             String typed = searchField.getText();
             authorBox.refill(allRows.stream().map(r -> authorOf(r.item())).toList());
-            List<Row> found = allRows.stream().filter(r -> authorBox.accepts(authorOf(r.item()))
+            List<Row> found = allRows.stream().filter(r -> (browse || r.rank() != 2) && authorBox.accepts(authorOf(r.item()))
                 && Mods.matches(typed, r.item().name(), r.item().type(), authorOf(r.item()), Theme.owner(r.item().repo()), r.item().description())).toList();
             showSide(found);
             String list = side.selected();
@@ -731,7 +739,8 @@ final class Devices {
             List<SidePanel.Entry> parts = new ArrayList<>();
             for (Map.Entry<String, Integer> e : count.entrySet())
                 parts.add(new SidePanel.Entry(SidePanel.categoryKey(e.getKey()), e.getKey(), Categories.icon(Categories.deviceIcon(e.getKey()), categories.colour(e.getKey()), 20), e.getValue()));
-            side.show(Rows.smartLists(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW, SidePanel.FAVOURITES),
+            side.show(Rows.smartLists(browse ? List.of(SidePanel.ALL, Rows.INSTALLED, Rows.NEW, SidePanel.FAVOURITES)
+                    : List.of(SidePanel.ALL, Rows.UPDATES, Rows.PROBLEMS, SidePanel.FAVOURITES),
                 list -> (int) found.stream().filter(r -> inList(list, r)).count()), parts);
         }
 

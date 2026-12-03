@@ -545,6 +545,15 @@ final class Themes {
         private final Map<String, BufferedImage> previews = new HashMap<>();
         private List<Item> items = List.of();
         private boolean busy, loaded;
+        /** My gear (false): only what is installed, with Add from file; Browse (true): everything the sources offer. */
+        private boolean browse;
+
+        void browseMode(boolean on) {
+            addFileButton.setVisible(!on);
+            if (on == browse) return;
+            browse = on;
+            refilter();
+        }
         private String shownPreview;
         /** A theme to select at the next rebuild (the one just added from a file). */
         private String selectNext;
@@ -712,9 +721,9 @@ final class Themes {
             Path components = components();
             String typed = searchField.getText();
             authorBox.refill(allRows.stream().map(r -> authorOf(r.item())).toList());
-            List<Row> found = allRows.stream().filter(r -> authorBox.accepts(authorOf(r.item()))
+            List<Row> found = allRows.stream().filter(r -> (browse || r.rank() != 2) && authorBox.accepts(authorOf(r.item()))
                 && Mods.matches(typed, r.item().name(), authorOf(r.item()), r.item().source(), r.item().folder())).toList();
-            side.show(Rows.smartLists(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW),
+            side.show(Rows.smartLists(browse ? List.of(SidePanel.ALL, Rows.INSTALLED, Rows.NEW) : List.of(SidePanel.ALL, Rows.UPDATES, Rows.PROBLEMS),
                 list -> (int) found.stream().filter(r -> inList(list, r)).count()), List.of());
             String list = side.selected();
             rows.clear();

@@ -653,7 +653,10 @@ final class Mods {
         private record Problem(int kind, String text) { }
         private static final int FAILED = 0, MANIFEST = 1, INCOMPATIBLE = 2, MISSING = 3, WITHDRAWN = 4;
         /** The smart lists at the top of the side panel, beside SidePanel.ALL and FAVOURITES. */
-        private static final String INSTALLED = "installed", UPDATES = "updates", PROBLEMS = "problems", NEW = "new";
+        private static final String INSTALLED = "installed", UPDATES = "updates", PROBLEMS = "problems", NEW = "new", LOCAL = "local";
+        /** My gear (false): only what is installed, with Add mods; Browse (true): everything the sources offer. */
+        private boolean browse;
+        private final JButton addZipButton = Theme.button(PatchbayLauncher.t("Dodaj mody…", "Add mods…"), "secondary");
 
         /** Every catalogue row; rows holds the ones the side panel's choice, Author and Search let through, in display order. */
         private final List<Row> all = new ArrayList<>();
@@ -1135,7 +1138,10 @@ final class Mods {
                 @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
                 @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
             });
-            JPanel tools = Theme.toolbar(8, authorBox, searchField);
+            JPanel tools = Theme.toolbar(8, authorBox, searchField, addZipButton);
+            addZipButton.setToolTipText(PatchbayLauncher.t("Zainstaluj mody z plików ZIP na tym komputerze, jak Add Mod w Patchbay",
+                "Install mods from ZIP files on this computer, like Add Mod in Patchbay"));
+            addZipButton.addActionListener(e -> addZips());
             JPanel bars = new JPanel();
             bars.setOpaque(false);
             bars.setLayout(new BoxLayout(bars, BoxLayout.Y_AXIS));
@@ -1645,6 +1651,7 @@ final class Mods {
                 case UPDATES -> hasUpdate(r);
                 case PROBLEMS -> problemOf(r) != null;
                 case NEW -> r.rank() == 2;
+                case LOCAL -> r.installed() != null && r.available() == null && !partOfPatchbay(r);
                 case SidePanel.FAVOURITES -> favourites.contains(r.id());
                 default -> list.equals(SidePanel.categoryKey(Categories.of(nameOf(r))));
             };
@@ -1661,6 +1668,7 @@ final class Mods {
             for (Row r : all) {
                 // Patchbay's own: hidden unless the Patchbay tab says otherwise, or something is wrong with one
                 if (!bundledShown && r.available() == null && partOfPatchbay(r) && problemOf(r) == null) continue;
+                if (!browse && r.rank() == 2) continue; // My gear: only what is installed
                 if (!authorBox.accepts(authorOrOwner(r))) continue;
                 Info info = infos.get(r.id());
                 if (matches(searchField.getText(), nameOf(r), r.id(), authorOf(r), info == null ? "" : info.description())) shown.add(r);
@@ -1720,15 +1728,18 @@ final class Mods {
                 if (count.containsKey(c.name()))
                     parts.add(new SidePanel.Entry(SidePanel.categoryKey(c.name()), c.name(), Categories.icon(c.icon(), Categories.colour(c.name()), 20), count.get(c.name())));
             List<SidePanel.Entry> top = new ArrayList<>();
-            String[][] lists = {
+            String[][] lists = browse ? new String[][] {
                 { SidePanel.ALL, PatchbayLauncher.t("Wszystkie", "All") }, { INSTALLED, PatchbayLauncher.t("Zainstalowane", "Installed") },
-                { UPDATES, PatchbayLauncher.t("Aktualizacje", "Updates") }, { PROBLEMS, PatchbayLauncher.t("Problemy", "Problems") },
-                { NEW, PatchbayLauncher.t("Niezainstalowane", "Not installed") }, { SidePanel.FAVOURITES, PatchbayLauncher.t("Ulubione", "Favourites") } };
+                { NEW, PatchbayLauncher.t("Niezainstalowane", "Not installed") }, { SidePanel.FAVOURITES, PatchbayLauncher.t("Ulubione", "Favourites") } }
+                : new String[][] {
+                { SidePanel.ALL, PatchbayLauncher.t("Wszystkie", "All") }, { UPDATES, PatchbayLauncher.t("Aktualizacje", "Updates") },
+                { PROBLEMS, PatchbayLauncher.t("Problemy", "Problems") }, { LOCAL, PatchbayLauncher.t("Lokalne", "Local") },
+                { SidePanel.FAVOURITES, PatchbayLauncher.t("Ulubione", "Favourites") } };
             for (String[] l : lists) {
                 int n = (int) shown.stream().filter(r -> inList(l[0], r)).count();
                 Icon icon = switch (l[0]) {
                     case SidePanel.ALL -> Categories.icon("all", Theme.TEXT, 20);
-                    case INSTALLED -> Theme.glyph("installed", Theme.SOFT);
+                    case INSTALLED, LOCAL -> Theme.glyph("installed", Theme.SOFT);
                     case UPDATES -> Theme.glyph("update", n > 0 ? Theme.ACCENT : Theme.DIM);
                     case PROBLEMS -> Theme.glyph("problem", n > 0 ? Theme.FAULT_TEXT : Theme.DIM);
                     case NEW -> Theme.glyph("new", Theme.SOFT);
@@ -1770,6 +1781,54 @@ final class Mods {
             refreshButton.setEnabled(!busy);
             table.getTableHeader().repaint(); // its box follows the selection
             table.repaint();
+        }
+
+        /** My gear (false) or Browse (true). */
+        void browseMode(boolean on) {
+            addZipButton.setVisible(!on);
+            if (on == browse) return;
+            browse = on;
+            refilter();
+        }
+
+        /** Installs mods from ZIP files picked on this computer, each checked whole first, as Patchbay's Add Mod does. */
+        private void addZips() {
+            Path mods = modsDir();
+            if (busy) return;
+            if (mods == null) {
+                JOptionPane.showMessageDialog(this, PatchbayLauncher.t("Najpierw zainstaluj Patchbay.", "Install Patchbay first."), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            if (!patchbayClosed()) return;
+            FileDialog pick = new FileDialog((Frame) SwingUtilities.getWindowAncestor(this),
+                PatchbayLauncher.t("Wybierz pliki ZIP modów", "Choose mod ZIP files"), FileDialog.LOAD);
+            pick.setMultipleMode(true);
+            pick.setFilenameFilter((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".zip"));
+            if (Platform.WINDOWS) pick.setFile("*.zip");
+            pick.setVisible(true);
+            SwingUtilities.invokeLater(table::requestFocusInWindow);
+            java.io.File[] files = pick.getFiles();
+            if (files.length == 0) return;
+            setBusy(true, "");
+            new Thread(() -> {
+                List<String> added = new ArrayList<>(), refused = new ArrayList<>();
+                for (java.io.File f : files) {
+                    try {
+                        Checked c = check(f.toPath(), mods);
+                        install(c, mods);
+                        added.add(c.name() + " " + c.version());
+                    } catch (IOException | RuntimeException ex) {
+                        refused.add(f.getName() + ": " + ex.getMessage());
+                    }
+                }
+                SwingUtilities.invokeLater(() -> {
+                    rebuild();
+                    setBusy(false, added.isEmpty() ? "" : PatchbayLauncher.t("Dodano: ", "Added: ") + String.join(", ", added)
+                        + ". " + PatchbayLauncher.t("Włącz przełącznikiem w wierszu.", "Turn it on with the switch in its row."));
+                    if (!refused.isEmpty())
+                        JOptionPane.showMessageDialog(this, String.join("\n", refused), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                });
+            }, "mods-add-zip").start();
         }
 
         private void setBusy(boolean b, String text) {

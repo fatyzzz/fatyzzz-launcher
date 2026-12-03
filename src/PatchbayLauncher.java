@@ -595,8 +595,7 @@ public final class PatchbayLauncher {
     }
 
     private void modUpdatesFound(int updates) {
-        JButton b = nav.get("mods");
-        if (b == null) b = kindKeys.get("mods");
+        JButton b = nav.get("gear"); // updates are for what is installed
         if (b == null) return;
         b.putClientProperty("badge", updates);
         b.getAccessibleContext().setAccessibleDescription(updates > 0 ? t("Aktualizacje: ", "Updates: ") + updates : null);
@@ -623,6 +622,9 @@ public final class PatchbayLauncher {
     }
 
     private void select(String asked) {
+        String kind = null;
+        if (asked.contains(":")) { kind = asked.substring(asked.indexOf(':') + 1); asked = asked.substring(0, asked.indexOf(':')); } // e.g. browse:devices
+        if (asked.equals("mods") || asked.equals("devices") || asked.equals("themes")) { kind = asked; asked = "gear"; } // the tabs before My gear and Browse
         // Patchbay's page is the first part of Settings now
         String key = asked.equals("patchbay") ? "settings" : asked;
         if (asked.equals("patchbay")) showPart("patchbay");
@@ -640,9 +642,12 @@ public final class PatchbayLauncher {
         if (key.equals("settings")) showPart(settingsPart);
         if (key.equals("sources")) sourcesPanel.shown();
         if (library) {
-            String kind = String.valueOf(I18n.setting(key + "Kind"));
-            if (!kindKeys.containsKey(kind)) kind = "mods";
-            showLibraryKind(kind);
+            boolean browse = key.equals("browse");
+            modsPanel.browseMode(browse);
+            devicesPanel.browseMode(browse);
+            themesPanel.browseMode(browse);
+            if (kind == null) kind = String.valueOf(I18n.setting(key + "Kind"));
+            showLibraryKind(kindKeys.containsKey(kind) ? kind : "mods");
         }
     }
 
@@ -678,7 +683,7 @@ public final class PatchbayLauncher {
             e.getValue().putClientProperty("current", e.getKey().equals(kind));
             e.getValue().repaint();
         }
-        I18n.remember(shownTab + "Kind", kind);
+        if (shownTab.equals("gear") || shownTab.equals("browse")) I18n.remember(shownTab + "Kind", kind);
         if (kind.equals("devices")) devicesPanel.shown();
         if (kind.equals("themes")) themesPanel.shown();
     }
@@ -1513,8 +1518,9 @@ public final class PatchbayLauncher {
             @Override public void componentResized(java.awt.event.ComponentEvent e) { note(); }
         });
         refreshLocal();
-        String tab = keptTab != null ? keptTab : System.getProperty("launcher.tab", currentVersion() == null ? "patchbay" : "mods");
-        select(nav.containsKey(tab) || tab.equals("settings") || tab.equals("guide") ? tab : "patchbay");
+        String tab = keptTab != null ? keptTab : System.getProperty("launcher.tab", currentVersion() == null ? "patchbay" : "gear");
+        String base = tab.split(":")[0]; // browse:devices opens Browse on Devices
+        select(nav.containsKey(base) || List.of("settings", "guide", "mods", "devices", "themes").contains(base) ? tab : "patchbay");
         frame.setVisible(true);
         // the first tab would take the keyboard focus and look selected; the page takes it instead
         content.setFocusable(true);
