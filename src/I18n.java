@@ -139,9 +139,32 @@ final class I18n {
             "Déplacez d'abord Patchbay Launcher dans le dossier Applications, puis ajoutez-le au Dock.");
         // errors
         add("No macOS download in the release list.", "In der Release-Liste gibt es keinen Download für macOS.", "Aucun téléchargement pour macOS dans la liste des versions.");
-        add("GitHub is rate-limiting this address. Try again in an hour.",
-            "GitHub begrenzt gerade die Anfragen von dieser Adresse. Versuche es in einer Stunde erneut.",
-            "GitHub limite temporairement les requêtes depuis cette adresse. Réessayez dans une heure.");
+        add("GitHub is rate-limiting requests. Try again in an hour.",
+            "GitHub begrenzt gerade die Anfragen. Versuche es in einer Stunde erneut.",
+            "GitHub limite temporairement les requêtes. Réessayez dans une heure.");
+        add("GitHub allows 60 requests an hour without a token, and they are used up. Add a GitHub token in Settings (5000 an hour), or try again in an hour.",
+            "GitHub erlaubt ohne Token 60 Anfragen pro Stunde, und sie sind aufgebraucht. Trage in den Einstellungen ein GitHub-Token ein (5000 pro Stunde) oder versuche es in einer Stunde erneut.",
+            "GitHub autorise 60 requêtes par heure sans jeton, et elles sont épuisées. Ajoutez un jeton GitHub dans les Réglages (5000 par heure) ou réessayez dans une heure.");
+        add("GitHub refused the token (HTTP 401). Check it in Settings.", "GitHub hat das Token abgelehnt (HTTP 401). Prüfe es in den Einstellungen.", "GitHub a refusé le jeton (HTTP 401). Vérifiez-le dans les Réglages.");
+        add("GitHub token (optional)", "GitHub-Token (optional)", "Jeton GitHub (facultatif)");
+        add("No token: 60 requests an hour.", "Kein Token: 60 Anfragen pro Stunde.", "Pas de jeton : 60 requêtes par heure.");
+        add("Using the token from this field", "Das Token aus diesem Feld wird benutzt", "Le jeton de ce champ est utilisé");
+        add("Using the token from GITHUB_TOKEN / GH_TOKEN", "Das Token aus GITHUB_TOKEN / GH_TOKEN wird benutzt", "Le jeton de GITHUB_TOKEN / GH_TOKEN est utilisé");
+        add("Using the token from the gh tool", "Das Token des Programms gh wird benutzt", "Le jeton de l'outil gh est utilisé");
+        add(": 5000 requests an hour.", ": 5000 Anfragen pro Stunde.", " : 5000 requêtes par heure.");
+        add("GitHub token (optional). The lists of releases are read from GitHub's pages, which have no hourly limit; the few questions left for GitHub's API are limited to 60 an hour without a token. A token with no permissions at all is enough (github.com → Settings → Developer settings → Personal access tokens). Kept in the launcher's settings, sent only to api.github.com.",
+            "GitHub-Token (optional). Die Release-Listen werden von GitHubs Seiten gelesen, die kein Stundenlimit haben; die wenigen Fragen, die für GitHubs API bleiben, sind ohne Token auf 60 pro Stunde begrenzt. Ein Token ganz ohne Berechtigungen genügt (github.com → Settings → Developer settings → Personal access tokens). Es wird in den Einstellungen des Launchers gespeichert und nur an api.github.com gesendet.",
+            "Jeton GitHub (facultatif). Les listes de versions sont lues sur les pages de GitHub, sans limite horaire ; les quelques questions qui restent pour l'API de GitHub sont limitées à 60 par heure sans jeton. Un jeton sans aucune autorisation suffit (github.com → Settings → Developer settings → Personal access tokens). Il est gardé dans les réglages du lanceur et envoyé uniquement à api.github.com.");
+        add("Click a column's head to sort; right-click to choose the columns", "Klicke auf einen Spaltenkopf zum Sortieren; Rechtsklick wählt die Spalten", "Cliquez sur un en-tête de colonne pour trier ; clic droit pour choisir les colonnes");
+        add("Your Bitwig and the active Patchbay", "Dein Bitwig und das aktive Patchbay", "Votre Bitwig et le Patchbay actif");
+        add("Updated", "Aktualisiert", "Mis à jour");
+        add("Compatibility", "Kompatibilität", "Compatibilité");
+        add("Native", "Nativ", "Natif");
+        add("Translated", "Übersetzt", "Traduit");
+        add("Not compatible", "Nicht kompatibel", "Incompatible");
+        add("Select every mod in this list, or clear the selection (Cmd/Ctrl+A, Esc)", "Alle Mods dieser Liste auswählen oder die Auswahl aufheben (Cmd/Strg+A, Esc)", "Sélectionner tous les mods de cette liste ou effacer la sélection (Cmd/Ctrl+A, Échap)");
+        add("Clear", "Aufheben", "Effacer");
+        add("Clear the selection (Esc)", "Auswahl aufheben (Esc)", "Effacer la sélection (Échap)");
         add("Download failed: HTTP ", "Download fehlgeschlagen: HTTP ", "Échec du téléchargement : HTTP ");
         add("The download is incomplete.", "Der Download ist unvollständig.", "Le téléchargement est incomplet.");
         add("The archive is damaged (unzip: ", "Das Archiv ist beschädigt (unzip: ", "L'archive est endommagée (unzip : ");
@@ -279,12 +302,41 @@ final class I18n {
         add("Switch off", "Ausschalten", "Désactiver");
         add("Switch on", "Einschalten", "Activer");
         add("Uninstall", "Deinstallieren", "Désinstaller");
+        add("mod.json can't be read", "mod.json lässt sich nicht lesen", "mod.json est illisible");
+        add("mod.json has no mod section", "mod.json hat keinen Abschnitt mod", "mod.json n'a pas de section mod");
+        add("mod.json has no mod.id", "mod.json hat keine mod.id", "mod.json n'a pas de mod.id");
+        add("the folder doesn't match the mod ID", "der Ordner passt nicht zur Mod-ID", "le dossier ne correspond pas à l'ID du mod");
+        add("mod.json has no version", "mod.json hat keine Version", "mod.json n'a pas de version");
+        add("a built mod without its targets", "ein gebauter Mod ohne targets", "un mod compilé sans ses targets");
+        add("Install failed: ", "Installation fehlgeschlagen: ", "Échec de l'installation : ");
+        add("Invalid manifest: ", "Ungültiges Manifest: ", "Manifeste invalide : ");
+        add("Missing required mod: ", "Benötigter Mod fehlt: ", "Mod requis manquant : ");
+        add("Withdrawn by its author", "Vom Autor zurückgezogen", "Retiré par son auteur");
+        add("Switched on", "Eingeschaltet", "Activé");
+        add("Switched off", "Ausgeschaltet", "Désactivé");
+        add("switched off", "ausgeschaltet", "désactivé");
+        add("1 mod needs attention", "1 Mod braucht Aufmerksamkeit", "1 mod demande votre attention");
+        add("{n} mods need attention", "{n} Mods brauchen Aufmerksamkeit", "{n} mods demandent votre attention");
+        add("Not installed", "Nicht installiert", "Non installés");
+        add("Switch this mod on or off", "Diesen Mod ein- oder ausschalten", "Activer ou désactiver ce mod");
+        add("failed install", "fehlgeschlagene Installation", "installation échouée");
+        add("invalid manifest", "ungültiges Manifest", "manifeste invalide");
+        add("incompatible with your Bitwig", "nicht kompatibel mit deinem Bitwig", "incompatible avec votre Bitwig");
+        add("missing required mod", "benötigter Mod fehlt", "mod requis manquant");
+        add("withdrawn by the author", "vom Autor zurückgezogen", "retiré par l'auteur");
+        add("Problems", "Probleme", "Problèmes");
+        add("{n} selected", "{n} ausgewählt", "{n} sélectionnés");
+        add("1 change", "1 Änderung", "1 modification");
+        add("{n} changes", "{n} Änderungen", "{n} modifications");
+        add("Restart Bitwig", "Bitwig neu starten", "Redémarrer Bitwig");
+        add("Bitwig is running without these changes: quit it and start Patchbay.", "Bitwig läuft ohne diese Änderungen: beende es und starte Patchbay.", "Bitwig tourne sans ces modifications : quittez-le puis lancez Patchbay.");
+        add("The mod changes take effect when Patchbay starts.", "Die Mod-Änderungen wirken, sobald Patchbay startet.", "Les modifications des mods s'appliquent au lancement de Patchbay.");
         add("Switched-on mods that need them and will stop working: ", "Eingeschaltete Mods, die sie brauchen und nicht mehr funktionieren: ", "Mods activés qui en ont besoin et cesseront de fonctionner : ");
         add(" mods: ", " Mods: ", " mods : ");
         add(" devices: ", " Geräte: ", " appareils : ");
         add(" themes: ", " Themes: ", " thèmes : ");
         add("Category", "Kategorie", "Catégorie");
-        add("CATEGORIES", "KATEGORIEN", "CATÉGORIES");
+        add("Categories", "Kategorien", "Catégories");
         add("Favourites", "Favoriten", "Favoris");
         add("Open the panel", "Leiste öffnen", "Ouvrir le panneau");
         add("Fold the panel to icons", "Leiste auf Symbole einklappen", "Réduire le panneau aux icônes");
@@ -334,20 +386,13 @@ final class I18n {
             "Patchbay Launcher est un projet non officiel créé et maintenu par Marius R. Il ne fait pas partie de Patchbay : signalez les problèmes du lanceur sur sa page GitHub, pas aux auteurs de Patchbay.");
         add("Click a mod in the list to see what it does and needs.", "Klicke auf einen Mod in der Liste, um zu sehen, was er macht und braucht.", "Cliquez sur un mod de la liste pour voir ce qu'il fait et ce qu'il nécessite.");
         add("All authors", "Alle Autoren", "Tous les auteurs");
-        add("GitHub limit", "GitHub-Limit", "Limite GitHub");
-        add("GitHub answers.", "GitHub antwortet.", "GitHub répond.");
         add("Working…", "Läuft…", "En cours…");
         add("Show only the switched-on ones.", "Nur die eingeschalteten zeigen.", "N'afficher que ceux qui sont activés.");
         add("Show only the switched-off ones.", "Nur die ausgeschalteten zeigen.", "N'afficher que ceux qui sont désactivés.");
         add("Shows only the switched-on ones. Click to take this filter off.", "Zeigt nur die eingeschalteten. Klicken, um diesen Filter aufzuheben.", "N'affiche que ceux qui sont activés. Cliquez pour retirer ce filtre.");
         add("Shows only the switched-off ones. Click to take this filter off.", "Zeigt nur die ausgeschalteten. Klicken, um diesen Filter aufzuheben.", "N'affiche que ceux qui sont désactivés. Cliquez pour retirer ce filtre.");
-        add(" requests left this hour.", " Anfragen übrig in dieser Stunde.", " requêtes restantes cette heure-ci.");
         add(" of ", " von ", " sur ");
         add("GitHub can't be reached: the launcher shows the lists it kept.", "GitHub ist nicht erreichbar: Der Launcher zeigt die gemerkten Listen.", "GitHub est injoignable : le lanceur montre les listes gardées.");
-        add("GitHub holds requests back (hourly limit) until ", "GitHub hält Anfragen zurück (Stundenlimit) bis ", "GitHub retient les requêtes (limite horaire) jusqu'à ");
-        add(". Until then the launcher shows the lists it kept.", ". Bis dahin zeigt der Launcher die gemerkten Listen.", ". D'ici là, le lanceur montre les listes gardées.");
-        add("GitHub hasn't been asked yet.", "GitHub wurde noch nicht gefragt.", "GitHub n'a pas encore été interrogé.");
-        add(" Click to check now.", " Klicken, um jetzt zu prüfen.", " Cliquez pour vérifier maintenant.");
         add("Author", "Autor", "Auteur");
         add("Built for", "Gebaut für", "Compilé pour");
         add("Needs", "Benötigt", "Nécessite");
@@ -530,6 +575,12 @@ final class I18n {
         add("Copy", "Kopieren", "Copier");
         add("Paste", "Einfügen", "Coller");
         add("Select all", "Alles auswählen", "Tout sélectionner");
+        add("Clear selection ({n})", "Auswahl aufheben ({n})", "Effacer la sélection ({n})");
+        add("Space", "Leertaste", "Espace");
+        add("Copy name", "Namen kopieren", "Copier le nom");
+        add("Copy names", "Namen kopieren", "Copier les noms");
+        add("Copy ID", "ID kopieren", "Copier l'ID");
+        add("Copy IDs", "IDs kopieren", "Copier les ID");
         add("Wait until the launcher finishes what it is doing.", "Warte, bis der Launcher fertig ist.", "Attendez que le lanceur ait terminé.");
         add("What's new", "Was ist neu", "Nouveautés");
         add("A new Patchbay Launcher version is available: ", "Eine neue Version von Patchbay Launcher ist verfügbar: ", "Une nouvelle version de Patchbay Launcher est disponible : ");
@@ -567,6 +618,37 @@ final class I18n {
             "Klicke bei einer Quelle auf Bearbeiten, um ihre Einstellungen zu ändern, oder auf + Hinzufügen für eine neue. Der Schalter schaltet eine Quelle ein und aus.",
             "Cliquez sur Modifier à côté d'une source pour changer ses réglages, ou sur + Ajouter pour en ajouter une. L'interrupteur active ou désactive une source.");
         add("Mods and themes move to the new version.", "Mods und Themes werden in die neue Version übernommen.", "Les mods et les thèmes passent à la nouvelle version.");
+        // Devices and Themes in the look of the Mods list
+        add("Removed from its repository", "Aus dem Repository entfernt", "Retiré de son dépôt");
+        add("new version", "neue Version", "nouvelle version");
+        add("1 device needs attention", "1 Gerät braucht Aufmerksamkeit", "1 appareil demande votre attention");
+        add("{n} devices need attention", "{n} Geräte brauchen Aufmerksamkeit", "{n} appareils demandent votre attention");
+        add("removed from the repository", "aus dem Repository entfernt", "retirés du dépôt");
+        add("Switch this device on or off", "Dieses Gerät ein- oder ausschalten", "Activer ou désactiver cet appareil");
+        add("This build is for another Bitwig than yours.", "Diese Dateiversion ist für ein anderes Bitwig als deines.", "Cette version des fichiers est pour un autre Bitwig que le vôtre.");
+        add("Active in Patchbay", "Aktiv in Patchbay", "Actif dans Patchbay");
+        add("Installed, not active", "Installiert, nicht aktiv", "Installé, non actif");
+        add("local", "lokal", "local");
+        add("1 theme needs attention", "1 Theme braucht Aufmerksamkeit", "1 thème demande votre attention");
+        add("{n} themes need attention", "{n} Themes brauchen Aufmerksamkeit", "{n} thèmes demandent votre attention");
+        add("For an older Bitwig: lacks Bitwig 6's main colours, changes very little", "Für ein älteres Bitwig: Die Hauptfarben von Bitwig 6 fehlen, es ändert sich kaum etwas",
+            "Pour un Bitwig plus ancien : sans les couleurs principales de Bitwig 6, il change très peu");
+        add("for an older Bitwig", "für ein älteres Bitwig", "pour un Bitwig plus ancien");
+        add("Use this theme, or turn themes off", "Dieses Theme verwenden oder Themes ausschalten", "Utiliser ce thème ou désactiver les thèmes");
+        add("Compatibility", "Kompatibilität", "Compatibilité");
+        add("an older Bitwig", "älteres Bitwig", "Bitwig plus ancien");
+        add("Files", "Dateien", "Fichiers");
+        add("Added. Turn it on with the switch in its row.", "Hinzugefügt. Schalte es mit dem Schalter in seiner Zeile ein.", "Ajouté. Activez-le avec l'interrupteur de sa ligne.");
+        add("Installed. Turn a theme on with the switch in its row.", "Installiert. Schalte ein Theme mit dem Schalter in seiner Zeile ein.", "Installé. Activez un thème avec l'interrupteur de sa ligne.");
+        add("update available", "Update verfügbar", "mise à jour disponible");
+        add("Your Bitwig and the active Patchbay. Click to choose the Patchbay version.", "Dein Bitwig und das aktive Patchbay. Klicke, um die Patchbay-Version zu wählen.", "Votre Bitwig et le Patchbay actif. Cliquez pour choisir la version de Patchbay.");
+        add("General", "Allgemein", "Général");
+        add("Appearance", "Erscheinungsbild", "Apparence");
+        add("Sources and GitHub", "Quellen und GitHub", "Sources et GitHub");
+        add("Backup", "Sicherung", "Sauvegarde");
+        add("Advanced", "Erweitert", "Avancé");
+        add("Show the logs", "Logs anzeigen", "Afficher les journaux");
+        add("Light appearance. Off: the dark look in the style of Minimal Dark. The switch at the lower left of the window does the same.", "Helles Erscheinungsbild. Aus: das dunkle Aussehen im Stil von Minimal Dark. Der Schalter unten links im Fenster macht dasselbe.", "Apparence claire. Désactivé : l'apparence sombre dans le style Minimal Dark. L'interrupteur en bas à gauche de la fenêtre fait la même chose.");
     }
 
     /** "<mod> needs <id> [min version]" in the language in use; installedVersion is null when the needed mod is absent. */

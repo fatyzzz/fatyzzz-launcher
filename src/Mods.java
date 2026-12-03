@@ -52,7 +52,7 @@ final class Mods {
         return category.isEmpty() ? name : name.substring(name.indexOf(": ") + 2).strip();
     }
     /** What a mod's manifest says about it. */
-    record Info(String name, String author, String description, List<Requirement> requires, String builtFor, String builtPlatform, String builtArch, String homepage, String guide) { }
+    record Info(String name, String author, String description, List<Requirement> requires, String builtFor, String builtPlatform, String builtArch) { }
 
     /** Mod ID to its display name, from the table in a release's notes ("| Name | `file.zip` | notes |"). */
     static final Map<String, String> NAMES = new java.util.concurrent.ConcurrentHashMap<>();
@@ -71,25 +71,10 @@ final class Mods {
     static Info infoOf(Map<String, Object> manifest) {
         if (manifest == null || !(manifest.get("mod") instanceof Map)) return null;
         Map<String, Object> mod = Json.object(manifest.get("mod"));
-        String name = Json.text(mod, "name"), author = Json.text(mod, "author"), description = Json.text(mod, "description"), home = Json.text(mod, "homepage");
+        String name = Json.text(mod, "name"), author = Json.text(mod, "author"), description = Json.text(mod, "description");
         Map<String, Object> built = manifest.get("built_against") instanceof Map ? Json.object(manifest.get("built_against")) : Map.of();
         return new Info(name, author == null ? "" : author, description == null ? "" : description, requirements(manifest),
-            Json.text(built, "bitwig_version"), Json.text(built, "platform"), Json.text(built, "architecture"),
-            home != null && home.strip().toLowerCase(Locale.ROOT).matches("https?://\\S+") ? home.strip() : null, guideFile(manifest, mod));
-    }
-
-    /**
-     * The mod's guide as its manifest names it: "documentation" is the id of a file in "resources"
-     * ({ "kind": "file", "path": ... }), a path inside the mod's folder. null without one.
-     */
-    static String guideFile(Map<String, Object> manifest, Map<String, Object> mod) {
-        String doc = Json.text(mod, "documentation");
-        if (doc == null || !(manifest.get("resources") instanceof Map)) return null;
-        Object r = Json.object(manifest.get("resources")).get(doc.strip());
-        if (!(r instanceof Map)) return null;
-        Map<String, Object> res = Json.object(r);
-        String kind = Json.text(res, "kind"), path = Json.text(res, "path");
-        return path == null || path.isBlank() || kind != null && !kind.equals("file") ? null : path.strip();
+            Json.text(built, "bitwig_version"), Json.text(built, "platform"), Json.text(built, "architecture"));
     }
 
     /**
@@ -330,6 +315,11 @@ final class Mods {
             if (Files.exists(Path.of(offline, repo.replace('/', '_') + ".gone"))) throw new PatchbayLauncher.Gone(repo); // offline test: a deleted repository
             return List.of(Files.readString(Path.of(offline, repo.replace('/', '_') + ".json")));
         }
+        try {
+            return List.of(PatchbayLauncher.webReleases(repo)); // GitHub's pages, not counted against the API's hourly limit
+        } catch (PatchbayLauncher.Gone gone) {
+            throw gone;
+        } catch (IOException | RuntimeException unreadable) { /* the API, as before */ }
         List<String> pages = new ArrayList<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
             String json;
@@ -378,27 +368,38 @@ final class Mods {
      * repository, withdrawn the ones their author withdrew (withdrawn.json) with the reason.
      */
     static Map<String, Available> fetchCatalog(Set<String> removed, Map<String, String> withdrawn) throws IOException {
+        return fetchCatalog(removed, withdrawn, null);
+    }
+
+    /** As above; the sources are asked together, and soFar (may be null) gets the catalogue each time one of them has answered. */
+    static Map<String, Available> fetchCatalog(Set<String> removed, Map<String, String> withdrawn, java.util.function.Consumer<Map<String, Available>> soFar) throws IOException {
         Map<String, Available> all = new TreeMap<>();
-        IOException failure = null;
+        IOException[] failure = { null };
         String offline = System.getProperty("launcher.fixtures"); // offline test: <repo name>.json files in this folder
-        for (Sources.Source src : Sources.enabled(Sources.MODS)) {
+        PatchbayLauncher.each(Sources.enabled(Sources.MODS), src -> {
             String repo = src.repo();
             try {
                 Set<String> inRepo = modFolders(repo, offline);
-                withdrawn.putAll(Sources.withdrawn(repo, "mods"));
-                Sources.readLinks(repo);
-                for (String json : releasePages(repo, offline))
-                    for (Available a : parseCatalog(json, repo, Sources.glob(src.filter())).values()) {
+                Map<String, String> pulled = Sources.withdrawn(repo, "mods");
+                List<Available> found = new ArrayList<>();
+                for (String json : releasePages(repo, offline)) found.addAll(parseCatalog(json, repo, Sources.glob(src.filter())).values());
+                synchronized (all) {
+                    withdrawn.putAll(pulled);
+                    for (Available a : found) {
                         if (inRepo != null && !inRepo.contains(a.id())) removed.add(a.id());
                         merge(all, a);
                     }
+                    if (soFar != null) soFar.accept(new TreeMap<>(all));
+                }
                 Sources.answered(Sources.MODS, repo, null);
             } catch (IOException | RuntimeException ex) {
-                failure = ex instanceof IOException io ? io : new IOException(repo + ": " + ex.getMessage());
-                Sources.answered(Sources.MODS, repo, failure);
+                IOException io = ex instanceof IOException i ? i : new IOException(repo + ": " + ex.getMessage());
+                synchronized (all) { failure[0] = io; }
+                Sources.answered(Sources.MODS, repo, io);
             }
-        }
-        if (all.isEmpty() && failure != null) throw failure;
+            return repo;
+        });
+        if (all.isEmpty() && failure[0] != null) throw failure[0];
         return all;
     }
 
@@ -620,52 +621,65 @@ final class Mods {
         return notes;
     }
 
+    /**
+     * What is wrong with a mod folder's mod.json, or null when it is sound: unreadable, no mod section, no ID, an ID unlike
+     * its folder, no version, or a built mod (built_against) without its targets.
+     */
+    static String manifestFault(Map<String, Object> manifest, String folder) {
+        if (manifest == null) return PatchbayLauncher.t("mod.json nie daje się odczytać", "mod.json can't be read");
+        if (!(manifest.get("mod") instanceof Map)) return PatchbayLauncher.t("mod.json nie ma sekcji mod", "mod.json has no mod section");
+        Map<String, Object> mod = Json.object(manifest.get("mod"));
+        String id = Json.text(mod, "id");
+        if (id == null) return PatchbayLauncher.t("mod.json nie ma mod.id", "mod.json has no mod.id");
+        if (!id.equals(folder)) return PatchbayLauncher.t("folder nie zgadza się z ID moda", "the folder doesn't match the mod ID") + " (" + id + ")";
+        if (Json.text(mod, "version") == null) return PatchbayLauncher.t("mod.json nie ma wersji", "mod.json has no version");
+        if (manifest.get("built_against") instanceof Map && !(manifest.get("targets") instanceof Map))
+            return PatchbayLauncher.t("zbudowany mod bez sekcji targets", "a built mod without its targets");
+        return null;
+    }
+
+    /** True when the mods on disk hold this requirement in a new enough version. */
+    static boolean met(Requirement q, Map<String, Installed> have) {
+        Installed got = have.get(q.id());
+        return got != null && (q.minVersion() == null || got.version().isEmpty()
+            || PatchbayLauncher.compareVersions(got.version(), q.minVersion()) >= 0);
+    }
+
     // ---------- the section ----------
 
     static final class Panel extends JPanel {
         private record Row(String id, String name, String installed, Available available, int rank) { }
+        /** Something that needs the user's attention; kind orders and groups the reasons in the banner. */
+        private record Problem(int kind, String text) { }
+        private static final int FAILED = 0, MANIFEST = 1, INCOMPATIBLE = 2, MISSING = 3, WITHDRAWN = 4;
+        /** The smart lists at the top of the side panel, beside SidePanel.ALL and FAVOURITES. */
+        private static final String INSTALLED = "installed", UPDATES = "updates", PROBLEMS = "problems", NEW = "new";
 
-        /** Every catalogue row; rows holds the ones the Show filter lets through, in display order. */
+        /** Every catalogue row; rows holds the ones the side panel's choice, Author and Search let through, in display order. */
         private final List<Row> all = new ArrayList<>();
         private final List<Row> rows = new ArrayList<>();
         /** IDs of the mods marked with a star. */
         private final Set<String> favourites = SidePanel.favourites("favouriteMods");
         private final SidePanel side = new SidePanel("modsSide", key -> refilter());
-        /** My gear (false): only the installed mods. Browse (true): every mod. */
-        private boolean browse;
-        /** Show: 0 all, 1 works on my Bitwig, 2 installed, 3 updates, 4 not available, 5 gone from their repository. */
-        private final JComboBox<String> showBox = new JComboBox<>();
-        /** Sort: 0 by status (updates, installed, new), 1 by category then name, 2 newest version first. */
-        private final JComboBox<String> sortBox = new JComboBox<>();
+        /** The list's columns by model index; the star, the mod and the switch are always shown, the rest by choice (right-click on the head). */
+        private static final String[] COLS = { "star", "mod", "category", "author", "version", "released", "updated", "source", "compat", "switch" };
+        private static final int STAR = 0, MOD = 1, CATEGORY = 2, AUTHOR = 3, VERSION = 4, RELEASED = 5, UPDATED = 6, SOURCE = 7, COMPAT = 8, SWITCH = 9;
+        private final String[] titles = { "", "Mod", PatchbayLauncher.t("Kategoria", "Category"), PatchbayLauncher.t("Autor", "Author"), PatchbayLauncher.t("Wersja", "Version"),
+            PatchbayLauncher.t("Wydano", "Released"), PatchbayLauncher.t("Zaktualizowano", "Updated"), PatchbayLauncher.t("Źródło", "Source"), PatchbayLauncher.t("Zgodność", "Compatibility"), "" };
+        private final javax.swing.table.TableColumn[] cols = new javax.swing.table.TableColumn[COLS.length];
+        /** The column the list is sorted by ("" for the order by status: updates, installed, new) and whether downwards; a click on a column's head changes it. */
+        private String sortBy = "";
+        private boolean sortDown;
+        /** True while the sources are being asked: what they offer for an installed mod isn't known yet. */
+        private boolean loading;
+        /** When each installed mod was last installed or updated: its mod.json's file time. */
+        private final Map<String, Long> installedAt = new HashMap<>();
+        private final Consumer<String> bitwigShown;
         /** Author: the account a mod's source belongs to (issue #6). */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("modsAuthor", this::refilter);
-        /** ON / OFF under the list: only the switched-on or the switched-off mods. */
-        private final Theme.OnOff onOff = new Theme.OnOff("modsOnOff", this::refilter);
         private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Szukaj", "Search"));
-        /** "Update available" above the list; a click shows only the mods with updates. */
-        private final Theme.UpdateBar updateBar = new Theme.UpdateBar(() -> {
-            if (showChoice() != SHOW_UPDATES) beforeUpdates = showChoice();
-            showChoice(SHOW_UPDATES);
-        });
-        /** Show choices by a fixed code, kept in the settings, so a choice added to the list doesn't change a remembered one. */
-        private static final int SHOW_ALL = 0, SHOW_COMPATIBLE = 1, SHOW_INSTALLED = 2, SHOW_UPDATES = 3, SHOW_INCOMPATIBLE = 4,
-            SHOW_GONE = 5, SHOW_OUTSIDE = 6;
-        /** Codes 7 and 8 were Show → Switched on / Switched off; now the ON and OFF keys. */
-        private static final int SHOWN_ON_BEFORE = 7, SHOWN_OFF_BEFORE = 8;
-        /** The codes in the order the list shows them. */
-        private static final int[] SHOW_ORDER = { SHOW_ALL, SHOW_COMPATIBLE, SHOW_INSTALLED, SHOW_UPDATES,
-            SHOW_INCOMPATIBLE, SHOW_GONE, SHOW_OUTSIDE };
-
-        private int showChoice() {
-            int i = showBox.getSelectedIndex();
-            return i < 0 ? SHOW_ALL : SHOW_ORDER[i];
-        }
-
-        private void showChoice(int code) {
-            for (int i = 0; i < SHOW_ORDER.length; i++) if (SHOW_ORDER[i] == code) showBox.setSelectedIndex(i);
-        }
-        /** The Show choice to go back to when Updates has nothing left; All unless the update bar was clicked from another. */
-        private int beforeUpdates;
+        /** "N mods need attention" above the list; a click shows the Problems list. */
+        private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(PROBLEMS));
         /** The Bitwig version when it can't be read from the system: chosen from the versions Patchbay has maps for. */
         private final JComboBox<String> bitwigBox = new JComboBox<>();
         private final JLabel bitwigLabel = Theme.label(PatchbayLauncher.t("Twój Bitwig:", "Your Bitwig:"), Theme.text(13f), Theme.MUTED);
@@ -673,73 +687,30 @@ final class Mods {
         private boolean detecting = true, filling;
         private Compat.Target target;
         private final javax.swing.Timer refilterSoon = new javax.swing.Timer(250, e -> refilter());
-        /** IDs of the ticked rows: ones to install or update, and installed ones to switch off or uninstall. */
-        private final Set<String> checked = new HashSet<>();
         private final AbstractTableModel model = new AbstractTableModel() {
-            private final String[] columns = {
-                "", "", PatchbayLauncher.t("Kategoria", "Category"), "Mod", PatchbayLauncher.t("Zainstalowana", "Installed"),
-                PatchbayLauncher.t("Dostępna", "Available"), PatchbayLauncher.t("Stan", "Status") };
             @Override public int getRowCount() { return rows.size(); }
-            @Override public int getColumnCount() { return columns.length; }
-            @Override public String getColumnName(int c) { return columns[c]; }
-            @Override public Class<?> getColumnClass(int c) { return c == 0 ? Boolean.class : String.class; }
-            @Override public boolean isCellEditable(int r, int c) { return c == 0 && !busy && tickable(rows.get(r)); }
-            @Override public void setValueAt(Object v, int r, int c) {
-                if (c != 0) return;
-                if (Boolean.TRUE.equals(v)) checked.add(rows.get(r).id()); else checked.remove(rows.get(r).id());
-                fireTableCellUpdated(r, c);
-                refreshButtons();
-            }
-            @Override public Object getValueAt(int r, int c) {
-                Row row = rows.get(r);
-                return switch (c) {
-                    case 0 -> checked.contains(row.id());
-                    case 1 -> favourites.contains(row.id());
-                    case 2 -> (unavailable(row) ? "~" : "") + Categories.of(nameOf(row));
-                    case 3 -> (unavailable(row) ? "~" : "") + withoutCategory(nameOf(row));
-                    case 4 -> row.installed() == null ? "–" : row.installed();
-                    case 5 -> row.available() == null ? "" : row.available().version();
-                    default -> withdrawn.containsKey(row.id()) && row.installed() != null ? "withdrawn|" + PatchbayLauncher.t("wycofany", "withdrawn")
-                        : removed.contains(row.id()) && row.installed() != null ? "removed|" + PatchbayLauncher.t("usunięty", "removed")
-                        : row.available() == null && partOfPatchbay(row) ? "bundled|" + PatchbayLauncher.t("z Patchbay", "from Patchbay")
-                        : row.available() == null ? "outside|" + PatchbayLauncher.t("spoza źródeł", "not in sources")
-                        : unavailable(row) ? "off|" + PatchbayLauncher.t("niezgodny", "incompatible") : switch (row.rank()) {
-                        case 0 -> "update|" + PatchbayLauncher.t("aktualizacja", "update");
-                        case 1 -> switchedOn.contains(row.id()) ? "installed|" + PatchbayLauncher.t("włączony", "on")
-                            : "off|" + PatchbayLauncher.t("wyłączony", "off");
-                        default -> browse ? "new|" + PatchbayLauncher.t("pobierz", "get") : "new|" + PatchbayLauncher.t("nowy", "new");
-                    };
-                };
-            }
+            @Override public int getColumnCount() { return COLS.length; }
+            @Override public String getColumnName(int c) { return titles[c]; }
+            @Override public boolean isCellEditable(int r, int c) { return false; }
+            @Override public Object getValueAt(int r, int c) { return c == 0 ? (Object) favourites.contains(rows.get(r).id()) : rows.get(r); }
         };
         /** IDs of the mods ticked in Patchbay's window, read again with the mods on disk. */
         private final Set<String> switchedOn = new HashSet<>();
-        /** Sorted by category, a line over the first mod of each category, so the categories read as groups. */
-        private final JTable table = new JTable(model) {
-            @Override protected void paintComponent(Graphics g) {
-                super.paintComponent(g);
-                if (sortBox.getSelectedIndex() != 1) return;
-                Rectangle clip = g.getClipBounds();
-                g.setColor(Theme.LINE);
-                for (int r = Math.max(1, rowAtPoint(new Point(0, clip.y))); r < rows.size() && r < getRowCount(); r++) {
-                    Rectangle cell = getCellRect(r, 0, true);
-                    if (cell.y > clip.y + clip.height) break;
-                    if (!Categories.of(nameOf(rows.get(r))).equals(Categories.of(nameOf(rows.get(r - 1))))) g.fillRect(0, cell.y, getWidth(), 1);
-                }
-            }
-        };
-        private final JLabel subtitle = Theme.label(" ", Theme.text(14f), Theme.MUTED);
+        /** Mod folders whose mod.json is unsound (id to what is wrong), switched-on mods missing a mod they need (id to its name), installs that failed this session. */
+        private final Map<String, String> broken = new HashMap<>(), missing = new HashMap<>(), failed = new HashMap<>();
+        private final JTable table = new JTable(model);
         private final JPanel details = new Theme.Card(new BorderLayout(), Theme.FRAME);
-        private final JButton installButton = Theme.button(" ", "primary");
-        private final JButton switchButton = Theme.button(PatchbayLauncher.t("Wyłącz", "Switch off"), "secondary");
-        private final JButton removeButton = Theme.button(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger");
-        private final JButton checkAllButton = Theme.button(" ", "secondary");
+        /** Shown over the list while two or more rows are selected. */
+        private final JPanel batchBar = new Theme.Card(new FlowLayout(FlowLayout.LEFT, 8, 6), Theme.FRAME);
+        private final JComponent batchRow = spaced(batchBar), problemRow = spaced(problemBar);
         private final JButton updateAllButton = Theme.button(" ", "secondary");
+        private final JButton selectLink = Theme.button(" ", "link");
+        private int hoverRow = -1;
         private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
         private final JLabel status = Theme.label(" ", Theme.text(14f), Theme.MUTED);
-        /** The progress bar under the keys under the list. */
-        private final Theme.Progress progress = new Theme.Progress();
-        private final Consumer<Integer> updatesFound;
+        /** The progress meter under the list. */
+        private final Theme.Leds leds = new Theme.Leds();
+        private final Consumer<Integer> updatesFound, changesMade;
         /** Manifest details by mod ID, filled in the background after the list is shown. */
         private final Map<String, Info> infos = new java.util.concurrent.ConcurrentHashMap<>();
         /** Name and version of the mods on disk, frameworks included, for the "Needs" list. */
@@ -754,6 +725,16 @@ final class Mods {
         private Map<String, String> withdrawn = Map.of();
         private boolean busy, notified, reloadAgain;
         private int infoRun;
+
+        /** A bar over the list with the gap under it; hidden with its bar. */
+        private static JComponent spaced(JComponent bar) {
+            JPanel p = new JPanel(new BorderLayout());
+            p.setOpaque(false);
+            p.setBorder(new EmptyBorder(0, 0, 8, 0));
+            p.add(bar, BorderLayout.CENTER);
+            p.setVisible(false);
+            return p;
+        }
 
         private String nameOf(Row row) {
             Info info = infos.get(row.id());
@@ -777,72 +758,368 @@ final class Mods {
             return info == null || info.author() == null ? "" : info.author();
         }
 
-        /** updatesFound gets the number of installed mods with a newer version each time the list is rebuilt. */
-        Panel(Consumer<Integer> updatesFound) {
-            super(new BorderLayout());
-            this.updatesFound = updatesFound;
-            Theme.styleTable(table);
-            table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-            table.getColumnModel().getColumn(0).setMinWidth(40);
-            table.getColumnModel().getColumn(0).setMaxWidth(40);
-            table.getColumnModel().getColumn(1).setMinWidth(30);
-            table.getColumnModel().getColumn(1).setMaxWidth(30);
-            table.getColumnModel().getColumn(1).setCellRenderer(Theme.starCells());
-            Theme.typeColumn(table.getColumnModel().getColumn(2), Categories::colour);
-            table.getColumnModel().getColumn(3).setPreferredWidth(260);
-            table.getColumnModel().getColumn(3).setCellRenderer(Theme.nameCells());
-            table.getColumnModel().getColumn(4).setCellRenderer(Theme.monoCells(Theme.MUTED));
-            table.getColumnModel().getColumn(5).setCellRenderer(Theme.monoCells(Theme.SOFT));
-            table.getColumnModel().getColumn(6).setCellRenderer(Theme.pillCells());
-            for (int c = 4; c <= 5; c++) {
-                table.getColumnModel().getColumn(c).setMinWidth(112);
-                table.getColumnModel().getColumn(c).setMaxWidth(112);
+        /** "0.1.9", or "0.1.9 → 0.1.10" when a newer one waits; the offered version for a mod that isn't installed. */
+        private String versionLine(Row row) {
+            if (row.installed() == null) return row.available() == null ? "" : row.available().version();
+            return row.rank() == 0 ? row.installed() + " → " + row.available().version() : row.installed();
+        }
+
+        /** What needs attention about a mod, or null. */
+        private Problem problemOf(Row r) {
+            if (failed.containsKey(r.id())) return new Problem(FAILED, PatchbayLauncher.t("Instalacja nie powiodła się: ", "Install failed: ") + failed.get(r.id()));
+            if (broken.containsKey(r.id())) return new Problem(MANIFEST, PatchbayLauncher.t("Błędny manifest: ", "Invalid manifest: ") + broken.get(r.id()));
+            if (r.installed() == null) return null;
+            if (unavailable(r)) return new Problem(INCOMPATIBLE, PatchbayLauncher.t("Niezgodny z Twoim Bitwigiem", "Not compatible with your Bitwig"));
+            if (missing.containsKey(r.id())) return new Problem(MISSING, PatchbayLauncher.t("Brakuje wymaganego moda: ", "Missing required mod: ") + missing.get(r.id()));
+            if (withdrawn.containsKey(r.id())) return new Problem(WITHDRAWN, PatchbayLauncher.t("Wycofany przez autora", "Withdrawn by its author")
+                + (withdrawn.get(r.id()).isEmpty() ? "" : ": " + withdrawn.get(r.id())));
+            return null;
+        }
+
+        /** The short note for the second line of a row whose mod no source offers or whose repository dropped it; "" otherwise. */
+        private String noteOf(Row r) {
+            if (r.installed() == null) return "";
+            if (r.available() == null && loading && !partOfPatchbay(r)) return ""; // its source hasn't answered yet
+            if (r.available() == null) return partOfPatchbay(r) ? PatchbayLauncher.t("z Patchbay", "from Patchbay") : PatchbayLauncher.t("spoza źródeł", "not in sources");
+            return removed.contains(r.id()) ? PatchbayLauncher.t("usunięty", "removed") : "";
+        }
+
+        /** The date a mod's newest file was released (yyyy-mm-dd), or "". */
+        private static String releasedOf(Row r) {
+            return r.available() == null || r.available().published().length() < 10 ? "" : r.available().published().substring(0, 10);
+        }
+
+        /** What a plain text column says about a mod. */
+        private String textOf(Row r, int column) {
+            return switch (column) {
+                case CATEGORY -> Categories.of(nameOf(r));
+                case AUTHOR -> authorOrOwner(r);
+                case RELEASED -> releasedOf(r);
+                case UPDATED -> installedAt.containsKey(r.id()) ? java.time.Instant.ofEpochMilli(installedAt.get(r.id())).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() : "";
+                case SOURCE -> r.available() == null ? "" : r.available().repo();
+                case COMPAT -> switch (verdict(r).state()) {
+                    case NATIVE -> PatchbayLauncher.t("Natywny", "Native");
+                    case TRANSLATED -> PatchbayLauncher.t("Tłumaczony", "Translated");
+                    case UNAVAILABLE -> PatchbayLauncher.t("Niezgodny", "Not compatible");
+                    default -> "";
+                };
+                default -> "";
+            };
+        }
+
+        /** The columns shown, in their order, with the widths of those that can be dragged wider: "star,mod:320,version,switch". */
+        private void saveColumns() {
+            StringBuilder b = new StringBuilder();
+            for (var e = table.getColumnModel().getColumns(); e.hasMoreElements();) {
+                javax.swing.table.TableColumn c = e.nextElement();
+                int m = c.getModelIndex();
+                b.append(b.length() == 0 ? "" : ",").append(COLS[m]);
+                // the mod's column takes what the others leave: no width kept for it
+                if (m != STAR && m != SWITCH && m != VERSION && m != MOD) b.append(':').append(c.getWidth() > 0 ? c.getWidth() : c.getPreferredWidth());
             }
-            // version columns wide enough for "6.0.0-dev.2.linux" only when the mod names keep 260 px
-            table.addComponentListener(new java.awt.event.ComponentAdapter() {
-                @Override public void componentResized(java.awt.event.ComponentEvent e) {
-                    javax.swing.table.TableColumnModel m = table.getColumnModel();
-                    int others = m.getColumn(0).getWidth() + m.getColumn(1).getWidth() + m.getColumn(2).getWidth() + m.getColumn(6).getWidth();
-                    int width = table.getWidth() - others - 2 * 140 >= 260 ? 140 : 112;
-                    for (int c = 4; c <= 5; c++) {
-                        javax.swing.table.TableColumn column = table.getColumnModel().getColumn(c);
-                        if (column.getMaxWidth() == width) continue;
-                        column.setMinWidth(Math.min(width, column.getMinWidth()));
-                        column.setMaxWidth(width);
-                        column.setMinWidth(width);
+            I18n.remember("modsColumns", b.toString());
+        }
+
+        /** Puts the remembered columns in the list (the star, the mod, the version and the switch when nothing is remembered). */
+        private void loadColumns() {
+            String kept = I18n.setting("modsColumns");
+            List<String> want = new ArrayList<>(List.of((kept == null || kept.isBlank() ? "star,mod,version,switch" : kept).split(",")));
+            javax.swing.table.TableColumnModel shown = table.getColumnModel();
+            for (javax.swing.table.TableColumn c : cols) shown.removeColumn(c);
+            Set<Integer> placed = new HashSet<>();
+            for (String part : want) {
+                String[] idWidth = part.strip().split(":");
+                int m = List.of(COLS).indexOf(idWidth[0]);
+                if (m < 0 || !placed.add(m)) continue;
+                try { if (idWidth.length > 1 && m != MOD) cols[m].setPreferredWidth(Math.max(cols[m].getMinWidth(), Math.min(900, Integer.parseInt(idWidth[1])))); } catch (NumberFormatException none) { /* its usual width */ }
+                shown.addColumn(cols[m]);
+            }
+            // never without these three
+            if (placed.add(STAR)) { shown.addColumn(cols[STAR]); shown.moveColumn(shown.getColumnCount() - 1, 0); }
+            if (placed.add(MOD)) { shown.addColumn(cols[MOD]); shown.moveColumn(shown.getColumnCount() - 1, 1); }
+            if (placed.add(SWITCH)) shown.addColumn(cols[SWITCH]);
+        }
+
+        private boolean shown(int column) {
+            for (var e = table.getColumnModel().getColumns(); e.hasMoreElements();) if (e.nextElement().getModelIndex() == column) return true;
+            return false;
+        }
+
+        /** Right-click on a mod: what can be done with the selected mods, as in the bar and the card. */
+        private JPopupMenu rowMenu() {
+            JPopupMenu menu = Theme.menu();
+            List<Row> chosen = selectedRows();
+            if (chosen.isEmpty()) return menu;
+            boolean ready = !busy && modsDir() != null;
+            int n = chosen.size();
+            List<Row> toInstall = chosen.stream().filter(r -> r.rank() == 2 && installable(r)).toList();
+            List<Row> toUpdate = chosen.stream().filter(this::hasUpdate).toList();
+            List<Row> mine = chosen.stream().filter(r -> r.installed() != null).toList();
+            List<Row> on = mine.stream().filter(r -> switchedOn.contains(r.id())).toList(), off = mine.stream().filter(r -> !switchedOn.contains(r.id())).toList();
+            if (!off.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Włącz", "Switch on"), off.size()), n == 1 ? PatchbayLauncher.t("Spacja", "Space") : null, ready, () -> switchMods(off, true)));
+            if (!on.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Wyłącz", "Switch off"), on.size()), n == 1 ? PatchbayLauncher.t("Spacja", "Space") : null, ready, () -> switchMods(on, false)));
+            if (!toUpdate.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Aktualizuj", "Update"), toUpdate.size()), null, ready, () -> installRows(toUpdate)));
+            if (!toInstall.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Zainstaluj", "Install"), toInstall.size()), null, ready, () -> installRows(toInstall)));
+            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Odinstaluj", "Uninstall"), mine.size()), null, ready, () -> uninstallMods(mine)));
+            if (menu.getComponentCount() > 0) menu.addSeparator();
+            boolean starred = chosen.stream().allMatch(r -> favourites.contains(r.id()));
+            menu.add(Theme.item(starred ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites"), null, true, () -> {
+                for (Row r : chosen) { if (starred) favourites.remove(r.id()); else favourites.add(r.id()); }
+                I18n.remember("favouriteMods", String.join(",", new TreeSet<>(favourites)));
+                refilter();
+            }));
+            Row one = chosen.get(0);
+            if (n == 1) {
+                menu.addSeparator();
+                if (one.available() != null) {
+                    menu.add(Theme.item("Readme", null, true, () -> Platform.open("https://github.com/" + one.available().repo() + "/tree/HEAD/" + one.id() + "#readme")));
+                    if (one.available().page() != null) menu.add(Theme.item(PatchbayLauncher.t("Strona wydania", "Release page"), null, true, () -> Platform.open(one.available().page())));
+                }
+                if (one.installed() != null && modsDir() != null)
+                    menu.add(Theme.item(PatchbayLauncher.t("Pokaż folder", "Show folder"), null, true, () -> Platform.open(modsDir().resolve(one.id()).toString())));
+            }
+            menu.addSeparator();
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj nazwę", "Copy name") : PatchbayLauncher.t("Kopiuj nazwy", "Copy names"), null, true,
+                () -> Rows.copy(String.join("\n", chosen.stream().map(r -> withoutCategory(nameOf(r))).toList()))));
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj ID", "Copy ID") : PatchbayLauncher.t("Kopiuj ID", "Copy IDs"), null, true,
+                () -> Rows.copy(String.join("\n", chosen.stream().map(Row::id).toList()))));
+            return menu;
+        }
+
+        /** Right-click on the list's head: which columns to show. */
+        private void chooseColumns(java.awt.event.MouseEvent e) {
+            JPopupMenu menu = Theme.menu();
+            for (int m : new int[] { CATEGORY, AUTHOR, VERSION, RELEASED, UPDATED, SOURCE, COMPAT })
+                menu.add(Theme.tick(titles[m], shown(m), on -> {
+                    if (on) {
+                        table.getColumnModel().addColumn(cols[m]);
+                        int last = table.getColumnModel().getColumnCount() - 1; // before the switch when that is at the end
+                        if (last > 0 && table.getColumnModel().getColumn(last - 1).getModelIndex() == SWITCH) table.getColumnModel().moveColumn(last, last - 1);
+                    } else table.getColumnModel().removeColumn(cols[m]);
+                    saveColumns();
+                }));
+            menu.show(e.getComponent(), e.getX(), e.getY());
+        }
+
+        /** A click on a column's head: sorted by it, then the other way, then back to the order by status. Dates start with the newest. */
+        private void sortBy(int column) {
+            if (column == STAR || column == SWITCH) return;
+            boolean startDown = column == RELEASED || column == UPDATED;
+            if (!sortBy.equals(COLS[column])) { sortBy = COLS[column]; sortDown = startDown; }
+            else if (sortDown == startDown) sortDown = !startDown;
+            else sortBy = "";
+            I18n.remember("modsOrder", sortBy.isEmpty() ? "" : sortBy + (sortDown ? ":desc" : ":asc"));
+            refilter();
+        }
+
+        /** The heads say which column the list is sorted by, and which way. */
+        private void showSort() {
+            for (int m = 0; m < cols.length; m++) cols[m].setHeaderValue(titles[m] + (sortBy.equals(COLS[m]) ? (sortDown ? "  ↓" : "  ↑") : ""));
+            table.getTableHeader().repaint();
+        }
+
+        /** One cell painter for the whole list: the star, the two lines, the version with its Update key, the switch or Install. */
+        private final class Cells extends JComponent implements javax.swing.table.TableCellRenderer {
+            static final int KEY_H = 24;
+            private Row row;
+            private int column, viewRow;
+            private boolean selected, starred;
+
+            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int r, int c) {
+                row = rows.get(r);
+                viewRow = r;
+                column = c = t.convertColumnIndexToModel(c);
+                selected = s;
+                starred = favourites.contains(row.id());
+                String tip = switch (c) {
+                    case STAR -> starred ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites");
+                    case MOD -> { Problem p = problemOf(row); yield p != null ? p.text() : nameOf(row); }
+                    case COMPAT -> verdict(row).reason().isEmpty() ? null : verdict(row).reason();
+                    case SWITCH -> row.installed() == null ? null : loading ? PatchbayLauncher.t("sprawdzanie…", "checking…") : switchedOn.contains(row.id()) ? PatchbayLauncher.t("Włączony", "Switched on") : PatchbayLauncher.t("Wyłączony", "Switched off");
+                    default -> null;
+                };
+                setToolTipText(tip);
+                return this;
+            }
+
+            /** The width of a key with this word, for painting it and for finding clicks on it. */
+            static int keyWidth(Component c, String word) { return c.getFontMetrics(Theme.medium(12f)).stringWidth(word) + 24; }
+
+            private void key(Graphics2D g2, String word, int x, boolean accent) {
+                int w = keyWidth(this, word), y = (getHeight() - KEY_H) / 2, arc = Theme.pill(KEY_H, 8);
+                g2.setColor(busy ? Theme.DISABLED : accent ? Theme.ACCENT : Theme.CONTROL_HOVER);
+                g2.fillRoundRect(x, y, w, KEY_H, arc, arc);
+                g2.setFont(Theme.medium(12f));
+                FontMetrics fm = g2.getFontMetrics();
+                g2.setColor(busy ? Theme.DIM : accent ? Theme.ACCENT_INK : Theme.TEXT);
+                g2.drawString(word, x + 12, y + (KEY_H + fm.getAscent() - fm.getDescent()) / 2);
+            }
+
+            private static String fit(String s, FontMetrics fm, int room) {
+                if (fm.stringWidth(s) <= room) return s;
+                int end = s.length();
+                while (end > 1 && fm.stringWidth(s.substring(0, end).stripTrailing() + "…") > room) end--;
+                return s.substring(0, end).stripTrailing() + "…";
+            }
+
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                int w = getWidth(), h = getHeight();
+                g2.setColor(selected ? Theme.ACCENT_SEL : Theme.WELL);
+                g2.fillRect(0, 0, w, h);
+                boolean dim = unavailable(row);
+                switch (column) {
+                    case STAR -> {
+                        if (selected) { g2.setColor(Theme.ACCENT); g2.fillRect(0, 0, 2, h); } // the selected row's accent edge
+                        if (starred || viewRow == hoverRow)
+                            Categories.icon(starred ? "favorites-filled" : "favorites", starred ? Theme.ACCENT : Theme.MUTED, 18).paintIcon(this, g2, (w - 18) / 2 + 1, (h - 18) / 2);
+                    }
+                    case MOD -> {
+                        String part = Categories.of(nameOf(row)), name = withoutCategory(nameOf(row));
+                        Color colour = dim ? Theme.DIM : Categories.colour(part);
+                        g2.setFont(Theme.text(11f));
+                        FontMetrics cm = g2.getFontMetrics();
+                        int chipW = part.isEmpty() ? 0 : cm.stringWidth(part) + 16 + 16, x = 8;
+                        g2.setFont(Theme.medium(14f));
+                        FontMetrics fm = g2.getFontMetrics();
+                        String shown = fit(name, fm, Math.max(40, w - x - chipW - 16));
+                        g2.setColor(dim ? Theme.MUTED : Theme.STRONG);
+                        g2.drawString(shown, x, 22);
+                        if (chipW > 0) { // the category: a small pill in its colour, with its icon
+                            int cx = x + fm.stringWidth(shown) + 8, cy = 9;
+                            g2.setColor(new Color(colour.getRed(), colour.getGreen(), colour.getBlue(), Theme.light() ? 30 : 44));
+                            g2.fillRoundRect(cx, cy, chipW, 18, 18, 18);
+                            Categories.icon(Categories.find(part).icon(), colour, 12).paintIcon(this, g2, cx + 7, cy + 3);
+                            g2.setFont(Theme.text(11f));
+                            g2.setColor(colour);
+                            g2.drawString(part, cx + 23, cy + (18 + cm.getAscent() - cm.getDescent()) / 2);
+                        }
+                        Problem problem = problemOf(row);
+                        Info info = infos.get(row.id());
+                        String second = problem != null ? problem.text() : info == null ? "" : info.description();
+                        String by = problem != null ? "" : authorOrOwner(row), note = problem != null ? "" : noteOf(row);
+                        if (!note.isEmpty()) by = by.isEmpty() ? note : by + " · " + note;
+                        g2.setFont(Theme.text(12f));
+                        FontMetrics sm = g2.getFontMetrics();
+                        int byW = by.isEmpty() ? 0 : sm.stringWidth(" · " + by);
+                        second = second.isEmpty() ? by : fit(second, sm, Math.max(40, w - x - 12 - byW)) + (by.isEmpty() ? "" : " · " + by);
+                        g2.setColor(problem != null ? Theme.FAULT_TEXT : dim ? Theme.DIM : Theme.MUTED);
+                        g2.drawString(fit(second, sm, w - x - 8), x, 41);
+                    }
+                    case VERSION -> {
+                        boolean update = row.rank() == 0 && !dim;
+                        String word = PatchbayLauncher.t("Aktualizuj", "Update");
+                        int keyW = update ? keyWidth(this, word) + 8 : 0;
+                        g2.setFont(Theme.mono(12f));
+                        FontMetrics fm = g2.getFontMetrics();
+                        g2.setColor(dim ? Theme.DIM : update ? Theme.TEXT : row.installed() == null ? Theme.MUTED : Theme.SOFT);
+                        // is there a newer one? not known until its source answers: the version, and "checking…" under it
+                        boolean checking = loading && row.installed() != null && row.available() == null && !partOfPatchbay(row);
+                        g2.drawString(fit(versionLine(row), fm, w - 10 - keyW - 4), 10, checking ? 22 : (h + fm.getAscent() - fm.getDescent()) / 2);
+                        if (update) key(g2, word, w - keyW, true);
+                        else if (checking) {
+                            g2.setFont(Theme.text(12f));
+                            g2.setColor(Theme.DIM);
+                            g2.drawString(fit(PatchbayLauncher.t("sprawdzanie…", "checking…"), g2.getFontMetrics(), w - 14), 10, 41);
+                        }
+                    }
+                    case CATEGORY, AUTHOR, RELEASED, UPDATED, SOURCE, COMPAT -> {
+                        boolean mono = column == RELEASED || column == UPDATED;
+                        g2.setFont(mono ? Theme.mono(12f) : Theme.text(12f));
+                        FontMetrics fm = g2.getFontMetrics();
+                        g2.setColor(dim ? Theme.DIM : column == CATEGORY ? Categories.colour(Categories.of(nameOf(row))) : Theme.MUTED);
+                        g2.drawString(fit(textOf(row, column), fm, w - 14), 10, (h + fm.getAscent() - fm.getDescent()) / 2);
+                    }
+                    default -> {
+                        if (row.installed() != null && loading) { // a quiet pill until the sources have answered: neither on nor off
+                            g2.setColor(Theme.CONTROL);
+                            g2.fillRoundRect(w - 36 - 14, (h - 20) / 2, 36, 20, 20, 20);
+                        } else if (row.installed() != null) Theme.paintSwitch(g2, w - 36 - 14, (h - 20) / 2, switchedOn.contains(row.id()), !busy);
+                        else if (installable(row)) {
+                            String word = PatchbayLauncher.t("Zainstaluj", "Install");
+                            key(g2, word, w - keyWidth(this, word) - 14, false);
+                        }
                     }
                 }
+                g2.dispose();
+            }
+        }
+
+        /** updatesFound gets the number of installed mods with a newer version each time the list is rebuilt; changesMade the number of mods just switched, installed, updated or removed. */
+        Panel(Consumer<Integer> updatesFound, Consumer<Integer> changesMade, Consumer<String> bitwigShown) {
+            super(new BorderLayout());
+            this.bitwigShown = bitwigShown;
+            this.updatesFound = updatesFound;
+            this.changesMade = changesMade;
+            Theme.styleTable(table);
+            table.setRowHeight(52);
+            table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+            Cells cells = new Cells();
+            int[] widths = { 34, 320, 110, 120, 130, 96, 96, 190, 110, 0 }, mins = { 34, 200, 96, 90, 130, 92, 92, 130, 108, 0 };
+            for (int c = 0; c < COLS.length; c++) {
+                cols[c] = table.getColumnModel().getColumn(c);
+                cols[c].setCellRenderer(cells);
+                cols[c].setPreferredWidth(widths[c]);
+                cols[c].setMinWidth(mins[c]); // a narrow list squeezes the mod's column, not a date into "2026-…"
+            }
+            fix(STAR, 34);
+            fix(VERSION, 130);
+            fix(SWITCH, Math.max(64, Cells.keyWidth(table, PatchbayLauncher.t("Zainstaluj", "Install")) + 28));
+            loadColumns();
+            table.getTableHeader().setReorderingAllowed(true); // drag a head to move its column
+            SidePanel.starClicks(table, STAR, r -> rows.get(r).id(), favourites, "favouriteMods", this::refilter);
+            Rows.menuOn(table, this::rowMenu);
+            table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) { showSelected(); refreshButtons(); } });
+            // the switch, Install and Update sit in the row: a click on them acts on that mod
+            table.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                    int r = table.rowAtPoint(e.getPoint()), at = table.columnAtPoint(e.getPoint());
+                    if (r < 0 || at < 0 || busy || !SwingUtilities.isLeftMouseButton(e)) return;
+                    Row row = rows.get(r);
+                    Rectangle cell = table.getCellRect(r, at, false);
+                    int c = table.convertColumnIndexToModel(at);
+                    if (c == SWITCH && row.installed() != null) switchMods(List.of(row), !switchedOn.contains(row.id()));
+                    else if (c == SWITCH && installable(row)) installRows(List.of(row));
+                    else if (c == VERSION && row.rank() == 0 && !unavailable(row)
+                        && e.getX() >= cell.x + cell.width - Cells.keyWidth(table, PatchbayLauncher.t("Aktualizuj", "Update")) - 8) installRows(List.of(row));
+                }
             });
-            table.getColumnModel().getColumn(6).setMinWidth(118);
-            table.getColumnModel().getColumn(6).setMaxWidth(150);
-            SidePanel.starClicks(table, 1, r -> rows.get(r).id(), favourites, "favouriteMods", this::refilter);
-            table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) showSelected(); });
+            // Space flips the selected mods' switch, as it does a switch that has the focus
+            table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_SPACE, 0), "switchMod");
+            table.getActionMap().put("switchMod", new AbstractAction() {
+                @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+                    List<Row> mine = selectedRows().stream().filter(r -> r.installed() != null).toList();
+                    if (!busy) switchMods(mine, mine.stream().noneMatch(r -> switchedOn.contains(r.id())));
+                }
+            });
+            table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_A, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), "selectAll");
+            // Esc lets go of the selection
+            table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "clearSelection");
+            // a click on a column's head sorts by it; a right-click chooses the columns; a drag moves or widens one (remembered)
+            table.getTableHeader().addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                    int c = table.getTableHeader().columnAtPoint(e.getPoint());
+                    if (c < 0 || !SwingUtilities.isLeftMouseButton(e) || table.getTableHeader().getCursor().getType() == Cursor.E_RESIZE_CURSOR) return;
+                    if (table.convertColumnIndexToModel(c) != STAR) sortBy(table.convertColumnIndexToModel(c));
+                }
+                @Override public void mousePressed(java.awt.event.MouseEvent e) { if (e.isPopupTrigger()) chooseColumns(e); }
+                @Override public void mouseReleased(java.awt.event.MouseEvent e) { if (e.isPopupTrigger()) chooseColumns(e); else saveColumns(); }
+            });
+            table.getTableHeader().setToolTipText(PatchbayLauncher.t("Kliknij nagłówek, żeby posortować; prawy przycisk wybiera kolumny", "Click a column's head to sort; right-click to choose the columns"));
+            Theme.focusSearch(this, searchField);
 
             details.setBorder(new EmptyBorder(18, 18, 18, 18));
+            batchBar.setBorder(new EmptyBorder(0, 6, 0, 6));
+            problemBar.head = n -> n == 1 ? PatchbayLauncher.t("1 mod wymaga uwagi", "1 mod needs attention")
+                : PatchbayLauncher.t("Mody wymagające uwagi: {n}", "{n} mods need attention").replace("{n}", String.valueOf(n));
 
             refilterSoon.setRepeats(false);
-            for (String o : new String[] { PatchbayLauncher.t("Wszystkie", "All"), PatchbayLauncher.t("Zgodne", "Compatible"),
-                    PatchbayLauncher.t("Zainstalowane", "Installed"), PatchbayLauncher.t("Aktualizacje", "Updates"),
-                    PatchbayLauncher.t("Niezgodne", "Incompatible"), PatchbayLauncher.t("Usunięte z repo", "Removed from repo"),
-                    PatchbayLauncher.t("Spoza źródeł", "Not in sources") })
-                showBox.addItem(o);
-            try {
-                int saved = Integer.parseInt(String.valueOf(I18n.setting("modsShow")));
-                if (saved == SHOWN_ON_BEFORE || saved == SHOWN_OFF_BEFORE) { // the old Show → Switched on / off becomes All with ON / OFF
-                    onOff.set(saved == SHOWN_ON_BEFORE, saved == SHOWN_OFF_BEFORE);
-                    saved = SHOW_ALL;
-                    I18n.remember("modsShow", String.valueOf(SHOW_ALL));
-                }
-                showChoice(saved);
-            } catch (RuntimeException none) { showChoice(SHOW_COMPATIBLE); } // first time: only the mods that can run
-            if (showBox.getSelectedIndex() < 0) showChoice(SHOW_COMPATIBLE);
-            showBox.addActionListener(e -> { if (!filling) { I18n.remember("modsShow", String.valueOf(showChoice())); refilter(); } });
-            showBox.setPreferredSize(new Dimension(140, 32));
-            for (String o : new String[] { PatchbayLauncher.t("Stan", "Status"), PatchbayLauncher.t("Kategoria", "Category"), PatchbayLauncher.t("Najnowsze", "Newest") })
-                sortBox.addItem(o);
-            try { sortBox.setSelectedIndex(Integer.parseInt(String.valueOf(I18n.setting("modsSort")))); } catch (RuntimeException none) { sortBox.setSelectedIndex(0); }
-            sortBox.addActionListener(e -> { I18n.remember("modsSort", String.valueOf(sortBox.getSelectedIndex())); refilter(); });
-            sortBox.setPreferredSize(new Dimension(120, 32));
+            String order = I18n.setting("modsOrder");
+            if (order == null) order = switch (String.valueOf(I18n.setting("modsSort"))) { case "1" -> "category:asc"; case "2" -> "released:desc"; default -> ""; }; // the choice kept before the columns could be chosen
+            sortBy = List.of(COLS).contains(order.split(":")[0]) ? order.split(":")[0] : "";
+            sortDown = order.endsWith(":desc");
             bitwigBox.setPreferredSize(new Dimension(120, 32));
             bitwigBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Twój Bitwig", "Your Bitwig"));
             bitwigBox.addActionListener(e -> {
@@ -852,40 +1129,60 @@ final class Mods {
             });
             bitwigLabel.setVisible(false);
             bitwigBox.setVisible(false);
-            showBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Pokaż", "Show"));
-            showBox.setToolTipText(PatchbayLauncher.t("Pokaż", "Show"));
-            sortBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Sortuj", "Sort"));
-            sortBox.setToolTipText(PatchbayLauncher.t("Sortuj", "Sort"));
-            searchField.setPreferredSize(new Dimension(140, 32));
+            searchField.setPreferredSize(new Dimension(220, 32));
             searchField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
                 @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
                 @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
                 @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
             });
-            JComponent tools = SidePanel.over(side, showBox, Theme.toolbar(8, authorBox, sortBox, searchField), true);
-            JComponent body = Theme.split(tools, checkAllButton, SidePanel.beside(side, Theme.framed(table)), Theme.row(8, bitwigLabel, bitwigBox), refreshButton, details,
-                status, Theme.row(8, switchButton, removeButton), Theme.row(8, updateAllButton, installButton),
-                SidePanel.over(side, Theme.connectionKey(), onOff.keys(), false), progress);
-            add(Theme.listPage(PatchbayLauncher.t("Mody", "Mods"), subtitle, updateBar, body, null, null), BorderLayout.CENTER);
+            JPanel tools = Theme.toolbar(8, authorBox, searchField);
+            JPanel bars = new JPanel();
+            bars.setOpaque(false);
+            bars.setLayout(new BoxLayout(bars, BoxLayout.Y_AXIS));
+            bars.add(problemRow);
+            bars.add(batchRow);
+            JPanel list = new JPanel(new BorderLayout());
+            list.setOpaque(false);
+            list.add(bars, BorderLayout.NORTH);
+            list.add(Theme.framed(table), BorderLayout.CENTER);
+            JComponent body = Theme.split(tools, Theme.row(8, selectLink, updateAllButton), SidePanel.beside(side, list), Theme.row(8, bitwigLabel, bitwigBox), refreshButton, details,
+                status, null, null, leds);
+            add(Theme.listPage(PatchbayLauncher.t("Mody", "Mods"), null, null, body, null, null), BorderLayout.CENTER);
 
-            installButton.addActionListener(e -> installRows(checkedRows().stream().filter(this::installable).toList()));
-            switchButton.addActionListener(e -> {
-                List<Row> mine = checkedRows().stream().filter(r -> r.installed() != null).toList();
-                switchMods(mine, mine.stream().noneMatch(r -> switchedOn.contains(r.id())));
-            });
-            removeButton.addActionListener(e -> uninstallMods(checkedRows().stream().filter(r -> r.installed() != null).toList()));
-            checkAllButton.addActionListener(e -> checkAll());
             updateAllButton.addActionListener(e -> installRows(all.stream().filter(r -> r.rank() == 0 && !unavailable(r)).toList()));
-            refreshButton.addActionListener(e -> reload());
+            refreshButton.addActionListener(e -> { PatchbayLauncher.refreshNow(); reload(); });
+            updateAllButton.setVisible(false);
+            selectLink.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            selectLink.setToolTipText(PatchbayLauncher.t("Zaznacz wszystkie mody na tej liście albo wyczyść zaznaczenie (Cmd/Ctrl+A, Esc)", "Select every mod in this list, or clear the selection (Cmd/Ctrl+A, Esc)"));
+            selectLink.addActionListener(e -> {
+                if (table.getSelectedRowCount() > 1) table.clearSelection();
+                else { table.requestFocusInWindow(); table.selectAll(); }
+            });
+            // the star of a mod that is not a favourite shows only under the pointer
+            java.awt.event.MouseAdapter hover = new java.awt.event.MouseAdapter() {
+                @Override public void mouseMoved(java.awt.event.MouseEvent e) {
+                    int r = table.rowAtPoint(e.getPoint()), c = table.columnAtPoint(e.getPoint());
+                    table.setCursor(Cursor.getPredefinedCursor(r >= 0 && c >= 0 && table.convertColumnIndexToModel(c) == STAR ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+                    if (r != hoverRow) { hoverRow = r; table.repaint(); }
+                }
+                @Override public void mouseExited(java.awt.event.MouseEvent e) { if (hoverRow != -1) { hoverRow = -1; table.repaint(); } }
+            };
+            table.addMouseMotionListener(hover);
+            table.addMouseListener(hover);
             showSelected();
             refreshButtons();
         }
 
-        /** My gear (false) or Browse (true); see browse. */
-        void browseMode(boolean on) {
-            if (on == browse) return;
-            browse = on;
-            refilter();
+        private void fix(int column, int width) {
+            cols[column].setMinWidth(width);
+            cols[column].setMaxWidth(width);
+        }
+
+        /** The selected rows, in the list's order. */
+        private List<Row> selectedRows() {
+            List<Row> out = new ArrayList<>();
+            for (int r : table.getSelectedRows()) if (r < rows.size()) out.add(rows.get(r));
+            return out;
         }
 
         private Path modsDir() {
@@ -916,25 +1213,7 @@ final class Mods {
                     "They came with Patchbay and other mods, devices and themes need them. Without them those may stop working. You can bring them back in the Patchbay tab (Restore Patchbay's mods).") + "\n\n";
         }
 
-        /** Every ticked mod, also those another category, Show or Search hides: ticks add up across them. */
-        private List<Row> checkedRows() {
-            return all.stream().filter(r -> checked.contains(r.id())).toList();
-        }
-
-        /**
-         * Rows Tick all ticks: the ones that can be installed or updated; when the list shown has none (Not in sources,
-         * Removed from repo, Installed with nothing to update), every installed one but those that are part of Patchbay,
-         * to switch off or uninstall them together.
-         */
-        private List<Row> checkable() {
-            List<Row> install = rows.stream().filter(this::installable).toList();
-            return install.isEmpty() ? rows.stream().filter(r -> tickable(r) && !partOfPatchbay(r)).toList() : install;
-        }
-
         private boolean installable(Row r) { return r.rank() != 1 && r.available() != null && !unavailable(r); }
-
-        /** A row can be ticked to install or update it, or, when installed, to switch it off or uninstall it. */
-        private boolean tickable(Row r) { return installable(r) || r.installed() != null; }
 
         // ---------- compatibility with the user's Bitwig ----------
 
@@ -991,52 +1270,40 @@ final class Mods {
             return verdict(row).state() == Compat.State.UNAVAILABLE;
         }
 
-        /** Ticks every row checkable() gives; unticks them when they are all ticked. Ticks in other categories stay. */
-        private void checkAll() {
-            List<Row> tickable = checkable();
-            boolean allTicked = !tickable.isEmpty() && tickable.stream().allMatch(r -> checked.contains(r.id()));
-            for (Row r : tickable) if (allTicked) checked.remove(r.id()); else checked.add(r.id());
-            model.fireTableDataChanged();
-            refreshButtons();
-        }
-
-        private static JLabel left(JLabel l) {
+        private static <T extends JComponent> T left(T l) {
             l.setAlignmentX(LEFT_ALIGNMENT);
             return l;
         }
 
-        /** Mods' pictures read so far, by "repo id"; kept for the whole run, so a new tab (another language) has them too. */
-        private static final Map<String, java.awt.image.BufferedImage> pictures = new java.util.concurrent.ConcurrentHashMap<>();
-
-        /** A mod's picture from its folder in the repository (raw files don't count against GitHub's limit); null without one. */
-        private static java.awt.image.BufferedImage modPicture(String repo, String id, String path) {
-            try {
-                java.awt.image.BufferedImage img;
-                String offline = System.getProperty("launcher.fixtures");
-                if (offline != null) {
-                    Path f = Path.of(offline, "modpictures", id, path);
-                    if (!Files.isRegularFile(f)) return null;
-                    img = javax.imageio.ImageIO.read(f.toFile());
-                } else {
-                    Path temp = Files.createTempFile("patchbay-mod-picture", ".img");
-                    try {
-                        PatchbayLauncher.download(Devices.rawUrl(repo, id + "/" + path), temp, null);
-                        img = javax.imageio.ImageIO.read(temp.toFile());
-                    } finally {
-                        Files.deleteIfExists(temp);
-                    }
-                }
-                return img == null ? null : Theme.shrink(img, 640);
-            } catch (IOException | RuntimeException none) {
-                return null; // no picture (404) or not an image
-            }
+        /** A line of the card as wide as the card and as tall as it asks. */
+        private static <T extends JComponent> T line(T c) {
+            c.setAlignmentX(LEFT_ALIGNMENT);
+            c.setMaximumSize(new Dimension(Integer.MAX_VALUE, c.getPreferredSize().height));
+            return c;
         }
 
-        /** The side card: what the selected mod is, who wrote it, what it needs. */
+        private JButton small(String text, String kind, Runnable action) {
+            JButton b = Theme.button(text, kind);
+            b.putClientProperty("small", true);
+            b.setEnabled(!busy && modsDir() != null);
+            b.addActionListener(e -> action.run());
+            return b;
+        }
+
+        private void installAnyway(Row row) {
+            int answer = JOptionPane.showConfirmDialog(this, PatchbayLauncher.t(
+                    "Ten mod nie uruchomi się na Twoim Bitwigu, a Patchbay pokaże go jako niedostępny. Zainstalować mimo to?",
+                    "This mod won't run on your Bitwig, and Patchbay will show it as not available. Install it anyway?"),
+                "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (answer == JOptionPane.OK_OPTION) installRows(List.of(row));
+        }
+
+        /** The side card: what the selected mod is, its version and switch, what it does and needs. */
         private void showSelected() {
             details.removeAll();
             JPanel col = new Theme.Column();
-            int r = table.getSelectedRow();
+            int r = table.getSelectionModel().getLeadSelectionIndex();
+            if (r < 0 || !table.isRowSelected(r)) r = table.getSelectedRow();
             if (r < 0 || r >= rows.size()) {
                 col.add(left(Theme.wrapped(PatchbayLauncher.t("Kliknij mod na liście, żeby zobaczyć opis i wymagania.", "Click a mod in the list to see what it does and needs."), 190, Theme.MUTED, 13f)));
                 details.add(col, BorderLayout.NORTH);
@@ -1048,161 +1315,160 @@ final class Mods {
             Info info = infos.get(row.id());
             String name = withoutCategory(nameOf(row));
             String part = Categories.of(nameOf(row));
-            if (row.available() != null) { // the mod's picture at the top, as in Devices: from its links.json or preview.png
-                java.awt.image.BufferedImage pic = pictures.get(row.available().repo() + " " + row.id());
-                if (pic != null) {
-                    Theme.Picture preview = new Theme.Picture(282, 280);
-                    preview.setImage(pic);
-                    preview.setAlignmentX(LEFT_ALIGNMENT);
-                    preview.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Podgląd: ", "Preview: ") + name);
-                    col.add(preview);
-                    col.add(Box.createVerticalStrut(14));
-                }
+            if (!part.isEmpty()) {
+                JLabel heading = Theme.label(part, Theme.text(13f), Categories.colour(part));
+                heading.setIcon(Categories.icon(Categories.find(part).icon(), Categories.colour(part), 16));
+                heading.setIconTextGap(6);
+                col.add(left(heading));
+                col.add(Box.createVerticalStrut(4));
             }
-            JLabel heading = Theme.label(part, Theme.text(13f), Categories.colour(part));
-            heading.setIcon(Categories.icon(Categories.find(part).icon(), Categories.colour(part), 16));
-            heading.setIconTextGap(6);
-            col.add(left(heading));
-            col.add(Box.createVerticalStrut(4));
-            col.add(left(Theme.wrapped(name, 190, Theme.TEXT, 20f)));
-            ((JLabel) col.getComponent(col.getComponentCount() - 1)).setFont(Theme.bold(20f));
+            JLabel title = Theme.wrapped(name, 190, Theme.TEXT, 20f);
+            title.setFont(Theme.bold(20f));
+            col.add(left(title));
+            String by = authorOrOwner(row);
+            if (!by.isEmpty()) {
+                col.add(Box.createVerticalStrut(2));
+                col.add(left(Theme.label(by, Theme.text(13f), Theme.MUTED)));
+            }
             col.add(Box.createVerticalStrut(12));
+
+            // the version, with the switch at the card's edge
+            JPanel versionRow = new JPanel(new BorderLayout(8, 0));
+            versionRow.setOpaque(false);
+            String state = row.installed() == null ? PatchbayLauncher.t("Niezainstalowany", "Not installed")
+                : switchedOn.contains(row.id()) ? PatchbayLauncher.t("Włączony", "Switched on") : PatchbayLauncher.t("Wyłączony", "Switched off");
+            JPanel versionText = new JPanel(new GridLayout(0, 1, 0, 2));
+            versionText.setOpaque(false);
+            versionText.add(Theme.label(versionLine(row).isEmpty() ? " " : versionLine(row), Theme.mono(13f), Theme.TEXT));
+            versionText.add(Theme.label(state, Theme.text(12f), Theme.MUTED));
+            versionRow.add(versionText, BorderLayout.CENTER);
+            if (row.installed() != null) {
+                Theme.Switch sw = new Theme.Switch(switchedOn.contains(row.id()), PatchbayLauncher.t("Włącz albo wyłącz ten mod", "Switch this mod on or off"),
+                    on -> { switchMods(List.of(row), on); SwingUtilities.invokeLater(this::showSelected); });
+                sw.setEnabled(!busy && modsDir() != null);
+                JPanel hold = new JPanel(new GridBagLayout());
+                hold.setOpaque(false);
+                hold.add(sw);
+                versionRow.add(hold, BorderLayout.EAST);
+            }
+            col.add(line(versionRow));
+            col.add(Box.createVerticalStrut(10));
+
+            Compat.Verdict v = verdict(row);
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            actions.setOpaque(false);
+            List<JButton> keys = new ArrayList<>();
+            if (row.rank() == 0 && !unavailable(row)) keys.add(small(PatchbayLauncher.t("Aktualizuj", "Update"), "primary", () -> installRows(List.of(row))));
+            if (row.rank() == 2 && installable(row)) keys.add(small(PatchbayLauncher.t("Zainstaluj", "Install"), "primary", () -> installRows(List.of(row))));
+            if (v.state() == Compat.State.UNAVAILABLE && row.rank() != 1 && row.available() != null)
+                keys.add(small(PatchbayLauncher.t("Zainstaluj mimo to", "Install anyway"), "secondary", () -> installAnyway(row)));
+            if (row.installed() != null) keys.add(small(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger", () -> uninstallMods(List.of(row))));
+            for (JButton k : keys) {
+                if (actions.getComponentCount() > 0) actions.add(Box.createHorizontalStrut(8));
+                actions.add(k);
+            }
+            if (!keys.isEmpty()) {
+                col.add(line(actions));
+                col.add(Box.createVerticalStrut(14));
+            }
+
+            Problem problem = problemOf(row);
+            if (problem != null && problem.kind() != INCOMPATIBLE && problem.kind() != WITHDRAWN) { // those two have their own boxes below
+                col.add(left(Theme.wrapped(problem.text(), 180, Theme.FAULT_TEXT, 13f)));
+                col.add(Box.createVerticalStrut(12));
+            }
             if (row.installed() != null && row.available() == null && partOfPatchbay(row)) {
                 col.add(Theme.bundledNote(166));
                 col.add(Box.createVerticalStrut(12));
-            } else if (row.installed() != null && row.available() == null) {
+            } else if (row.installed() != null && row.available() == null && loading) { // its source hasn't answered yet
+                col.add(left(Theme.label(PatchbayLauncher.t("sprawdzanie…", "checking…"), Theme.text(13f), Theme.MUTED)));
+                col.add(Box.createVerticalStrut(12));
+            } else if (row.installed() != null && row.available() == null && !broken.containsKey(row.id())) {
                 col.add(Theme.outsideNote(166));
                 col.add(Box.createVerticalStrut(12));
             } else if (row.installed() != null && gone(row)) {
                 col.add(Theme.goneNote(withdrawn.containsKey(row.id()), withdrawn.get(row.id()), PatchbayLauncher.t("Ten mod", "This mod"), 166));
                 col.add(Box.createVerticalStrut(12));
             }
-            Compat.Verdict v = verdict(row);
-            if (v.state() != Compat.State.UNKNOWN) {
-                boolean ok = v.state() != Compat.State.UNAVAILABLE;
-                JPanel box = new Theme.Card(new BorderLayout(0, 6), Theme.WELL);
-                box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(ok ? Theme.LINE : Theme.FAULT_TEXT, 1, true), new EmptyBorder(10, 10, 10, 10)));
-                String verdictText = ok ? PatchbayLauncher.t("Zgodny z Twoim Bitwigiem", "Compatible with your Bitwig")
-                    : PatchbayLauncher.t("Niezgodny z Twoim Bitwigiem", "Not compatible with your Bitwig");
-                JLabel head = Theme.label(ok ? "<html><font color='" + Theme.hex(Theme.ACCENT) + "'>✓</font>&nbsp; " + verdictText + "</html>" : "×  " + verdictText,
-                    Theme.bold(13f), ok ? Theme.TEXT : Theme.FAULT_TEXT);
-                box.add(head, BorderLayout.NORTH);
-                String why = v.state() == Compat.State.NATIVE ? PatchbayLauncher.t("Zbudowany dokładnie dla Twojego Bitwiga.", "Built for exactly your Bitwig.") : v.reason();
-                box.add(Theme.wrapped(why, 166, Theme.SOFT, 13f), BorderLayout.CENTER);
-                box.setAlignmentX(LEFT_ALIGNMENT);
-                box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
-                col.add(box);
-                col.add(Box.createVerticalStrut(12));
-            }
             if (info != null && !info.description().isEmpty()) {
                 col.add(left(Theme.wrapped(info.description(), 180, Theme.SOFT, 14f)));
-                col.add(Box.createVerticalStrut(12));
+                col.add(Box.createVerticalStrut(10));
             }
-            List<String[]> facts = new ArrayList<>();
-            if (info != null && !info.author().isEmpty()) facts.add(new String[] { PatchbayLauncher.t("Autor", "Author"), info.author() });
-            if (info != null && info.builtFor() != null && !info.builtFor().isBlank())
-                facts.add(new String[] { PatchbayLauncher.t("Zbudowany dla", "Built for"), "Bitwig " + info.builtFor()
-                    + (info.builtPlatform() == null ? "" : " · " + Compat.platformName(info.builtPlatform())) });
-            if (bitwig() != null) facts.add(new String[] { PatchbayLauncher.t("Twój Bitwig", "Your Bitwig"), bitwig() + " · " + Compat.platformName(Platform.suffix()) });
-            if (row.installed() != null) facts.add(new String[] { PatchbayLauncher.t("Zainstalowana", "Installed"), row.installed(), "mono" });
+            // the launcher reads only a mod's manifest, so its readme opens in the browser
             if (row.available() != null) {
-                facts.add(new String[] { PatchbayLauncher.t("Dostępna", "Available"), row.available().version(), "mono" });
-                if (row.available().published().length() >= 10)
-                    facts.add(new String[] { PatchbayLauncher.t("Wydano", "Released"), row.available().published().substring(0, 10), "mono" });
-                facts.add(new String[] { PatchbayLauncher.t("Źródło", "Source"), row.available().repo() });
+                JPanel links = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+                links.setOpaque(false);
+                String readme = "https://github.com/" + row.available().repo() + "/tree/HEAD/" + row.id() + "#readme", page = row.available().page();
+                JButton open = small("Readme", "secondary", () -> Platform.open(readme));
+                open.setEnabled(true);
+                links.add(open);
+                if (page != null) {
+                    JButton release = small(PatchbayLauncher.t("Strona wydania", "Release page"), "secondary", () -> Platform.open(page));
+                    release.setEnabled(true);
+                    links.add(Box.createHorizontalStrut(8));
+                    links.add(release);
+                }
+                col.add(line(links));
+                col.add(Box.createVerticalStrut(14));
             }
-            JPanel f = Theme.facts(facts.toArray(new String[0][]));
-            f.setAlignmentX(LEFT_ALIGNMENT);
-            f.setMaximumSize(new Dimension(Integer.MAX_VALUE, f.getPreferredSize().height));
-            col.add(f);
             if (info != null && !info.requires().isEmpty()) {
-                col.add(Box.createVerticalStrut(12));
                 col.add(left(Theme.label(PatchbayLauncher.t("Wymaga", "Needs"), Theme.bold(13f), Theme.TEXT)));
                 col.add(Box.createVerticalStrut(6));
                 for (Requirement q : info.requires()) {
                     Installed got = onDisk.get(q.id());
-                    boolean ok = got != null && (q.minVersion() == null || got.version().isEmpty()
-                        || PatchbayLauncher.compareVersions(got.version(), q.minVersion()) >= 0);
+                    boolean ok = met(q, onDisk);
                     String label = NAMES.getOrDefault(q.id(), got != null ? got.name() : q.id());
-                    JLabel state = ok ? Theme.label("✓", Theme.bold(13f), Theme.ACCENT)
+                    JLabel mark = ok && !switchedOn.contains(q.id()) ? Theme.label(PatchbayLauncher.t("wyłączony", "switched off"), Theme.text(12f), Theme.MUTED)
+                        : ok ? new JLabel(Theme.glyph("installed", Theme.ACCENT))
+                        : got != null ? Theme.label(PatchbayLauncher.t("za stara", "too old"), Theme.text(12f), Theme.FAULT_TEXT)
                         : catalog.containsKey(q.id()) ? Theme.label(PatchbayLauncher.t("dociągnie się", "will be added"), Theme.text(12f), Theme.MUTED)
                         : Theme.label(PatchbayLauncher.t("brak", "missing"), Theme.text(12f), Theme.FAULT_TEXT);
-                    if (!ok && got != null) state = Theme.label(PatchbayLauncher.t("za stara", "too old"), Theme.text(12f), Theme.FAULT_TEXT);
-                    JPanel line = new JPanel(new BorderLayout(8, 0));
-                    line.setOpaque(false);
-                    JLabel n = new JLabel(Theme.twoTone(label));
+                    JPanel need = new JPanel(new BorderLayout(8, 0));
+                    need.setOpaque(false);
+                    JLabel n = new JLabel(Theme.twoTone(label) + (q.minVersion() == null ? "" : "  " + q.minVersion() + "+"));
                     n.setFont(Theme.text(13f));
                     n.setForeground(Theme.TEXT);
-                    line.add(n, BorderLayout.CENTER);
-                    line.add(state, BorderLayout.EAST);
-                    line.setAlignmentX(LEFT_ALIGNMENT);
-                    line.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
-                    col.add(line);
+                    need.add(n, BorderLayout.CENTER);
+                    need.add(mark, BorderLayout.EAST);
+                    need.setAlignmentX(LEFT_ALIGNMENT);
+                    need.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+                    col.add(need);
                     col.add(Box.createVerticalStrut(4));
                 }
+                col.add(Box.createVerticalStrut(10));
             }
-            if (row.available() != null && !Sources.modLinksRead(row.available().repo(), row.id())) {
-                String repo = row.available().repo(), id = row.id();
-                new Thread(() -> { // the mod's links.json and picture, then these details again if it is still the one shown
-                    boolean more = !Sources.modLinks(repo, id).isEmpty();
-                    java.awt.image.BufferedImage pic = modPicture(repo, id, Sources.modPreview(repo, id));
-                    if (pic != null) { pictures.put(repo + " " + id, pic); more = true; }
-                    if (!more) return;
-                    SwingUtilities.invokeLater(() -> {
-                        int at = table.getSelectedRow();
-                        if (at >= 0 && at < rows.size() && rows.get(at).id().equals(id)) showSelected();
-                    });
-                }, "mod-links").start();
+            if (v.state() != Compat.State.UNKNOWN) {
+                boolean ok = v.state() != Compat.State.UNAVAILABLE;
+                JPanel box = new Theme.Card(new BorderLayout(0, 6), Theme.WELL);
+                box.setBorder(ok ? new EmptyBorder(10, 12, 10, 12)
+                    : BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Theme.FAULT_TEXT, 1, true), new EmptyBorder(10, 12, 10, 12)));
+                String verdictText = ok ? PatchbayLauncher.t("Zgodny z Twoim Bitwigiem", "Compatible with your Bitwig")
+                    : PatchbayLauncher.t("Niezgodny z Twoim Bitwigiem", "Not compatible with your Bitwig");
+                JLabel head = Theme.label(verdictText, Theme.bold(13f), ok ? Theme.TEXT : Theme.FAULT_TEXT);
+                head.setIcon(ok ? Theme.glyph("installed", Theme.ACCENT) : Theme.glyph("problem", Theme.FAULT_TEXT));
+                box.add(head, BorderLayout.NORTH);
+                String why = v.state() == Compat.State.NATIVE ? PatchbayLauncher.t("Zbudowany dokładnie dla Twojego Bitwiga.", "Built for exactly your Bitwig.") : v.reason();
+                box.add(Theme.wrapped(why, 166, Theme.SOFT, 13f), BorderLayout.CENTER);
+                col.add(line(box));
+                col.add(Box.createVerticalStrut(12));
             }
-            if (row.available() != null) { // under Needs: the guide first, then the author's links
-                List<Sources.Link> all = new ArrayList<>();
-                String guide = info == null || info.guide() == null ? null : Sources.fileUrl(row.available().repo(), row.id() + "/" + info.guide());
-                if (guide != null) all.add(new Sources.Link(PatchbayLauncher.t("Instrukcja", "Guide"), guide));
-                for (Sources.Link l : Sources.links(row.available().repo(), "mod", row.id())) if (guide == null || !l.url().equals(guide)) all.add(l);
-                JComponent links = Theme.links(all);
-                if (links != null) {
-                    col.add(Box.createVerticalStrut(14));
-                    col.add(links);
-                }
+            List<String[]> facts = new ArrayList<>();
+            if (info != null && info.builtFor() != null && !info.builtFor().isBlank())
+                facts.add(new String[] { PatchbayLauncher.t("Zbudowany dla", "Built for"), "Bitwig " + info.builtFor()
+                    + (info.builtPlatform() == null ? "" : " · " + Compat.platformName(info.builtPlatform())) });
+            if (bitwig() != null) facts.add(new String[] { PatchbayLauncher.t("Twój Bitwig", "Your Bitwig"), bitwig() + " · " + Compat.platformName(Platform.suffix()) });
+            if (row.available() != null) {
+                if (row.available().published().length() >= 10)
+                    facts.add(new String[] { PatchbayLauncher.t("Wydano", "Released"), row.available().published().substring(0, 10), "mono" });
+                facts.add(new String[] { PatchbayLauncher.t("Źródło", "Source"), row.available().repo() });
             }
+            if (!facts.isEmpty()) col.add(line(Theme.facts(facts.toArray(new String[0][]))));
             JScrollPane scroll = new JScrollPane(col);
             scroll.setBorder(BorderFactory.createEmptyBorder());
             scroll.setOpaque(false);
             scroll.getViewport().setOpaque(false);
             scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-            scroll.setViewportView(col);
             details.add(scroll, BorderLayout.CENTER);
-            JPanel south = new JPanel(new GridLayout(0, 1, 0, 8));
-            south.setOpaque(false);
-            south.setBorder(new EmptyBorder(12, 0, 0, 0));
-            if (v.state() == Compat.State.UNAVAILABLE && row.rank() != 1 && row.available() != null) {
-                JButton anyway = Theme.button(PatchbayLauncher.t("Zainstaluj mimo to", "Install anyway"), "secondary");
-                anyway.setEnabled(!busy && modsDir() != null);
-                anyway.addActionListener(e -> {
-                    int answer = JOptionPane.showConfirmDialog(this, PatchbayLauncher.t(
-                            "Ten mod nie uruchomi się na Twoim Bitwigu, a Patchbay pokaże go jako niedostępny. Zainstalować mimo to?",
-                            "This mod won't run on your Bitwig, and Patchbay will show it as not available. Install it anyway?"),
-                        "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-                    if (answer == JOptionPane.OK_OPTION) installRows(List.of(row));
-                });
-                south.add(anyway);
-            }
-            JPanel pages = new JPanel(new GridLayout(1, 0, 8, 0)); // Release page and Mod page side by side
-            pages.setOpaque(false);
-            if (row.available() != null && row.available().page() != null) {
-                JButton page = Theme.button(PatchbayLauncher.t("Strona wydania", "Release page"), "secondary");
-                String url = row.available().page();
-                page.addActionListener(e -> Platform.open(url));
-                pages.add(page);
-            }
-            if (info != null && info.homepage() != null) {
-                JButton home = Theme.button(PatchbayLauncher.t("Strona moda", "Mod page"), "secondary");
-                home.setToolTipText(info.homepage());
-                home.addActionListener(e -> Platform.open(info.homepage()));
-                pages.add(home);
-            }
-            if (pages.getComponentCount() > 0) south.add(pages);
-            if (south.getComponentCount() > 0) details.add(south, BorderLayout.SOUTH);
             details.revalidate();
             details.repaint();
         }
@@ -1212,13 +1478,11 @@ final class Mods {
             int run = ++infoRun;
             List<Available> todo = new ArrayList<>(catalog.values());
             Path mods = modsDir();
-            new Thread(() -> {
-                for (Available a : todo) {
-                    if (run != infoRun) return;
-                    if (infos.containsKey(a.id())) continue;
-                    Info info = mods == null ? null : infoOf(readManifest(mods.resolve(a.id()).resolve("mod.json")));
-                    if (info == null) info = fetchInfo(a);
-                    if (info == null) continue;
+            new Thread(() -> PatchbayLauncher.each(todo, a -> {
+                    if (run != infoRun || infos.containsKey(a.id())) return a;
+                    Info local = mods == null ? null : infoOf(readManifest(mods.resolve(a.id()).resolve("mod.json")));
+                    Info info = local != null ? local : fetchInfo(a);
+                    if (info == null) return a;
                     infos.put(a.id(), info);
                     SwingUtilities.invokeLater(() -> {
                         for (int r = 0; r < rows.size(); r++) {
@@ -1228,8 +1492,8 @@ final class Mods {
                         }
                         refilterSoon.restart();
                     });
-                }
-            }, "mods-info").start();
+                    return a;
+            }), "mods-info").start();
         }
 
         /** Fetches the catalogue again and rebuilds the list. */
@@ -1242,16 +1506,23 @@ final class Mods {
                 setBusy(false, PatchbayLauncher.t("Najpierw zainstaluj Patchbay w sekcji Patchbay.", "Install Patchbay in the Patchbay section first."));
                 return;
             }
+            loading = true;
             setBusy(true, PatchbayLauncher.t("Pobieranie listy modów…", "Loading the mod list…"));
+            boolean first = catalog.isEmpty(); // nothing shown yet: each source's mods appear as it answers
+            if (first) rebuild(); // the installed mods at once, from the disk
             new Thread(() -> {
                 try {
                     String version = Compat.norm(Platform.bitwigVersion());
                     Set<String> gone = new HashSet<>();
                     Map<String, String> pulled = new HashMap<>();
-                    Map<String, Available> found = fetchCatalog(gone, pulled);
-                    SwingUtilities.invokeLater(() -> { detectedBitwig = version; detecting = false; catalog = found; removed = gone; withdrawn = pulled; rebuild(); setBusy(false, ""); loadInfos(); reloadIfAsked(); SwingUtilities.invokeLater(this::askAboutGone); });
+                    Map<String, Available> found = fetchCatalog(gone, pulled, part -> {
+                        Set<String> goneNow = new HashSet<>(gone);
+                        Map<String, String> pulledNow = new HashMap<>(pulled);
+                        SwingUtilities.invokeLater(() -> { if (busy && first) { catalog = part; removed = goneNow; withdrawn = pulledNow; rebuild(); } });
+                    });
+                    SwingUtilities.invokeLater(() -> { detectedBitwig = version; detecting = false; loading = false; catalog = found; removed = gone; withdrawn = pulled; rebuild(); setBusy(false, Connection.trouble()); loadInfos(); reloadIfAsked(); SwingUtilities.invokeLater(this::askAboutGone); });
                 } catch (IOException ex) {
-                    SwingUtilities.invokeLater(() -> { rebuild(); setBusy(false, ex.getMessage()); reloadIfAsked(); });
+                    SwingUtilities.invokeLater(() -> { loading = false; rebuild(); setBusy(false, ex.getMessage()); reloadIfAsked(); });
                 }
             }, "mods-catalog").start();
         }
@@ -1277,6 +1548,11 @@ final class Mods {
             onDisk.putAll(have);
             switchedOn.clear();
             for (String id : have.keySet()) if (enabled(id)) switchedOn.add(id);
+            installedAt.clear();
+            for (String id : have.keySet()) {
+                try { installedAt.put(id, Files.getLastModifiedTime(modsDir().resolve(id).resolve("mod.json")).toMillis()); } catch (IOException | RuntimeException none) { /* no date for it */ }
+                infos.computeIfAbsent(id, k -> infoOf(readManifest(modsDir().resolve(k).resolve("mod.json")))); // its description at once, before the sources answer
+            }
             all.clear();
             for (Available a : catalog.values()) {
                 Installed i = have.get(a.id());
@@ -1286,13 +1562,41 @@ final class Mods {
                 all.add(new Row(a.id(), i == null ? a.id() : i.name(), i == null ? null : i.version(), a, rank));
             }
             // installed mods no enabled source offers (added by hand in Patchbay, or their repository is gone): kept so they can be switched off or uninstalled
-            if (!catalog.isEmpty())
+            if (!catalog.isEmpty() || loading)
                 for (Installed i : have.values()) if (!catalog.containsKey(i.id())) all.add(new Row(i.id(), i.name(), i.version(), null, 1));
+            checkFolders(have);
             String v = PatchbayLauncher.currentVersion();
             Path root = v == null ? null : PatchbayLauncher.folderOf(v);
             target = Compat.target(root, bitwig(), Platform.suffix());
             fillBitwigBox(root);
             refilter();
+        }
+
+        /**
+         * What only shows up when Patchbay starts, found now: mod folders with an unsound mod.json (a folder the list
+         * didn't have gets a row, so it can be removed) and switched-on mods whose required mod is absent or too old.
+         */
+        private void checkFolders(Map<String, Installed> have) {
+            broken.clear();
+            missing.clear();
+            Path mods = modsDir();
+            if (mods == null || !Files.isDirectory(mods)) return;
+            try (Stream<Path> s = Files.list(mods)) {
+                for (Path dir : s.filter(Files::isDirectory).sorted().toList()) {
+                    String folder = dir.getFileName().toString();
+                    if (folder.startsWith(".") || !Files.exists(dir.resolve("mod.json"))) continue;
+                    Map<String, Object> manifest = readManifest(dir.resolve("mod.json"));
+                    String fault = manifestFault(manifest, folder);
+                    if (fault != null) {
+                        broken.put(folder, fault);
+                        if (all.stream().noneMatch(r -> r.id().equals(folder))) all.add(new Row(folder, folder, "", null, 1));
+                        continue;
+                    }
+                    if (!switchedOn.contains(folder)) continue;
+                    for (Requirement q : requirements(manifest))
+                        if (!met(q, have)) missing.merge(folder, NAMES.getOrDefault(q.id(), q.id()), (x, y) -> x + ", " + y);
+                }
+            } catch (IOException ignored) { }
         }
 
         /** Shown only when the system doesn't say which Bitwig is installed: the versions Patchbay has maps for. */
@@ -1312,81 +1616,93 @@ final class Mods {
             bitwigBox.setVisible(ask);
         }
 
-        /** The list's order for a Sort choice; mods that can't run on this Bitwig always come last. */
-        private Comparator<Row> order(int sort) {
+        /** The list's order; mods that can't run on this Bitwig always come last, and so do the ones with nothing in the sorted column. */
+        private Comparator<Row> order() {
             Comparator<Row> usable = Comparator.comparing(this::unavailable);
             Comparator<Row> byName = Comparator.comparing(this::nameOf, String.CASE_INSENSITIVE_ORDER);
-            return switch (sort) {
+            if (sortBy.isEmpty()) return usable.thenComparingInt(Row::rank).thenComparing(Row::id);
+            int column = List.of(COLS).indexOf(sortBy);
+            Comparator<Row> by = switch (column) {
                 // a mod without a category goes after the named ones
-                case 1 -> usable.thenComparingInt((Row r) -> Categories.ALL.indexOf(Categories.find(Categories.of(nameOf(r))))).thenComparing(byName);
-                case 2 -> usable.thenComparing((Row r) -> r.available() == null ? "" : r.available().published(), Comparator.reverseOrder()).thenComparing(byName);
-                default -> usable.thenComparingInt(Row::rank).thenComparing(Row::id);
+                case CATEGORY -> Comparator.comparingInt((Row r) -> Categories.ALL.indexOf(Categories.find(Categories.of(nameOf(r)))));
+                case VERSION -> (a, b) -> PatchbayLauncher.compareVersions(a.installed() != null ? a.installed() : a.available().version(), b.installed() != null ? b.installed() : b.available().version());
+                case UPDATED -> Comparator.comparingLong((Row r) -> installedAt.getOrDefault(r.id(), 0L));
+                case COMPAT -> Comparator.comparing((Row r) -> verdict(r).state());
+                case MOD -> byName;
+                default -> Comparator.comparing((Row r) -> textOf(r, column), String.CASE_INSENSITIVE_ORDER);
+            };
+            return usable.thenComparing((Row r) -> column != MOD && column != VERSION && column != COMPAT && textOf(r, column).isEmpty())
+                .thenComparing(sortDown ? by.reversed() : by).thenComparing(byName);
+        }
+
+        private boolean hasUpdate(Row r) { return r.rank() == 0 && !unavailable(r); }
+
+        /** True when the side panel's list holds the row. */
+        private boolean inList(String list, Row r) {
+            return switch (list) {
+                case SidePanel.ALL -> true;
+                case INSTALLED -> r.rank() != 2;
+                case UPDATES -> hasUpdate(r);
+                case PROBLEMS -> problemOf(r) != null;
+                case NEW -> r.rank() == 2;
+                case SidePanel.FAVOURITES -> favourites.contains(r.id());
+                default -> list.equals(SidePanel.categoryKey(Categories.of(nameOf(r))));
             };
         }
 
-        /** The rows the Show filter lets through, mods that can run first, then updates, installed, new; and the counts. */
+        /** The rows the side panel's list, Author and Search let through, mods that can run first; the counts, the banner and the selection. */
         private void refilter() {
-            String keep = table.getSelectedRow() >= 0 && table.getSelectedRow() < rows.size() ? rows.get(table.getSelectedRow()).id() : null;
-            int show = showChoice();
+            Set<String> keep = new HashSet<>();
+            for (Row r : selectedRows()) keep.add(r.id());
             boolean bundledShown = "true".equals(String.valueOf(I18n.setting("showPatchbayMods")));
             rows.clear();
             List<Row> shown = new ArrayList<>();
             authorBox.refill(all.stream().map(this::authorOrOwner).toList());
             for (Row r : all) {
-                if (!bundledShown && r.available() == null && partOfPatchbay(r)) continue; // Patchbay's own: hidden unless the Patchbay tab says otherwise
-                if (!browse && r.rank() == 2) continue; // My gear: only what is installed
+                // Patchbay's own: hidden unless the Patchbay tab says otherwise, or something is wrong with one
+                if (!bundledShown && r.available() == null && partOfPatchbay(r) && problemOf(r) == null) continue;
                 if (!authorBox.accepts(authorOrOwner(r))) continue;
-                if (!onOff.accepts(r.installed() != null, switchedOn.contains(r.id()))) continue;
-                boolean off = unavailable(r);
-                boolean pass = switch (show) {
-                    case SHOW_COMPATIBLE -> !off;
-                    case SHOW_INSTALLED -> r.rank() != 2;
-                    case SHOW_UPDATES -> r.rank() == 0;
-                    case SHOW_INCOMPATIBLE -> off;
-                    case SHOW_GONE -> gone(r);
-                    case SHOW_OUTSIDE -> r.available() == null && !partOfPatchbay(r);
-                    default -> true;
-                };
-                if (pass && matches(searchField.getText(), nameOf(r), r.id(), authorOf(r))) shown.add(r);
+                Info info = infos.get(r.id());
+                if (matches(searchField.getText(), nameOf(r), r.id(), authorOf(r), info == null ? "" : info.description())) shown.add(r);
             }
             showSide(shown);
-            String part = side.selected();
-            for (Row r : shown)
-                if (part.equals(SidePanel.ALL) || part.equals(SidePanel.FAVOURITES) && favourites.contains(r.id())
-                    || part.equals(SidePanel.categoryKey(Categories.of(nameOf(r))))) rows.add(r);
-            rows.sort(order(sortBox.getSelectedIndex()));
-            Set<String> canTick = new HashSet<>();
-            for (Row r : all) if (tickable(r)) canTick.add(r.id());
-            checked.retainAll(canTick); // ticks in other categories stay
+            String list = side.selected();
+            for (Row r : shown) if (inList(list, r)) rows.add(r);
+            rows.sort(order());
             model.fireTableDataChanged();
+            showSort();
+            fix(VERSION, rows.stream().anyMatch(this::hasUpdate) ? 250 : 130); // room for "0.1.9 → 0.1.10" and its Update key
 
-            int updates = (int) all.stream().filter(r -> r.rank() == 0 && !unavailable(r)).count();
-            long installedCount = all.stream().filter(r -> r.rank() != 2).count();
-            long off = all.stream().filter(this::unavailable).count();
-            String mine = bitwig() == null ? null : "Bitwig " + bitwig() + " (" + Compat.platformName(Platform.suffix()) + ")";
-            String head = catalog.isEmpty() ? " "
-                : (mine != null ? mine + " · "
-                    + PatchbayLauncher.t("zgodne: {n} z {all}", "compatible: {n} of {all}")
-                        .replace("{n}", String.valueOf(all.size() - off)).replace("{all}", String.valueOf(all.size()))
-                    : PatchbayLauncher.t("W katalogu: ", "In the catalogue: ") + all.size())
-                + " · " + PatchbayLauncher.t("zainstalowane: ", "installed: ") + installedCount
-                + " · " + PatchbayLauncher.t("aktualizacje: ", "updates: ") + updates;
-            subtitle.setText(head);
+            int updates = (int) all.stream().filter(this::hasUpdate).count();
+            bitwigShown.accept(bitwig() == null ? "" : "Bitwig " + bitwig() + " · " + Compat.platformName(Platform.suffix()));
             if (!busy && bitwig() != null && target == null && !catalog.isEmpty())
                 status.setText(Compat.check(null, bitwig(), Platform.suffix(), null, null, null).reason());
 
             String select = System.getProperty("launcher.select"); // offline test: show this mod's details
-            if (select == null) select = keep;
-            int pick = rows.isEmpty() ? -1 : 0;
-            for (int r = 0; select != null && r < rows.size(); r++) if (rows.get(r).id().equals(select)) pick = r;
-            if (pick >= 0) { table.setRowSelectionInterval(pick, pick); table.scrollRectToVisible(table.getCellRect(pick, 0, true)); }
+            if (select != null) keep = Set.of(select);
+            table.clearSelection();
+            int first = -1;
+            for (int r = 0; r < rows.size(); r++)
+                if (keep.contains(rows.get(r).id())) { table.addRowSelectionInterval(r, r); if (first < 0) first = r; }
+            if (first < 0 && !rows.isEmpty()) { first = 0; table.setRowSelectionInterval(0, 0); }
+            if (first >= 0) table.scrollRectToVisible(table.getCellRect(first, 0, true));
             updateAllButton.setText(PatchbayLauncher.t("Aktualizuj wszystkie (", "Update all (") + updates + ")");
-            List<Row> waiting = all.stream().filter(r -> r.rank() == 0 && !unavailable(r)).toList();
-            updateBar.show(updates, waiting.size() == 1
-                ? nameOf(waiting.get(0)) + "  " + waiting.get(0).installed() + " → " + waiting.get(0).available().version()
-                : String.join(", ", waiting.stream().map(this::nameOf).toList()));
+            updateAllButton.setVisible(updates > 0);
+
+            // what is wrong, by reason; the banner goes once its list is the one shown
+            int[] kinds = new int[5];
+            int problems = 0;
+            for (Row r : all) { Problem p = problemOf(r); if (p != null) { kinds[p.kind()]++; problems++; } }
+            String[] reasons = {
+                PatchbayLauncher.t("nieudana instalacja", "failed install"), PatchbayLauncher.t("błędny manifest", "invalid manifest"),
+                PatchbayLauncher.t("niezgodne z Twoim Bitwigiem", "incompatible with your Bitwig"), PatchbayLauncher.t("brak wymaganego moda", "missing required mod"),
+                PatchbayLauncher.t("wycofane przez autora", "withdrawn by the author") };
+            List<String> why = new ArrayList<>();
+            for (int k = 0; k < kinds.length; k++) if (kinds[k] > 0) why.add(kinds[k] + " " + reasons[k]);
+            problemBar.show(problems, String.join(" · ", why));
+            problemRow.setVisible(problems > 0 && !list.equals(PROBLEMS));
+
             updatesFound.accept(updates);
-            if (updates == 0 && !busy && !catalog.isEmpty() && showChoice() == SHOW_UPDATES) showChoice(beforeUpdates);
             if (updates > 0 && !notified) {
                 notified = true;
                 PatchbayLauncher.notifyUser(PatchbayLauncher.t("Aktualizacje modów: ", "Mod updates: ") + updates);
@@ -1395,7 +1711,7 @@ final class Mods {
             refreshButtons();
         }
 
-        /** The side panel's counts for the rows the Show filter and Search let through. */
+        /** The side panel: the smart lists with their counts for the rows Author and Search let through, then the categories. */
         private void showSide(List<Row> shown) {
             Map<String, Integer> count = new HashMap<>();
             for (Row r : shown) count.merge(Categories.of(nameOf(r)), 1, Integer::sum);
@@ -1403,32 +1719,63 @@ final class Mods {
             for (Categories.Category c : Categories.ALL)
                 if (count.containsKey(c.name()))
                     parts.add(new SidePanel.Entry(SidePanel.categoryKey(c.name()), c.name(), Categories.icon(c.icon(), Categories.colour(c.name()), 20), count.get(c.name())));
-            side.show(SidePanel.top(shown.size(), (int) shown.stream().filter(r -> favourites.contains(r.id())).count()), parts);
+            List<SidePanel.Entry> top = new ArrayList<>();
+            String[][] lists = {
+                { SidePanel.ALL, PatchbayLauncher.t("Wszystkie", "All") }, { INSTALLED, PatchbayLauncher.t("Zainstalowane", "Installed") },
+                { UPDATES, PatchbayLauncher.t("Aktualizacje", "Updates") }, { PROBLEMS, PatchbayLauncher.t("Problemy", "Problems") },
+                { NEW, PatchbayLauncher.t("Niezainstalowane", "Not installed") }, { SidePanel.FAVOURITES, PatchbayLauncher.t("Ulubione", "Favourites") } };
+            for (String[] l : lists) {
+                int n = (int) shown.stream().filter(r -> inList(l[0], r)).count();
+                Icon icon = switch (l[0]) {
+                    case SidePanel.ALL -> Categories.icon("all", Theme.TEXT, 20);
+                    case INSTALLED -> Theme.glyph("installed", Theme.SOFT);
+                    case UPDATES -> Theme.glyph("update", n > 0 ? Theme.ACCENT : Theme.DIM);
+                    case PROBLEMS -> Theme.glyph("problem", n > 0 ? Theme.FAULT_TEXT : Theme.DIM);
+                    case NEW -> Theme.glyph("new", Theme.SOFT);
+                    default -> Categories.icon("favorites", Theme.ACCENT, 20);
+                };
+                top.add(new SidePanel.Entry(l[0], l[1], icon, n));
+            }
+            side.show(top, parts);
         }
 
+        /** The bar over the list while two or more mods are selected: what can be done with all of them at once. */
         private void refreshButtons() {
             boolean ready = !busy && modsDir() != null;
-            List<Row> tickable = checkable();
-            List<Row> ticked = checkedRows();
-            int toInstall = (int) ticked.stream().filter(this::installable).count();
-            List<Row> mine = ticked.stream().filter(r -> r.installed() != null).toList();
-            boolean allTicked = !tickable.isEmpty() && tickable.stream().allMatch(r -> checked.contains(r.id()));
-            checkAllButton.setText(allTicked ? PatchbayLauncher.t("Odznacz wszystkie", "Untick all") : PatchbayLauncher.t("Zaznacz wszystkie", "Tick all"));
-            checkAllButton.setEnabled(ready && !tickable.isEmpty());
-            installButton.setText(PatchbayLauncher.t("Zainstaluj zaznaczone (", "Install ticked (") + toInstall + ")");
-            installButton.setEnabled(ready && toInstall > 0);
-            boolean allOff = !mine.isEmpty() && mine.stream().noneMatch(r -> switchedOn.contains(r.id()));
-            switchButton.setText(allOff ? PatchbayLauncher.t("Włącz", "Switch on") : PatchbayLauncher.t("Wyłącz", "Switch off"));
-            switchButton.setEnabled(ready && !mine.isEmpty());
-            removeButton.setEnabled(ready && !mine.isEmpty());
-            updateAllButton.setEnabled(ready && all.stream().anyMatch(r -> r.rank() == 0 && !unavailable(r)));
+            List<Row> chosen = selectedRows();
+            batchBar.removeAll();
+            if (chosen.size() >= 2) {
+                List<Row> toInstall = chosen.stream().filter(r -> r.rank() == 2 && installable(r)).toList();
+                List<Row> toUpdate = chosen.stream().filter(this::hasUpdate).toList();
+                List<Row> mine = chosen.stream().filter(r -> r.installed() != null).toList();
+                List<Row> on = mine.stream().filter(r -> switchedOn.contains(r.id())).toList(), off = mine.stream().filter(r -> !switchedOn.contains(r.id())).toList();
+                batchBar.add(Theme.label(PatchbayLauncher.t("Zaznaczone: {n}", "{n} selected").replace("{n}", String.valueOf(chosen.size())), Theme.medium(13f), Theme.TEXT));
+                JButton clear = Theme.button(PatchbayLauncher.t("Wyczyść", "Clear"), "secondary");
+                clear.putClientProperty("small", true);
+                clear.setToolTipText(PatchbayLauncher.t("Wyczyść zaznaczenie (Esc)", "Clear the selection (Esc)"));
+                clear.addActionListener(e -> table.clearSelection());
+                batchBar.add(clear);
+                if (!toInstall.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Zainstaluj", "Install") + " (" + toInstall.size() + ")", "primary", () -> installRows(toInstall)));
+                if (!toUpdate.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Aktualizuj", "Update") + " (" + toUpdate.size() + ")", "primary", () -> installRows(toUpdate)));
+                if (!off.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Włącz", "Switch on"), "secondary", () -> switchMods(off, true)));
+                if (!on.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Wyłącz", "Switch off"), "secondary", () -> switchMods(on, false)));
+                if (!mine.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger", () -> uninstallMods(mine)));
+            }
+            selectLink.setText(chosen.size() >= 2 ? PatchbayLauncher.t("Wyczyść zaznaczenie ({n})", "Clear selection ({n})").replace("{n}", String.valueOf(chosen.size())) : PatchbayLauncher.t("Zaznacz wszystkie", "Select all"));
+            selectLink.setVisible(!rows.isEmpty());
+            batchRow.setVisible(chosen.size() >= 2);
+            batchBar.revalidate();
+            batchBar.repaint();
+            updateAllButton.setEnabled(ready);
             refreshButton.setEnabled(!busy);
+            table.getTableHeader().repaint(); // its box follows the selection
+            table.repaint();
         }
 
         private void setBusy(boolean b, String text) {
             busy = b;
             status.setText(text == null || text.isEmpty() ? " " : text);
-            if (b) progress.run(); else progress.stop();
+            if (b) leds.run(); else leds.stop();
             refreshButtons();
         }
 
@@ -1474,7 +1821,7 @@ final class Mods {
             }
             try {
                 for (Row r : chosen) Mods.setEnabled(r.id(), on);
-                for (Row r : chosen) checked.remove(r.id());
+                changesMade.accept(chosen.size());
                 rebuild();
                 status.setText((on ? PatchbayLauncher.t("Włączono: ", "Switched on: ") : PatchbayLauncher.t("Wyłączono: ", "Switched off: ")) + named(chosen));
             } catch (IOException ex) {
@@ -1493,8 +1840,8 @@ final class Mods {
             if (JOptionPane.showOptionDialog(this, Theme.message(question), "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[] { remove, cancel }, cancel) != 0) return;
             try {
-                for (Row r : chosen) uninstall(r.id(), modsDir());
-                for (Row r : chosen) checked.remove(r.id());
+                for (Row r : chosen) { uninstall(r.id(), modsDir()); failed.remove(r.id()); }
+                changesMade.accept(chosen.size());
                 rebuild();
                 status.setText(PatchbayLauncher.t("Odinstalowano: ", "Uninstalled: ") + named(chosen));
             } catch (IOException ex) {
@@ -1510,19 +1857,22 @@ final class Mods {
             if (!patchbayClosed()) return;
             setBusy(true, "");
             java.util.concurrent.atomic.AtomicInteger started = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<String> current = new java.util.concurrent.atomic.AtomicReference<>(); // the mod being installed, for Problems when it fails
             new Thread(() -> {
                 try {
                     List<String> notes = installAll(picks, catalog, mods, PatchbayLauncher.data().resolve("downloads"),
                         (a, target) -> PatchbayLauncher.download(a.url(), target, null),
                         s -> {
                             int n = started.incrementAndGet(); // the mods they need come on top of the picked ones
+                            current.set(s.contains(" ") ? s.substring(0, s.indexOf(' ')) : s);
                             SwingUtilities.invokeLater(() -> {
                                 status.setText(PatchbayLauncher.t("Instalowanie: ", "Installing: ") + s);
-                                progress.count(n, Math.max(n, picks.size()));
+                                leds.count(n, Math.max(n, picks.size()));
                             });
                         });
                     SwingUtilities.invokeLater(() -> {
-                        checked.clear();
+                        for (Available a : picks) failed.remove(a.id());
+                        changesMade.accept(started.get());
                         rebuild();
                         setBusy(false, PatchbayLauncher.t("Gotowe. Włącz mody w oknie Patchbay i kliknij Load.", "Done. Tick the mods in the Patchbay window and click Load."));
                         if (!notes.isEmpty())
@@ -1530,6 +1880,8 @@ final class Mods {
                     });
                 } catch (Exception ex) {
                     SwingUtilities.invokeLater(() -> {
+                        if (current.get() != null) failed.put(current.get(), String.valueOf(ex.getMessage()));
+                        if (started.get() > 1) changesMade.accept(started.get() - 1); // the ones before it went in
                         rebuild();
                         setBusy(false, "");
                         JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);

@@ -1,14 +1,18 @@
 # Changelog
 
-## 0.9.10
+## Unreleased (ux-rework)
 
-- **My gear and Browse:** the top bar is now Patchbay, My gear, Browse and Sources. **My gear** lists what you have installed (mods, devices, themes): switch on and off, update, uninstall. **Browse** lists everything your sources offer, with "+ get" on what you don't have yet. Each has Mods, Devices and Themes under it and remembers which you had open.
-- **Back to a flat look in dark mode:** graphite with thin lines and one orange accent, instead of the rack look from 0.9.8. A switched-on mod has an orange dot in the list, a switched-off one an empty ring. Thanks to Fatyzzz, Polarity and Tekm for the feedback.
-- **Tools line up with the list:** Show stands over the categories; Author, Sort and Search start at the list's edge, and so do ON and OFF under it. In Devices the Bitwig build is over the details, next to Refresh.
-- **Progress as a thin line** under the connection lamp and ON / OFF, in place of the small squares. Its place is kept, so nothing moves when it shows.
-- **Mod details:** a picture at the top, the mod's guide, its page (Mod page, next to Release page) and up to three links from the author (video, Discord, documentation). Devices show the author's links too.
-- **Languages** in Settings in the order English, Deutsch, Français, Polski.
-- **Fix:** a mod's picture no longer disappears after you change the language.
+- **Mods tab reworked:** one switch per row (or Install), two-line rows with the description, one Version column with an inline Update, all filters in the left sidebar (Installed, Updates, Problems, Not installed, Favourites, then the categories), a banner for mods that need attention, a fuller details card, batch actions in a bar when two or more mods are selected, Select all (Cmd/Ctrl+A), Cmd/Ctrl+F for search, Space for the switch.
+- **Start button shows pending changes** ("Restart Bitwig · 3 changes" when Bitwig is running).
+- **Dark mode in the Minimal Dark look** with the Lato font (replaces the rack look); light mode gets the same layout.
+- **No more GitHub hourly limit for release lists:** they are read from GitHub's pages (releases feed and each release's file list) instead of the API, with the API as a fallback. Sources are asked eight at a time and mods appear as each source answers; an answer less than five minutes old is reused unless Refresh is pressed.
+- **Optional GitHub token** (Settings, `GITHUB_TOKEN` / `GH_TOKEN`, or the `gh` tool) for the API requests that remain; sent to api.github.com only.
+- **The connection lamp is gone:** the status line says when GitHub can't be reached or the limit is used up.
+- **Mods list columns:** click a column head to sort (also by Released and Updated), right-click it to choose the columns; order and widths are remembered. Rows show a neutral placeholder until their state is known.
+- **Compact header:** no page titles or count lines; your Bitwig and the active Patchbay sit beside the Start button, in the window's title bar on macOS.
+- **Own right-click menus** in the launcher's look, with the row's actions in Mods, Devices, Themes and Sources.
+- **Settings in parts** (Patchbay (BML), General, Appearance, Sources and GitHub, Backup, Advanced). The Patchbay tab moved there as the first part; a new Patchbay shows beside the Start button and on Settings.
+- **Devices and Themes** follow the Mods tab: a switch per row, sidebar lists, batch bar.
 
 ## 0.9.9
 

@@ -5,7 +5,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * What the launcher last heard from GitHub: it answers, it can't be reached, or it is rate-limiting until a
- * time. Every request reports here (no request of its own), and the connection key on the lower bar shows it.
+ * time. Every request reports here (no request of its own), and the status line says so when it can't be asked.
  */
 final class Connection {
     enum State { UNKNOWN, ONLINE, OFFLINE, LIMIT }
@@ -58,6 +58,57 @@ final class Connection {
         } catch (IOException none) {
             unreachable();
         }
+    }
+
+    /** A sentence for the status line when GitHub can't be asked (the kept lists are shown), else "". */
+    static String trouble() {
+        return switch (state) {
+            case OFFLINE -> PatchbayLauncher.t("Brak połączenia z GitHubem: Launcher pokazuje zapamiętane listy.", "GitHub can't be reached: the launcher shows the lists it kept.");
+            case LIMIT -> new PatchbayLauncher.RateLimited().getMessage();
+            default -> "";
+        };
+    }
+
+    private static volatile String ghToken;
+    private static boolean ghAsked;
+
+    /**
+     * The GitHub token for api.github.com requests, or null: the one typed in Settings, else GITHUB_TOKEN or GH_TOKEN
+     * from the environment, else what the gh command line tool holds (asked once, at most 3 seconds). With a token
+     * GitHub allows 5000 requests an hour instead of 60. It is never written to the log.
+     */
+    static String token() {
+        String typed = I18n.setting("githubToken");
+        if (typed != null && !typed.isBlank()) return typed.strip();
+        for (String name : new String[] { "GITHUB_TOKEN", "GH_TOKEN" }) {
+            String env = System.getenv(name);
+            if (env != null && !env.isBlank()) return env.strip();
+        }
+        return fromGh();
+    }
+
+    /** Where token() gets it from, for Settings: "settings", "environment", "gh" or null. */
+    static String tokenSource() {
+        String typed = I18n.setting("githubToken");
+        if (typed != null && !typed.isBlank()) return "settings";
+        for (String name : new String[] { "GITHUB_TOKEN", "GH_TOKEN" }) if (System.getenv(name) != null && !System.getenv(name).isBlank()) return "environment";
+        return fromGh() != null ? "gh" : null;
+    }
+
+    private static synchronized String fromGh() {
+        if (ghAsked || System.getProperty("launcher.fixtures") != null) return ghToken;
+        ghAsked = true;
+        // an app started from the Dock doesn't have the shell's PATH
+        for (String gh : new String[] { "gh", "/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh" }) {
+            try {
+                Process p = new ProcessBuilder(gh, "auth", "token").redirectErrorStream(false).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                p.getOutputStream().close();
+                if (!p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); continue; }
+                String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
+                if (p.exitValue() == 0 && out.matches("[A-Za-z0-9_]{20,255}")) return ghToken = out;
+            } catch (IOException | InterruptedException | RuntimeException none) { /* not installed here, or not signed in */ }
+        }
+        return null;
     }
 
     private static long header(HttpURLConnection c, String name) {

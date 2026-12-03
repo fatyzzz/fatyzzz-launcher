@@ -23,7 +23,7 @@ final class SidePanel extends JPanel {
     private final String setting;
     private final Consumer<String> picked;
     private final JPanel items = new JPanel();
-    private final JLabel heading = Theme.label(PatchbayLauncher.t("KATEGORIE", "CATEGORIES"), Theme.bold(11f), Theme.MUTED);
+    private final JLabel heading = Theme.label(Theme.caps(PatchbayLauncher.t("Kategorie", "Categories")), Theme.bold(11f), Theme.MUTED);
     private final JButton fold = Theme.button("«", "secondary");
     /** narrow: folded by the user (remembered); tight: folded because the list has too little room; opened: unfolded by hand while tight. */
     private boolean narrow, tight, opened;
@@ -155,7 +155,7 @@ final class SidePanel extends JPanel {
         table.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 int r = table.rowAtPoint(e.getPoint()), c = table.columnAtPoint(e.getPoint());
-                if (r < 0 || c != column) return;
+                if (r < 0 || c < 0 || table.convertColumnIndexToModel(c) != column || !SwingUtilities.isLeftMouseButton(e)) return;
                 String key = keyOf.apply(table.convertRowIndexToModel(r));
                 if (!starred.remove(key)) starred.add(key);
                 I18n.remember(setting, String.join(",", new java.util.TreeSet<>(starred)));
@@ -184,12 +184,15 @@ final class SidePanel extends JPanel {
         line.setPreferredSize(new Dimension(10, 13));
         line.setMaximumSize(new Dimension(Integer.MAX_VALUE, 13));
         line.setAlignmentX(LEFT_ALIGNMENT);
-        items.add(line);
+        if (!categories.isEmpty()) items.add(line);
         for (Entry e : categories) { items.add(new Item(e)); known |= e.key().equals(selected); }
         if (!known) selected = ALL;
         items.revalidate();
         items.repaint();
     }
+
+    /** Shows this list, as a click on its line does (the Problems banner). */
+    void choose(String key) { pick(key); }
 
     private void pick(String key) {
         selected = key;
@@ -226,7 +229,7 @@ final class SidePanel extends JPanel {
             boolean on = entry.key().equals(selected);
             if (on || over) {
                 g2.setColor(on ? Theme.CONTROL_HOVER : Theme.CONTROL);
-                g2.fillRoundRect(0, 1, getWidth(), getHeight() - 2, 8, 8);
+                g2.fillRoundRect(0, 1, getWidth(), getHeight() - 2, Theme.pill(getHeight() - 2, 8), Theme.pill(getHeight() - 2, 8));
             }
             int iconX = folded() ? (getWidth() - entry.icon().getIconWidth()) / 2 : 8;
             entry.icon().paintIcon(this, g2, iconX, (getHeight() - entry.icon().getIconHeight()) / 2);

@@ -234,13 +234,11 @@ final class Devices {
         return out;
     }
 
-    /** What the enabled sources' authors withdrew (withdrawn.json), "repo file" to the reason; reads their links.json too. */
+    /** What the enabled sources' authors withdrew (withdrawn.json), "repo file" to the reason. */
     static Map<String, String> withdrawn() {
         Map<String, String> out = new HashMap<>();
-        for (Sources.Source s : Sources.enabled(Sources.DEVICES)) {
+        for (Sources.Source s : Sources.enabled(Sources.DEVICES))
             for (Map.Entry<String, String> e : Sources.withdrawn(s.repo(), "devices").entrySet()) out.put(s.repo() + " " + e.getKey(), e.getValue());
-            Sources.readLinks(s.repo()); // read along: the links in the details
-        }
         return out;
     }
 
@@ -407,83 +405,47 @@ final class Devices {
 
     static final class Panel extends JPanel {
         private record Row(Item item, int rank) { }
+        /** Something that needs the user's attention; kind orders and groups the reasons in the banner. */
+        private record Problem(int kind, String text) { }
+        private static final int FAILED = 0, WITHDRAWN = 1, REMOVED = 2;
 
-        private final List<Row> rows = new ArrayList<>();
-        /** Every device of the chosen build, also those a category or Search hides; ticks add up across them. */
+        /** Every device of the chosen build; rows holds the ones the side panel's choice, Author and Search let through, in display order. */
         private final List<Row> allRows = new ArrayList<>();
+        private final List<Row> rows = new ArrayList<>();
         private final Theme.TypeColours categories = new Theme.TypeColours();
         /** Keys of the devices marked with a star. */
         private final Set<String> favourites = SidePanel.favourites("favouriteDevices");
-        private final SidePanel side = new SidePanel("devicesSide", key -> rebuild());
-        /** My gear (false): only the downloaded devices. Browse (true): every device. */
-        private boolean browse;
-        private final Set<String> checked = new HashSet<>();
+        private final SidePanel side = new SidePanel("devicesSide", key -> refilter());
+        /** Downloads that failed this session: the device's key to why. */
+        private final Map<String, String> failed = new HashMap<>();
         private final AbstractTableModel model = new AbstractTableModel() {
-            private final String[] columns = { "", "",
-                PatchbayLauncher.t("Kategoria", "Category"), PatchbayLauncher.t("Urządzenie", "Device"), PatchbayLauncher.t("Stan", "Status") };
+            private final String[] columns = { "", PatchbayLauncher.t("Urządzenie", "Device"), PatchbayLauncher.t("Wersja", "Version"), "" };
             @Override public int getRowCount() { return rows.size(); }
             @Override public int getColumnCount() { return columns.length; }
             @Override public String getColumnName(int c) { return columns[c]; }
-            @Override public Class<?> getColumnClass(int c) { return c == 0 ? Boolean.class : String.class; }
-            @Override public boolean isCellEditable(int r, int c) { return c == 0 && !busy; }
-            @Override public void setValueAt(Object v, int r, int c) {
-                if (c != 0) return;
-                if (Boolean.TRUE.equals(v)) checked.add(key(rows.get(r).item())); else checked.remove(key(rows.get(r).item()));
-                fireTableCellUpdated(r, c);
-                refreshButtons();
-            }
-            @Override public Object getValueAt(int r, int c) {
-                Row row = rows.get(r);
-                return switch (c) {
-                    case 0 -> checked.contains(key(row.item()));
-                    case 1 -> favourites.contains(key(row.item()));
-                    case 2 -> row.item().type();
-                    case 3 -> row.item().name();
-                    default -> pulledReason(row.item()) != null && row.rank() != 2 ? "withdrawn|" + PatchbayLauncher.t("wycofane", "withdrawn")
-                        : isLeftover(row.item()) ? "removed|" + PatchbayLauncher.t("usunięte", "removed") : switch (row.rank()) {
-                        case 0 -> "update|" + PatchbayLauncher.t("aktualizacja", "update");
-                        case 1 -> "installed|" + PatchbayLauncher.t("pobrane", "downloaded");
-                        case 3 -> "off|" + PatchbayLauncher.t("wyłączone", "off");
-                        default -> browse ? "new|" + PatchbayLauncher.t("pobierz", "get") : "new|" + PatchbayLauncher.t("nowe", "new");
-                    };
-                };
-            }
+            @Override public boolean isCellEditable(int r, int c) { return false; }
+            @Override public Object getValueAt(int r, int c) { return c == 0 ? (Object) favourites.contains(key(rows.get(r).item())) : rows.get(r).item().name(); }
         };
-        /** Sorted by type, a line over the first device of each type, so the types read as groups. */
-        private final JTable table = new JTable(model) {
-            @Override protected void paintComponent(Graphics g) {
-                super.paintComponent(g);
-                if (sortBox.getSelectedIndex() != 1) return;
-                Rectangle clip = g.getClipBounds();
-                g.setColor(Theme.LINE);
-                for (int r = Math.max(1, rowAtPoint(new Point(0, clip.y))); r < rows.size() && r < getRowCount(); r++) {
-                    Rectangle cell = getCellRect(r, 0, true);
-                    if (cell.y > clip.y + clip.height) break;
-                    if (!rows.get(r).item().type().equalsIgnoreCase(rows.get(r - 1).item().type())) g.fillRect(0, cell.y, getWidth(), 1);
-                }
-            }
-        };
+        private final JTable table = new JTable(model);
         private final JComboBox<String> buildBox = new JComboBox<>();
-        /** Show: 0 all, 1 downloaded (on), 2 switched off, 3 new, 4 removed or withdrawn by the author. */
-        private final JComboBox<String> showBox = new JComboBox<>();
-        /** Sort: 0 by status (updates, new, downloaded), 1 by type then name, 2 by name. */
-        private final JComboBox<String> sortBox = new JComboBox<>();
+        /** Sort: 0 by status (updates, downloaded, switched off, new), 1 by type then name, 2 by name; a click on the Device column's head changes it. */
+        private int sort;
         /** Author: the device's maker from its file, else the account its source belongs to. */
-        private final Theme.AuthorBox authorBox = new Theme.AuthorBox("devicesAuthor", () -> { if (this.loaded) rebuild(); });
-        /** ON / OFF under the list: only the downloaded (switched-on) or the switched-off devices. */
-        private final Theme.OnOff onOff = new Theme.OnOff("devicesOnOff", () -> { if (this.loaded) rebuild(); });
+        private final Theme.AuthorBox authorBox = new Theme.AuthorBox("devicesAuthor", this::refilter);
         private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Szukaj", "Search"));
+        /** "N devices need attention" above the list; a click shows the Problems list. */
+        private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(Rows.PROBLEMS));
         private final JLabel subtitle = Theme.label(" ", Theme.text(14f), Theme.MUTED);
         private final JPanel details = new Theme.Card(new BorderLayout(), Theme.FRAME);
-        private final JButton checkAllButton = Theme.button(" ", "secondary");
-        private final JButton installButton = Theme.button(" ", "primary");
-        private final JButton switchButton = Theme.button(PatchbayLauncher.t("Wyłącz", "Switch off"), "secondary");
-        private final JButton removeButton = Theme.button(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger");
-        private final JButton folderButton = Theme.button(PatchbayLauncher.t("Pokaż folder", "Show folder"), "secondary");
+        /** Shown over the list while two or more rows are selected. */
+        private final JPanel batchBar = new Theme.Card(new FlowLayout(FlowLayout.LEFT, 8, 6), Theme.FRAME);
+        private final JComponent batchRow = Rows.spaced(batchBar), problemRow = Rows.spaced(problemBar);
+        private final JButton updateAllButton = Theme.button(" ", "secondary");
+        private final JButton selectAllButton = Rows.selectAll(table);
         private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
         private final JLabel status = Theme.label(" ", Theme.text(14f), Theme.MUTED);
-        /** The progress bar under the keys under the list. */
-        private final Theme.Progress progress = new Theme.Progress();
+        /** The progress meter under the list. */
+        private final Theme.Leds leds = new Theme.Leds();
         private final Map<String, BufferedImage> previews = new HashMap<>();
         private List<Item> items = List.of();
         /** Devices their author withdrew because of problems: "repo file" to the reason. */
@@ -494,80 +456,109 @@ final class Devices {
 
         private static String key(Item i) { return i.repo() + "/" + i.path(); }
 
+        /** The reason its author withdrew the device, or null when it isn't withdrawn. */
+        private String pulledReason(Item i) { return withdrawn.get(i.repo() + " " + i.fileName()); }
+
+        /** What needs attention about a device, or null. */
+        private Problem problemOf(Row r) {
+            String why = failed.get(key(r.item()));
+            if (why != null) return new Problem(FAILED, PatchbayLauncher.t("Instalacja nie powiodła się: ", "Install failed: ") + why);
+            if (r.rank() == 2) return null;
+            String pulled = pulledReason(r.item());
+            if (pulled != null) return new Problem(WITHDRAWN, PatchbayLauncher.t("Wycofany przez autora", "Withdrawn by its author") + (pulled.isEmpty() ? "" : ": " + pulled));
+            if (isLeftover(r.item())) return new Problem(REMOVED, PatchbayLauncher.t("Usunięte z repozytorium", "Removed from its repository"));
+            return null;
+        }
+
+        /** The build the file is for ("6.1.7" for Bitwig-6.1.7), or the note that the repository has another version of it. */
+        private static String versionLine(Row r) {
+            if (r.rank() == 0) return PatchbayLauncher.t("nowa wersja", "new version");
+            return r.item().build().startsWith("Bitwig-") ? r.item().build().substring(7) : r.item().build();
+        }
+
+        private static String stateOf(Row r) {
+            return r.rank() == 2 ? PatchbayLauncher.t("Niezainstalowane", "Not installed")
+                : r.rank() == 3 ? PatchbayLauncher.t("Wyłączone", "Switched off") : PatchbayLauncher.t("Włączone", "Switched on");
+        }
+
+        private Rows.Look look(int r) {
+            Row row = rows.get(r);
+            Item i = row.item();
+            Problem p = problemOf(row);
+            return new Rows.Look(i.name(), i.type(), categories.colour(i.type()), Categories.deviceIcon(i.type()),
+                p != null ? p.text() : i.description(), authorOf(i), p != null, false, versionLine(row), row.rank() == 0,
+                row.rank() == 2 ? Rows.INSTALL : row.rank() == 3 ? Rows.OFF : Rows.ON, row.rank() == 2 ? null : stateOf(row));
+        }
+
         Panel() {
             super(new BorderLayout());
-            Theme.styleTable(table);
-            table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-            table.getColumnModel().getColumn(0).setMinWidth(40);
-            table.getColumnModel().getColumn(0).setMaxWidth(40);
-            table.getColumnModel().getColumn(1).setMinWidth(30);
-            table.getColumnModel().getColumn(1).setMaxWidth(30);
-            table.getColumnModel().getColumn(1).setCellRenderer(Theme.starCells());
-            table.getColumnModel().getColumn(3).setPreferredWidth(260);
-            table.getColumnModel().getColumn(4).setMinWidth(130);
-            table.getColumnModel().getColumn(4).setMaxWidth(140);
-            Theme.typeColumn(table.getColumnModel().getColumn(2), categories::colour);
-            table.getColumnModel().getColumn(2).setMinWidth(124); // "Note generator" whole
-            table.getColumnModel().getColumn(4).setCellRenderer(Theme.pillCells());
-            SidePanel.starClicks(table, 1, r -> key(rows.get(r).item()), favourites, "favouriteDevices", this::rebuild);
-            table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) showSelected(); });
+            Rows.style(table, new Rows.Cells(this::look, r -> favourites.contains(key(rows.get(r).item())), () -> busy), true);
+            SidePanel.starClicks(table, 0, r -> key(rows.get(r).item()), favourites, "favouriteDevices", this::refilter);
+            Rows.menuOn(table, this::rowMenu);
+            table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) { showSelected(); refreshButtons(); } });
+            // the switch, Install and Update sit in the row: a click on them acts on that device
+            table.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                    int r = table.rowAtPoint(e.getPoint()), c = table.columnAtPoint(e.getPoint());
+                    if (r < 0 || busy || !SwingUtilities.isLeftMouseButton(e)) return;
+                    Row row = rows.get(r);
+                    if (c == 3 && row.rank() != 2) switchDevices(List.of(row.item()), row.rank() == 3);
+                    else if (c == 3) installItems(List.of(row.item()));
+                    else if (c == 2 && row.rank() == 0 && Rows.onUpdateKey(table, e, r, c)) installItems(List.of(row.item()));
+                }
+            });
+            // Space flips the selected devices' switch, as it does a switch that has the focus
+            table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_SPACE, 0), "switchDevice");
+            table.getActionMap().put("switchDevice", new AbstractAction() {
+                @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+                    List<Row> mine = selectedRows().stream().filter(r -> r.rank() != 2).toList();
+                    if (!busy) switchDevices(mine.stream().map(Row::item).toList(), mine.stream().allMatch(r -> r.rank() == 3));
+                }
+            });
+            // a click on the Device column's head goes through the orders: by status, by category, by name
+            table.getTableHeader().addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                    if (table.getTableHeader().columnAtPoint(e.getPoint()) != 1) return;
+                    sort = (sort + 1) % 3;
+                    I18n.remember("devicesSort", String.valueOf(sort));
+                    refilter();
+                }
+            });
+            table.getTableHeader().setToolTipText(PatchbayLauncher.t("Kliknij nagłówek, żeby posortować", "Click a column's head to sort"));
+            try { sort = Math.floorMod(Integer.parseInt(String.valueOf(I18n.setting("devicesSort"))), 3); } catch (RuntimeException none) { sort = 0; }
+            Theme.focusSearch(this, searchField);
 
             details.setBorder(new EmptyBorder(18, 18, 18, 18));
+            batchBar.setBorder(new EmptyBorder(0, 6, 0, 6));
+            problemBar.head = n -> n == 1 ? PatchbayLauncher.t("1 urządzenie wymaga uwagi", "1 device needs attention")
+                : PatchbayLauncher.t("Urządzenia wymagające uwagi: {n}", "{n} devices need attention").replace("{n}", String.valueOf(n));
 
             buildBox.setPreferredSize(new Dimension(140, 32));
             buildBox.setFont(Theme.mono(13f));
             buildBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Wersja plików", "Build"));
             buildBox.setToolTipText(PatchbayLauncher.t("Wersja plików", "Build"));
-            sortBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Sortuj", "Sort"));
-            sortBox.setToolTipText(PatchbayLauncher.t("Sortuj", "Sort"));
-            searchField.setPreferredSize(new Dimension(140, 32));
-            searchField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-                @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { if (loaded) rebuild(); }
-                @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { if (loaded) rebuild(); }
-                @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { }
-            });
-            for (String o : new String[] { PatchbayLauncher.t("Wszystkie", "All"), PatchbayLauncher.t("Nowe", "New"), PatchbayLauncher.t("Usunięte", "Removed") })
-                showBox.addItem(o);
-            showBox.setSelectedIndex(savedShow());
-            showBox.addActionListener(e -> { I18n.remember("devicesShown", String.valueOf(showBox.getSelectedIndex())); if (loaded) rebuild(); });
-            showBox.setPreferredSize(new Dimension(110, 32));
-            showBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Pokaż", "Show"));
-            showBox.setToolTipText(PatchbayLauncher.t("Pokaż", "Show"));
-            for (String o : new String[] { PatchbayLauncher.t("Stan", "Status"), PatchbayLauncher.t("Kategoria", "Category"), PatchbayLauncher.t("Nazwa", "Name") })
-                sortBox.addItem(o);
-            try { sortBox.setSelectedIndex(Integer.parseInt(String.valueOf(I18n.setting("devicesSort")))); } catch (RuntimeException none) { sortBox.setSelectedIndex(0); }
-            sortBox.addActionListener(e -> { I18n.remember("devicesSort", String.valueOf(sortBox.getSelectedIndex())); if (loaded) rebuild(); });
-            sortBox.setPreferredSize(new Dimension(110, 32));
-            JComponent tools = SidePanel.over(side, showBox, Theme.toolbar(8, authorBox, sortBox, searchField), true); // after every part has its size
-            JComponent body = Theme.split(tools, checkAllButton, SidePanel.beside(side, Theme.framed(table)), buildBox, refreshButton, details,
-                status, Theme.row(8, switchButton, removeButton), Theme.row(8, folderButton, installButton),
-                SidePanel.over(side, Theme.connectionKey(), onOff.keys(), false), progress);
+            searchField.setPreferredSize(new Dimension(220, 32));
+            Rows.onTyping(searchField, this::refilter);
+            JPanel tools = Theme.toolbar(8, buildBox, authorBox, searchField); // after every part has its size
+            JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, problemRow, batchRow)),
+                refreshButton, details, status, leds);
             add(Theme.listPage(PatchbayLauncher.t("Urządzenia", "Devices"), subtitle, null, body, null, null), BorderLayout.CENTER);
 
             buildBox.addActionListener(e -> { if (!filling) rebuild(); });
-            checkAllButton.addActionListener(e -> checkAll());
-            installButton.addActionListener(e -> installChecked());
-            switchButton.addActionListener(e -> {
-                List<Row> mine = checkedRows().stream().filter(r -> r.rank() != 2).toList();
-                switchDevices(mine.stream().map(Row::item).toList(), mine.stream().allMatch(r -> r.rank() == 3));
-            });
-            removeButton.addActionListener(e -> removeDevices(checkedRows().stream().filter(r -> r.rank() != 2).map(Row::item).toList()));
-            refreshButton.addActionListener(e -> reload());
-            folderButton.addActionListener(e -> {
-                try { Files.createDirectories(root()); } catch (Exception ignored) { }
-                Platform.open(root().toString());
-            });
+            updateAllButton.addActionListener(e -> installItems(allRows.stream().filter(r -> r.rank() == 0).map(Row::item).toList()));
+            updateAllButton.setVisible(false);
+            refreshButton.addActionListener(e -> { PatchbayLauncher.refreshNow(); reload(); });
             showSelected();
             refreshButtons();
         }
 
         private String build() { return (String) buildBox.getSelectedItem(); }
 
-        /** My gear (false) or Browse (true); see browse. */
-        void browseMode(boolean on) {
-            if (on == browse) return;
-            browse = on;
-            if (loaded) rebuild();
+        /** The selected rows, in the list's order. */
+        private List<Row> selectedRows() {
+            List<Row> out = new ArrayList<>();
+            for (int r : table.getSelectedRows()) if (r < rows.size()) out.add(rows.get(r));
+            return out;
         }
 
         /** Loads the list the first time the section is shown. */
@@ -624,7 +615,7 @@ final class Devices {
         }
 
         private final Set<String> askedCreators = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        private final javax.swing.Timer rebuildSoon = new javax.swing.Timer(400, e -> { if (loaded) rebuild(); });
+        private final javax.swing.Timer refilterSoon = new javax.swing.Timer(400, e -> refilter());
 
         /** In the background, reads the makers not known yet of these devices, then lists again once. */
         private void askCreators(List<Item> some) {
@@ -643,130 +634,181 @@ final class Devices {
                 }
                 if (got == 0) return;
                 keepCreators();
-                SwingUtilities.invokeLater(() -> { rebuildSoon.setRepeats(false); rebuildSoon.restart(); });
+                SwingUtilities.invokeLater(() -> { refilterSoon.setRepeats(false); refilterSoon.restart(); });
             }, "device-creators").start();
         }
 
-        /** Rebuilds the rows for the chosen build; hashing the downloaded files happens off the event thread. */
+        /** Reads the state of the chosen build's devices again (hashing the downloaded files, off the event thread), then shows them. */
         private void rebuild() {
-            String typed = searchField.getText();
             List<Item> inBuild = visible(items, build());
             readCreators();
             askCreators(inBuild);
-            authorBox.refill(inBuild.stream().map(Devices::authorOf).toList());
-            boolean gear = !browse;
-            List<Item> found = inBuild.stream().filter(i -> authorBox.accepts(authorOf(i))
-                && Mods.matches(typed, i.name(), i.type(), authorOf(i), Theme.owner(i.repo()))).toList();
             categories.reset(items.stream().map(Item::type));
-            if (!gear) showSide(found); // My gear counts only the downloaded ones, known once the files are checked below
-            String part = side.selected();
-            List<Item> shown = found.stream().filter(i -> part.equals(SidePanel.ALL)
-                || part.equals(SidePanel.FAVOURITES) && favourites.contains(key(i)) || part.equals(SidePanel.categoryKey(i.type()))).toList();
-            int sort = sortBox.getSelectedIndex(), show = showBox.getSelectedIndex();
             new Thread(() -> {
-                Set<String> shownKeys = new HashSet<>();
-                for (Item i : shown) shownKeys.add(key(i));
-                List<Row> every = new ArrayList<>(), fresh = new ArrayList<>();
-                Set<String> mine = new HashSet<>();
+                List<Row> every = new ArrayList<>();
                 for (Item i : inBuild) {
                     int rank = rank(i);
                     boolean pulled = withdrawn.containsKey(i.repo() + " " + i.fileName());
                     if (pulled && rank == 2) continue; // withdrawn by its author: not offered
-                    Row row = new Row(i, pulled && rank == 0 ? 1 : rank);
-                    every.add(row);
-                    if (row.rank() != 2) mine.add(key(i));
-                    if (gear && row.rank() == 2) continue; // My gear: only what is downloaded
-                    if (shownKeys.contains(key(i)) && shows(row, show) && onOff.accepts(row.rank() != 2, row.rank() == 0 || row.rank() == 1)) fresh.add(row);
+                    every.add(new Row(i, pulled && rank == 0 ? 1 : rank));
                 }
-                fresh.sort(order(sort));
                 SwingUtilities.invokeLater(() -> {
-                    if (gear != !browse) return; // switched between My gear and Browse meanwhile: that rebuild shows the list
-                    if (gear) {
-                        showSide(found.stream().filter(i -> mine.contains(key(i))).toList());
-                        if (!side.selected().equals(part)) { rebuild(); return; } // the chosen type has none downloaded: All
-                    }
-                    int was = table.getSelectedRow();
-                    String keep = was >= 0 && was < rows.size() ? key(rows.get(was).item()) : null;
-                    rows.clear();
-                    rows.addAll(fresh);
                     allRows.clear();
                     allRows.addAll(every);
-                    Set<String> canTick = new HashSet<>();
-                    for (Row r : allRows) canTick.add(key(r.item()));
-                    checked.retainAll(canTick); // ticks in other categories stay; another build's go
-                    model.fireTableDataChanged();
-                    long have = rows.stream().filter(r -> r.rank() != 2).count();
-                    subtitle.setText(PatchbayLauncher.t("Na liście: ", "Listed: ") + rows.size()
-                        + " · " + PatchbayLauncher.t("pobrane: ", "downloaded: ") + have
-                        + " · " + (bitwig == null ? PatchbayLauncher.t("nie wykryto Bitwiga", "Bitwig not detected")
-                            : PatchbayLauncher.t("wykryty Bitwig ", "detected Bitwig ") + bitwig));
-                    refreshButtons();
+                    refilter();
                     SwingUtilities.invokeLater(this::askAboutGone);
-                    String select = System.getProperty("launcher.select"); // offline test: show this device's details
-                    int pick = rows.isEmpty() ? -1 : 0;
-                    for (int r = 0; select != null && r < rows.size(); r++) if (rows.get(r).item().name().equals(select)) pick = r;
-                    for (int r = 0; keep != null && r < rows.size(); r++) if (key(rows.get(r).item()).equals(keep)) pick = r; // the same device stays highlighted
-                    if (pick >= 0 && (keep != null || table.getSelectedRow() < 0)) table.setRowSelectionInterval(pick, pick);
-                    showSelected();
                 });
             }, "devices-rows").start();
         }
 
-        /** Rows Download takes and Tick all ticks: new ones and ones with another version (not up to date or switched off). */
-        private static boolean downloadable(Row r) { return r.rank() == 0 || r.rank() == 2; }
-        /** The side panel: the device types in the list (by name), with their icons and counts. */
-        private void showSide(List<Item> found) {
-            Map<String, Integer> count = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-            for (Item i : found) count.merge(i.type(), 1, Integer::sum);
-            List<SidePanel.Entry> parts = new ArrayList<>();
-            for (Map.Entry<String, Integer> e : count.entrySet())
-                parts.add(new SidePanel.Entry(SidePanel.categoryKey(e.getKey()), e.getKey(), Categories.icon(Categories.deviceIcon(e.getKey()), categories.colour(e.getKey()), 20), e.getValue()));
-            side.show(SidePanel.top(found.size(), (int) found.stream().filter(i -> favourites.contains(key(i))).count()), parts);
+        /** True when the side panel's list holds the row. */
+        private boolean inList(String list, Row r) {
+            return switch (list) {
+                case SidePanel.ALL -> true;
+                case Rows.INSTALLED -> r.rank() != 2;
+                case Rows.UPDATES -> r.rank() == 0;
+                case Rows.PROBLEMS -> problemOf(r) != null;
+                case Rows.NEW -> r.rank() == 2;
+                case SidePanel.FAVOURITES -> favourites.contains(key(r.item()));
+                default -> list.equals(SidePanel.categoryKey(r.item().type()));
+            };
         }
 
-        /** Rows Tick all ticks: the ones to download; when the list shown has none, every downloaded one, to switch off or uninstall them together. */
-        private List<Row> checkable() {
-            List<Row> get = rows.stream().filter(Panel::downloadable).toList();
-            return get.isEmpty() ? rows : get;
-        }
-        private List<Row> checkedRows() { return allRows.stream().filter(r -> checked.contains(key(r.item()))).toList(); }
-
-        private void checkAll() {
-            List<Row> all = checkable();
-            boolean allTicked = !all.isEmpty() && all.stream().allMatch(r -> checked.contains(key(r.item())));
-            for (Row r : all) if (allTicked) checked.remove(key(r.item())); else checked.add(key(r.item()));
+        /** The rows the side panel's list, Author and Search let through; the counts, the banner and the selection. */
+        private void refilter() {
+            Set<String> keep = new HashSet<>();
+            for (Row r : selectedRows()) keep.add(key(r.item()));
+            String typed = searchField.getText();
+            authorBox.refill(allRows.stream().map(r -> authorOf(r.item())).toList());
+            List<Row> found = allRows.stream().filter(r -> authorBox.accepts(authorOf(r.item()))
+                && Mods.matches(typed, r.item().name(), r.item().type(), authorOf(r.item()), Theme.owner(r.item().repo()), r.item().description())).toList();
+            showSide(found);
+            String list = side.selected();
+            rows.clear();
+            for (Row r : found) if (inList(list, r)) rows.add(r);
+            rows.sort(order(sort));
             model.fireTableDataChanged();
+            int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();
+            Rows.versionWidth(table, rows.stream().anyMatch(r -> r.rank() == 0));
+            long have = allRows.stream().filter(r -> r.rank() != 2).count();
+            subtitle.setText(!loaded ? " " : PatchbayLauncher.t("Na liście: ", "Listed: ") + allRows.size()
+                + " · " + PatchbayLauncher.t("pobrane: ", "downloaded: ") + have
+                + " · " + PatchbayLauncher.t("aktualizacje: ", "updates: ") + updates
+                + " · " + (bitwig == null ? PatchbayLauncher.t("nie wykryto Bitwiga", "Bitwig not detected")
+                    : PatchbayLauncher.t("wykryty Bitwig ", "detected Bitwig ") + bitwig));
+
+            String select = System.getProperty("launcher.select"); // offline test: show this device's details
+            table.clearSelection();
+            int first = -1;
+            for (int r = 0; r < rows.size(); r++)
+                if (select != null ? rows.get(r).item().name().equals(select) : keep.contains(key(rows.get(r).item()))) {
+                    table.addRowSelectionInterval(r, r);
+                    if (first < 0) first = r;
+                }
+            if (first < 0 && !rows.isEmpty()) { first = 0; table.setRowSelectionInterval(0, 0); }
+            if (first >= 0) table.scrollRectToVisible(table.getCellRect(first, 0, true));
+            updateAllButton.setText(PatchbayLauncher.t("Aktualizuj wszystkie (", "Update all (") + updates + ")");
+            updateAllButton.setVisible(updates > 0);
+
+            // what is wrong, by reason; the banner goes once its list is the one shown
+            int[] kinds = new int[3];
+            int problems = 0;
+            for (Row r : allRows) { Problem p = problemOf(r); if (p != null) { kinds[p.kind()]++; problems++; } }
+            String[] reasons = { PatchbayLauncher.t("nieudana instalacja", "failed install"), PatchbayLauncher.t("wycofane przez autora", "withdrawn by the author"),
+                PatchbayLauncher.t("usunięte z repozytorium", "removed from the repository") };
+            List<String> why = new ArrayList<>();
+            for (int k = 0; k < kinds.length; k++) if (kinds[k] > 0) why.add(kinds[k] + " " + reasons[k]);
+            problemBar.show(problems, String.join(" · ", why));
+            problemRow.setVisible(problems > 0 && !list.equals(Rows.PROBLEMS));
+            showSelected();
             refreshButtons();
         }
 
+        /** The side panel: the smart lists with their counts for the rows Author and Search let through, then the device types (by name). */
+        private void showSide(List<Row> found) {
+            Map<String, Integer> count = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (Row r : found) count.merge(r.item().type(), 1, Integer::sum);
+            List<SidePanel.Entry> parts = new ArrayList<>();
+            for (Map.Entry<String, Integer> e : count.entrySet())
+                parts.add(new SidePanel.Entry(SidePanel.categoryKey(e.getKey()), e.getKey(), Categories.icon(Categories.deviceIcon(e.getKey()), categories.colour(e.getKey()), 20), e.getValue()));
+            side.show(Rows.smartLists(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW, SidePanel.FAVOURITES),
+                list -> (int) found.stream().filter(r -> inList(list, r)).count()), parts);
+        }
+
+        /** Right-click on a device: what can be done with the selected devices. */
+        private JPopupMenu rowMenu() {
+            JPopupMenu menu = Theme.menu();
+            List<Row> chosen = selectedRows();
+            if (chosen.isEmpty()) return menu;
+            int n = chosen.size();
+            List<Item> toInstall = chosen.stream().filter(r -> r.rank() == 2).map(Row::item).toList();
+            List<Item> toUpdate = chosen.stream().filter(r -> r.rank() == 0).map(Row::item).toList();
+            List<Item> mine = chosen.stream().filter(r -> r.rank() != 2).map(Row::item).toList();
+            List<Item> off = chosen.stream().filter(r -> r.rank() == 3).map(Row::item).toList();
+            List<Item> on = chosen.stream().filter(r -> r.rank() == 0 || r.rank() == 1).map(Row::item).toList();
+            if (!off.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Włącz", "Switch on"), off.size()), null, !busy, () -> switchDevices(off, true)));
+            if (!on.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Wyłącz", "Switch off"), on.size()), null, !busy, () -> switchDevices(on, false)));
+            if (!toUpdate.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.updateWord(), toUpdate.size()), null, !busy, () -> installItems(toUpdate)));
+            if (!toInstall.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.installWord(), toInstall.size()), null, !busy, () -> installItems(toInstall)));
+            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Odinstaluj", "Uninstall"), mine.size()), null, !busy, () -> removeDevices(mine)));
+            menu.addSeparator();
+            boolean starred = chosen.stream().allMatch(r -> favourites.contains(key(r.item())));
+            menu.add(Theme.item(starred ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites"), null, true, () -> {
+                for (Row r : chosen) { if (starred) favourites.remove(key(r.item())); else favourites.add(key(r.item())); }
+                I18n.remember("favouriteDevices", String.join(",", new java.util.TreeSet<>(favourites)));
+                refilter();
+            }));
+            if (n == 1) {
+                Row row = chosen.get(0);
+                menu.addSeparator();
+                menu.add(Theme.item(PatchbayLauncher.t("Strona projektu", "Project page"), null, true, () -> Platform.open("https://github.com/" + row.item().repo())));
+                if (row.rank() != 2) menu.add(Theme.item(PatchbayLauncher.t("Pokaż folder", "Show folder"), null, true, () -> Platform.open(folderOf(row.item()).toString())));
+            }
+            menu.addSeparator();
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj nazwę", "Copy name") : PatchbayLauncher.t("Kopiuj nazwy", "Copy names"), null, true,
+                () -> Rows.copy(String.join("\n", chosen.stream().map(r -> r.item().name()).toList()))));
+            return menu;
+        }
+
+        /** The bar over the list while two or more devices are selected: what can be done with all of them at once. */
         private void refreshButtons() {
-            List<Row> all = checkable();
-            List<Row> ticked = checkedRows();
-            int toGet = (int) ticked.stream().filter(Panel::downloadable).count();
-            List<Row> mine = ticked.stream().filter(r -> r.rank() != 2).toList();
-            boolean allTicked = !all.isEmpty() && all.stream().allMatch(r -> checked.contains(key(r.item())));
-            checkAllButton.setText(allTicked ? PatchbayLauncher.t("Odznacz wszystkie", "Untick all") : PatchbayLauncher.t("Zaznacz wszystkie", "Tick all"));
-            checkAllButton.setEnabled(!busy && !all.isEmpty());
-            installButton.setText(PatchbayLauncher.t("Pobierz zaznaczone (", "Download ticked (") + toGet + ")");
-            installButton.setEnabled(!busy && toGet > 0);
-            boolean allOff = !mine.isEmpty() && mine.stream().allMatch(r -> r.rank() == 3);
-            switchButton.setText(allOff ? PatchbayLauncher.t("Włącz", "Switch on") : PatchbayLauncher.t("Wyłącz", "Switch off"));
-            switchButton.setEnabled(!busy && !mine.isEmpty());
-            removeButton.setEnabled(!busy && !mine.isEmpty());
+            List<Row> chosen = selectedRows();
+            batchBar.removeAll();
+            if (chosen.size() >= 2) {
+                List<Item> toInstall = chosen.stream().filter(r -> r.rank() == 2).map(Row::item).toList();
+                List<Item> toUpdate = chosen.stream().filter(r -> r.rank() == 0).map(Row::item).toList();
+                List<Item> mine = chosen.stream().filter(r -> r.rank() != 2).map(Row::item).toList();
+                List<Item> off = chosen.stream().filter(r -> r.rank() == 3).map(Row::item).toList();
+                List<Item> on = chosen.stream().filter(r -> r.rank() == 0 || r.rank() == 1).map(Row::item).toList();
+                batchBar.add(Theme.label(PatchbayLauncher.t("Zaznaczone: {n}", "{n} selected").replace("{n}", String.valueOf(chosen.size())), Theme.medium(13f), Theme.TEXT));
+                if (!toInstall.isEmpty()) batchBar.add(Rows.small(Rows.installWord() + " (" + toInstall.size() + ")", "primary", !busy, () -> installItems(toInstall)));
+                if (!toUpdate.isEmpty()) batchBar.add(Rows.small(Rows.updateWord() + " (" + toUpdate.size() + ")", "primary", !busy, () -> installItems(toUpdate)));
+                if (!off.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Włącz", "Switch on"), "secondary", !busy, () -> switchDevices(off, true)));
+                if (!on.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Wyłącz", "Switch off"), "secondary", !busy, () -> switchDevices(on, false)));
+                if (!mine.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger", !busy, () -> removeDevices(mine)));
+            }
+            batchRow.setVisible(chosen.size() >= 2);
+            batchBar.revalidate();
+            batchBar.repaint();
+            updateAllButton.setEnabled(!busy);
+            selectAllButton.setEnabled(!rows.isEmpty());
             refreshButton.setEnabled(!busy);
             buildBox.setEnabled(!busy && buildBox.getItemCount() > 0);
+            table.repaint();
         }
 
         private void setBusy(boolean b, String text) {
             busy = b;
             status.setText(text == null || text.isEmpty() ? " " : text);
-            if (b) progress.run(); else progress.stop();
+            if (b) leds.run(); else leds.stop();
             refreshButtons();
         }
 
+        /** The side card: the device's panel, what it is, its switch and keys, what it does and where it comes from. */
         private void showSelected() {
             details.removeAll();
-            int r = table.getSelectedRow();
+            int r = table.getSelectionModel().getLeadSelectionIndex();
+            if (r < 0 || !table.isRowSelected(r)) r = table.getSelectedRow();
             JPanel col = new JPanel();
             col.setOpaque(false);
             col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
@@ -777,7 +819,8 @@ final class Devices {
                 details.repaint();
                 return;
             }
-            Item item = rows.get(r).item();
+            Row row = rows.get(r);
+            Item item = row.item();
             Theme.Picture preview = new Theme.Picture(282, 280);
             preview.setAlignmentX(LEFT_ALIGNMENT);
             preview.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Podgląd panelu: ", "Panel preview: ") + item.name());
@@ -786,47 +829,70 @@ final class Devices {
             JLabel type = Theme.label(item.type(), Theme.text(13f), categories.colour(item.type()));
             type.setIcon(Categories.icon(Categories.deviceIcon(item.type()), categories.colour(item.type()), 16));
             type.setIconTextGap(6);
-            type.setAlignmentX(LEFT_ALIGNMENT);
-            col.add(type);
+            col.add(Rows.left(type));
             col.add(Box.createVerticalStrut(4));
-            JLabel name = Theme.label(item.name(), Theme.bold(20f), Theme.TEXT);
-            name.setAlignmentX(LEFT_ALIGNMENT);
-            col.add(name);
+            col.add(Rows.left(Theme.label(item.name(), Theme.bold(20f), Theme.TEXT)));
+            col.add(Box.createVerticalStrut(2));
+            col.add(Rows.left(Theme.label(authorOf(item), Theme.text(13f), Theme.MUTED)));
+            col.add(Box.createVerticalStrut(12));
+
+            // the state, with the switch at the card's edge
+            Theme.Switch sw = null;
+            if (row.rank() != 2) {
+                sw = new Theme.Switch(row.rank() != 3, PatchbayLauncher.t("Włącz albo wyłącz to urządzenie", "Switch this device on or off"),
+                    on -> { switchDevices(List.of(item), on); SwingUtilities.invokeLater(this::showSelected); });
+                sw.setEnabled(!busy);
+            }
+            col.add(Rows.stateLine(versionLine(row), stateOf(row), sw));
             col.add(Box.createVerticalStrut(10));
+            List<JButton> keys = new ArrayList<>();
+            if (row.rank() == 0) keys.add(Rows.small(Rows.updateWord(), "primary", !busy, () -> installItems(List.of(item))));
+            if (row.rank() == 2) keys.add(Rows.small(Rows.installWord(), "primary", !busy, () -> installItems(List.of(item))));
+            if (row.rank() != 2) keys.add(Rows.small(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger", !busy, () -> removeDevices(List.of(item))));
+            col.add(Rows.line(Rows.keys(keys)));
+            col.add(Box.createVerticalStrut(14));
+
+            Problem problem = problemOf(row);
+            if (problem != null && problem.kind() == FAILED) {
+                col.add(Rows.left(Theme.wrapped(problem.text(), 226, Theme.FAULT_TEXT, 13f)));
+                col.add(Box.createVerticalStrut(12));
+            }
             String why = pulledReason(item);
             if (why != null || isLeftover(item)) {
                 col.add(Theme.goneNote(why != null, why, PatchbayLauncher.t("To urządzenie", "This device"), 210));
                 col.add(Box.createVerticalStrut(12));
             }
             if (!item.description().isEmpty()) {
-                JLabel d = Theme.wrapped(item.description(), 226, Theme.SOFT, 14f);
-                d.setAlignmentX(LEFT_ALIGNMENT);
-                col.add(d);
-                col.add(Box.createVerticalStrut(12));
+                col.add(Rows.left(Theme.wrapped(item.description(), 226, Theme.SOFT, 14f)));
+                col.add(Box.createVerticalStrut(10));
             }
-            JPanel facts = Theme.facts(new String[][] {
-                { PatchbayLauncher.t("Autor", "Author"), authorOf(item) },
-                { PatchbayLauncher.t("Rozmiar", "Size"), Math.max(1, item.size() / 1024) + " KB" },
-                { PatchbayLauncher.t("Wersja plików", "Build"), item.build().isEmpty() ? PatchbayLauncher.t("wszystkie", "all") : item.build(), "mono" },
-                { PatchbayLauncher.t("Źródło", "Source"), item.repo() } });
-            facts.setAlignmentX(LEFT_ALIGNMENT);
-            facts.setMaximumSize(new Dimension(Integer.MAX_VALUE, facts.getPreferredSize().height));
-            col.add(facts);
-            JComponent links = Theme.links(Sources.links(item.repo(), "device", item.fileName()));
-            if (links != null) {
-                col.add(Box.createVerticalStrut(14));
-                col.add(links);
+            List<JButton> links = new ArrayList<>();
+            links.add(Rows.small(PatchbayLauncher.t("Strona projektu", "Project page"), "secondary", true, () -> Platform.open("https://github.com/" + item.repo())));
+            links.add(Rows.small(PatchbayLauncher.t("Pokaż folder", "Show folder"), "secondary", true, () -> {
+                Path folder = row.rank() == 2 ? root() : folderOf(item);
+                try { Files.createDirectories(folder); } catch (Exception ignored) { }
+                Platform.open(folder.toString());
+            }));
+            col.add(Rows.line(Rows.keys(links)));
+            col.add(Box.createVerticalStrut(14));
+
+            // compatibility: the build this file belongs to against the Bitwig found on this computer
+            List<String[]> facts = new ArrayList<>();
+            facts.add(new String[] { PatchbayLauncher.t("Zbudowany dla", "Built for"),
+                item.build().isEmpty() ? PatchbayLauncher.t("wszystkie", "all") : item.build().replace("Bitwig-", "Bitwig "), "mono" });
+            if (bitwig != null) facts.add(new String[] { PatchbayLauncher.t("Twój Bitwig", "Your Bitwig"), bitwig, "mono" });
+            facts.add(new String[] { PatchbayLauncher.t("Rozmiar", "Size"), Math.max(1, item.size() / 1024) + " KB" });
+            facts.add(new String[] { PatchbayLauncher.t("Źródło", "Source"), item.repo() });
+            col.add(Rows.line(Theme.facts(facts.toArray(new String[0][]))));
+            if (bitwig != null && !item.build().isEmpty()) {
+                Set<String> builds = new TreeSet<>();
+                for (Item i : items) if (!i.build().isEmpty()) builds.add(i.build());
+                if (!item.build().equals(pickBuild(builds, bitwig))) {
+                    col.add(Box.createVerticalStrut(10));
+                    col.add(Rows.left(Theme.wrapped(PatchbayLauncher.t("Ta wersja plików jest dla innego Bitwiga niż Twój.", "This build is for another Bitwig than yours."), 226, Theme.FAULT_TEXT, 13f)));
+                }
             }
-            details.add(Theme.scrolling(col), BorderLayout.CENTER); // a tall preview or a short window: the details scroll, the buttons stay
-            JButton page = Theme.button(PatchbayLauncher.t("Strona projektu", "Project page"), "secondary");
-            page.addActionListener(e -> {
-                Platform.open("https://github.com/" + item.repo());
-            });
-            JPanel south = new JPanel(new GridLayout(0, 1, 0, 8));
-            south.setOpaque(false);
-            south.setBorder(new EmptyBorder(12, 0, 0, 0));
-            south.add(page);
-            details.add(south, BorderLayout.SOUTH);
+            details.add(Theme.scrolling(col), BorderLayout.CENTER);
             details.revalidate();
             details.repaint();
 
@@ -882,42 +948,14 @@ final class Devices {
             return chosen.size() + PatchbayLauncher.t(" urządzeń: ", " devices: ") + String.join(", ", names) + (chosen.size() > 8 ? ", …" : "");
         }
 
-        /** Switches devices on or off; one already in that state is left as it is. */
-        /** The reason its author withdrew the device, or null when it isn't withdrawn. */
-        private String pulledReason(Item i) { return withdrawn.get(i.repo() + " " + i.fileName()); }
-
-        /** Whether the Show choice lets a row through: all, new, or removed / withdrawn. */
-        private boolean shows(Row r, int show) {
-            boolean gone = isLeftover(r.item()) || pulledReason(r.item()) != null;
-            return switch (show) {
-                case 1 -> r.rank() == 2 && !gone;
-                case 2 -> gone;
-                default -> true;
-            };
-        }
-
-        /**
-         * The Show choice kept; the old one ("devicesShow": All, Downloaded, Switched off, New, Removed) moves over
-         * once, Downloaded and Switched off becoming the ON and OFF keys.
-         */
-        private int savedShow() {
-            try { return Math.max(0, Math.min(2, Integer.parseInt(String.valueOf(I18n.setting("devicesShown"))))); } catch (RuntimeException none) { }
-            int old;
-            try { old = Integer.parseInt(String.valueOf(I18n.setting("devicesShow"))); } catch (RuntimeException none) { return 0; }
-            if (old == 1 || old == 2) onOff.set(old == 1, old == 2);
-            int now = old == 3 ? 1 : old == 4 ? 2 : 0;
-            I18n.remember("devicesShown", String.valueOf(now));
-            return now;
-        }
-
         /**
          * Once per device: downloaded, switched-on devices their author withdrew are offered to be switched
          * off (with the reason); devices removed from their repository get one notice.
          */
         private void askAboutGone() {
             Set<String> asked = new HashSet<>(List.of(String.valueOf(I18n.setting("devicesGoneSeen")).split(",")));
-            List<Item> pulled = rows.stream().filter(r -> (r.rank() == 0 || r.rank() == 1) && pulledReason(r.item()) != null && !asked.contains(key(r.item()))).map(Row::item).toList();
-            List<Item> fresh = rows.stream().filter(r -> isLeftover(r.item()) && pulledReason(r.item()) == null && !asked.contains(key(r.item()))).map(Row::item).toList();
+            List<Item> pulled = allRows.stream().filter(r -> (r.rank() == 0 || r.rank() == 1) && pulledReason(r.item()) != null && !asked.contains(key(r.item()))).map(Row::item).toList();
+            List<Item> fresh = allRows.stream().filter(r -> isLeftover(r.item()) && pulledReason(r.item()) == null && !asked.contains(key(r.item()))).map(Row::item).toList();
             if (pulled.isEmpty() && fresh.isEmpty()) return;
             for (Item i : pulled) asked.add(key(i));
             for (Item i : fresh) asked.add(key(i));
@@ -939,11 +977,11 @@ final class Devices {
             if (pick == 0) switchDevices(pulled, false);
         }
 
+        /** Switches devices on or off; one already in that state is left as it is. */
         private void switchDevices(List<Item> chosen, boolean on) {
             if (chosen.isEmpty() || !bitwigClosed()) return;
             try {
                 for (Item item : chosen) if ((rank(item) == 3) == on) setOn(item, on);
-                for (Item item : chosen) checked.remove(key(item));
                 status.setText((on ? PatchbayLauncher.t("Włączono: ", "Switched on: ") : PatchbayLauncher.t("Wyłączono: ", "Switched off: ")) + named(chosen));
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
@@ -960,8 +998,7 @@ final class Devices {
             if (JOptionPane.showOptionDialog(this, Theme.message(question), "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[] { remove, cancel }, cancel) != 0) return;
             try {
-                for (Item item : chosen) Devices.remove(item);
-                for (Item item : chosen) checked.remove(key(item));
+                for (Item item : chosen) { Devices.remove(item); failed.remove(key(item)); }
                 register(foldersFor(visible(items, build())));
                 status.setText(PatchbayLauncher.t("Odinstalowano: ", "Uninstalled: ") + named(chosen));
             } catch (IOException ex) {
@@ -970,25 +1007,28 @@ final class Devices {
             rebuild();
         }
 
-        private void installChecked() {
-            List<Item> picks = checkedRows().stream().filter(Panel::downloadable).map(Row::item).toList();
-            if (picks.isEmpty()) return;
+        /** Downloads these devices (new ones, or ones whose repository has another version) and puts their folders on Patchbay's list. */
+        private void installItems(List<Item> picks) {
+            if (picks.isEmpty() || busy) return;
             if (!bitwigClosed()) return;
             List<Item> shown = visible(items, build());
             setBusy(true, "");
+            java.util.concurrent.atomic.AtomicReference<Item> current = new java.util.concurrent.atomic.AtomicReference<>(); // the one being downloaded, for Problems when it fails
             new Thread(() -> {
                 try {
                     for (int n = 1; n <= picks.size(); n++) {
                         Item item = picks.get(n - 1);
                         int at = n;
+                        current.set(item);
                         SwingUtilities.invokeLater(() -> {
                             status.setText(PatchbayLauncher.t("Pobieranie: ", "Downloading: ") + item.name());
-                            progress.count(at, picks.size());
+                            leds.count(at, picks.size());
                         });
                         download(item, (i, target) -> PatchbayLauncher.download(rawUrl(i.repo(), i.path()), target, null));
                     }
                     register(foldersFor(shown));
                     SwingUtilities.invokeLater(() -> {
+                        for (Item i : picks) failed.remove(key(i));
                         setBusy(false, PatchbayLauncher.t(
                             "Gotowe. W Patchbay włącz „Framework: Nitro Devices” i kliknij Load.",
                             "Done. In Patchbay tick \"Framework: Nitro Devices\" and click Load."));
@@ -996,6 +1036,7 @@ final class Devices {
                     });
                 } catch (Exception ex) {
                     SwingUtilities.invokeLater(() -> {
+                        if (current.get() != null) failed.put(key(current.get()), String.valueOf(ex.getMessage()));
                         setBusy(false, "");
                         rebuild();
                         JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);

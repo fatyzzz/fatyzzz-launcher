@@ -39,20 +39,34 @@ public final class Theme {
 
     static boolean light() { return light; }
 
+    /**
+     * Dark is drawn as a rack unit: a black faceplate, engraved keys, one amber lamp colour for what is on or chosen,
+     * and red only for what removes. Light keeps the flat look.
+     */
+    static boolean rack() { return false; } // 0.9.8's rack look gave way to Minimal Dark; its drawing code is unused
+
+    /** Corner arc of a control: a full pill in dark (Minimal Dark), the given small corner in light. */
+    static int pill(int height, int lightArc) { return light ? lightArc : height; }
+    /** Corner arc of cards and panels: 14 in dark, the given corner in light. */
+    static int soft(int lightArc) { return light ? lightArc : 14; }
+    /** Labels in capitals in light; sentence case in dark. */
+    static String caps(String s) { return light ? s.toUpperCase(Locale.ROOT) : s; }
+
     /** The user's choice, kept in the launcher's settings: "light" or dark (the default). */
     static boolean lightChosen() { return "light".equals(I18n.setting("appearance")); }
 
     static void palette(boolean lightMode) {
         light = lightMode;
         if (!lightMode) {
-            TITLE = new Color(0x121212); FRAME = new Color(0x1C1C1C); HEAD = new Color(0x242424);
-            WELL = new Color(0x161616); LINE = new Color(0x3A3A3A); HAIR = new Color(0x2A2A2A);
-            TEXT = new Color(0xEDEDED); STRONG = Color.WHITE; SOFT = new Color(0xCFCFCF); MUTED = new Color(0x909090); DIM = new Color(0x5C5C5C);
-            FAULT = new Color(0xFF4A3D); FAULT_TEXT = new Color(0xFF7A70); DANGER_HOVER = new Color(0x2A1614); DISABLED = new Color(0x1C1C1C);
-            ACCENT = new Color(0xFF6A1A); ACCENT_INK = new Color(0x161616); ACCENT_SEL = new Color(0x2E2017); ACCENT_SOFT = new Color(0xFFA36B);
-            START = new Color(0xFF6A1A); START_INK = new Color(0x161616);
-            BADGE = new Color(0xFF4A3D); UPDATE = new Color(0xFF6A1A);
-            CONTROL = new Color(0x2A2A2A); CONTROL_HOVER = new Color(0x333333); EDGE = new Color(0x3A3A3A); NAV_ON = new Color(0x2A2A2A);
+            // Minimal Dark: near-black greys, white text, one orange accent
+            TITLE = new Color(0x101010); FRAME = new Color(0x161616); HEAD = new Color(0x1D1D1D);
+            WELL = new Color(0x121212); LINE = new Color(0x2A2A2A); HAIR = new Color(0x1E1E1E);
+            TEXT = new Color(0xD9D9D9); STRONG = new Color(0xF5F5F5); SOFT = new Color(0xBDBDBD); MUTED = new Color(0x8A8A8A); DIM = new Color(0x4E4E4E);
+            FAULT = new Color(0xFF453A); FAULT_TEXT = new Color(0xFF6A60); DANGER_HOVER = new Color(0x3A1A18); DISABLED = new Color(0x1D1D1D);
+            ACCENT = new Color(0xFF5F1F); ACCENT_INK = new Color(0x101010); ACCENT_SEL = new Color(0x4A2414); ACCENT_SOFT = new Color(0xFF8A55);
+            START = new Color(0xFF5F1F); START_INK = new Color(0x101010);
+            BADGE = new Color(0xFF453A); UPDATE = new Color(0xFF5F1F);
+            CONTROL = new Color(0x242424); CONTROL_HOVER = new Color(0x2E2E2E); EDGE = new Color(0x0A0A0A); NAV_ON = new Color(0x242424);
         } else {
             TITLE = new Color(0xFBFBF9); FRAME = new Color(0xFFFFFF); HEAD = new Color(0xF1F1EE);
             WELL = new Color(0xF4F4F1); LINE = new Color(0xCFCFC9); HAIR = new Color(0xE6E6E1);
@@ -65,16 +79,22 @@ public final class Theme {
         }
     }
 
+    /** Printed key and legend lettering: the font a step smaller and semibold, tracked out; drawn in capitals. */
+    static Font engraved(Font f) {
+        Font base = semibold != null ? semibold.deriveFont(Math.max(10f, f.getSize2D() - 1.5f)) : f.deriveFont(Font.BOLD, Math.max(10f, f.getSize2D() - 1.5f));
+        return base.deriveFont(java.util.Map.of(java.awt.font.TextAttribute.TRACKING, 0.06f));
+    }
+
     /** A colour for HTML in labels. */
     static String hex(Color c) { return String.format("#%06X", c.getRGB() & 0xFFFFFF); }
 
     private static Font regular, medium, semibold, mono;
 
-    /** Loads the bundled fonts (Inter, JetBrains Mono); without them the system's faces stand in. */
+    /** Loads the bundled fonts (Lato, JetBrains Mono); without them the system's faces stand in. */
     static void loadFonts() {
-        regular = font("/fonts/Inter-Regular.ttf");
-        medium = font("/fonts/Inter-Medium.ttf");
-        semibold = font("/fonts/Inter-SemiBold.ttf");
+        regular = font("/fonts/Lato-Regular.ttf");
+        medium = font("/fonts/Lato-Medium.ttf");
+        semibold = font("/fonts/Lato-Semibold.ttf");
         mono = font("/fonts/JetBrainsMonoNL-Regular.ttf");
     }
 
@@ -121,24 +141,110 @@ public final class Theme {
         Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
             if (!(e instanceof java.awt.event.MouseEvent m) || !m.isPopupTrigger()
                 || !(m.getComponent() instanceof javax.swing.text.JTextComponent t) || !t.isShowing()) return;
-            JPopupMenu menu = new JPopupMenu();
             boolean editable = t.isEditable() && t.isEnabled();
             boolean selected = t.getSelectionStart() != t.getSelectionEnd();
-            JMenuItem cut = new JMenuItem(PatchbayLauncher.t("Wytnij", "Cut"));
-            cut.setEnabled(editable && selected);
-            cut.addActionListener(a -> t.cut());
-            JMenuItem copy = new JMenuItem(PatchbayLauncher.t("Kopiuj", "Copy"));
-            copy.setEnabled(selected);
-            copy.addActionListener(a -> t.copy());
-            JMenuItem paste = new JMenuItem(PatchbayLauncher.t("Wklej", "Paste"));
-            paste.setEnabled(editable);
-            paste.addActionListener(a -> t.paste());
-            JMenuItem all = new JMenuItem(PatchbayLauncher.t("Zaznacz wszystko", "Select all"));
-            all.addActionListener(a -> { t.requestFocusInWindow(); t.selectAll(); });
-            menu.add(cut); menu.add(copy); menu.add(paste); menu.addSeparator(); menu.add(all);
+            String cmd = Platform.MAC ? "⌘" : "Ctrl+";
+            JPopupMenu menu = menu();
+            menu.add(item(PatchbayLauncher.t("Wytnij", "Cut"), cmd + "X", editable && selected, t::cut));
+            menu.add(item(PatchbayLauncher.t("Kopiuj", "Copy"), cmd + "C", selected, t::copy));
+            menu.add(item(PatchbayLauncher.t("Wklej", "Paste"), cmd + "V", editable, t::paste));
+            menu.addSeparator();
+            menu.add(item(PatchbayLauncher.t("Zaznacz wszystko", "Select all"), cmd + "A", true, () -> { t.requestFocusInWindow(); t.selectAll(); }));
             menu.show(t, m.getX(), m.getY());
             m.consume();
         }, AWTEvent.MOUSE_EVENT_MASK);
+    }
+
+    /** Every right-click menu of the launcher: a small dark panel in Bitwig's menu look (a light one in light mode). */
+    static JPopupMenu menu() {
+        Color bg = light() ? FRAME : new Color(0x262626), edge = light() ? EDGE : new Color(0x3A3A3A);
+        JPopupMenu menu = new JPopupMenu() {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(bg);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                g2.setColor(edge);
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 8, 8);
+                g2.dispose();
+            }
+            @Override public void addSeparator() {
+                add(new JComponent() {
+                    @Override public Dimension getPreferredSize() { return new Dimension(10, 9); }
+                    @Override protected void paintComponent(Graphics g) { g.setColor(edge); g.fillRect(8, 4, getWidth() - 16, 1); }
+                });
+            }
+        };
+        menu.setOpaque(false);
+        menu.setBorder(new EmptyBorder(4, 4, 4, 4));
+        return menu;
+    }
+
+    /** A menu's line: the words, a shortcut hint at the right (may be null), greyed when it cannot be used now. */
+    static JMenuItem item(String words, String hint, boolean enabled, Runnable action) {
+        JMenuItem item = new MenuLine(words, hint, null);
+        item.setEnabled(enabled);
+        item.addActionListener(e -> action.run());
+        return item;
+    }
+
+    /** A menu's line that is on or off: a tick in front while on; the menu closes and changed gets the new state. */
+    static JMenuItem tick(String words, boolean on, Consumer<Boolean> changed) {
+        JMenuItem item = new MenuLine(words, null, on);
+        item.addActionListener(e -> changed.accept(!on));
+        return item;
+    }
+
+    /** A line that opens a further menu of these lines. */
+    static JMenu submenu(String words, JMenuItem... lines) {
+        JMenu sub = new JMenu(words) {
+            @Override public Dimension getPreferredSize() { return MenuLine.size(this, getText(), "›"); }
+            @Override protected void paintComponent(Graphics g) { MenuLine.paint(g, this, getText(), "›", null, isSelected()); }
+        };
+        sub.getPopupMenu().setBorder(new javax.swing.border.CompoundBorder(BorderFactory.createLineBorder(light() ? EDGE : new Color(0x3A3A3A)), new EmptyBorder(3, 3, 3, 3)));
+        sub.getPopupMenu().setBackground(light() ? FRAME : new Color(0x262626));
+        sub.setBorder(null);
+        sub.setOpaque(false);
+        for (JMenuItem line : lines) sub.add(line);
+        return sub;
+    }
+
+    private static final class MenuLine extends JMenuItem {
+        private final String hint;
+        private final Boolean on;
+
+        MenuLine(String words, String hint, Boolean on) { super(words); this.hint = hint; this.on = on; }
+
+        static Dimension size(JComponent c, String words, String hint) {
+            FontMetrics fm = c.getFontMetrics(text(13f));
+            return new Dimension(28 + fm.stringWidth(words) + (hint == null ? 0 : 28 + fm.stringWidth(hint)) + 14, 24);
+        }
+
+        static void paint(Graphics g, JComponent c, String words, String hint, Boolean on, boolean lit) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            int w = c.getWidth(), h = c.getHeight();
+            lit &= c.isEnabled();
+            if (lit) { g2.setColor(ACCENT); g2.fillRoundRect(0, 0, w, h, 6, 6); }
+            g2.setFont(text(13f));
+            FontMetrics fm = g2.getFontMetrics();
+            int base = (h + fm.getAscent() - fm.getDescent()) / 2;
+            g2.setColor(!c.isEnabled() ? DIM : lit ? ACCENT_INK : TEXT);
+            if (Boolean.TRUE.equals(on)) {
+                g2.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawPolyline(new int[] { 9, 13, 20 }, new int[] { h / 2, h / 2 + 4, h / 2 - 4 }, 3);
+            }
+            g2.drawString(words, 28, base);
+            if (hint != null) {
+                if (!lit && c.isEnabled()) g2.setColor(MUTED);
+                g2.drawString(hint, w - 12 - fm.stringWidth(hint), base);
+            }
+            g2.dispose();
+        }
+
+        @Override public Dimension getPreferredSize() { return size(this, getText(), hint); }
+        @Override protected void paintComponent(Graphics g) { paint(g, this, getText(), hint, on, isArmed()); }
     }
 
     /** Sets the look before any window is built. */
@@ -177,11 +283,11 @@ public final class Theme {
         put(d, WELL, "Panel.background", "OptionPane.background", "Viewport.background", "ScrollPane.background",
             "Table.background", "SplitPane.background", "CheckBox.background", "TextArea.background", "EditorPane.background", "ProgressBar.background");
         put(d, TEXT, "Label.foreground", "Panel.foreground", "OptionPane.messageForeground", "Table.foreground", "CheckBox.foreground",
-            "TextField.foreground", "TextArea.foreground", "ComboBox.foreground", "Button.foreground", "TextField.caretForeground",
+            "TextField.foreground", "PasswordField.foreground", "PasswordField.caretForeground", "TextArea.foreground", "ComboBox.foreground", "Button.foreground", "TextField.caretForeground",
             "ComboBox.selectionForeground", "Table.selectionForeground", "List.foreground", "List.selectionForeground", "ToolTip.foreground", "EditorPane.foreground");
-        put(d, ACCENT_SEL, "Table.selectionBackground", "ComboBox.selectionBackground", "List.selectionBackground", "TextField.selectionBackground");
+        put(d, ACCENT_SEL, "Table.selectionBackground", "ComboBox.selectionBackground", "List.selectionBackground", "TextField.selectionBackground", "PasswordField.selectionBackground");
         put(d, CONTROL, "ComboBox.background", "ComboBox.buttonBackground", "List.background", "ToolTip.background");
-        put(d, TITLE, "TextField.background", "TextField.inactiveBackground");
+        put(d, TITLE, "TextField.background", "TextField.inactiveBackground", "PasswordField.background", "PasswordField.inactiveBackground");
         put(d, MUTED, "Label.disabledForeground", "ComboBox.disabledForeground", "TextField.inactiveForeground");
         put(d, HAIR, "Table.gridColor", "SplitPane.dividerFocusColor", "Separator.foreground");
         put(d, ACCENT, "ProgressBar.foreground", "ProgressBar.selectionBackground");
@@ -190,6 +296,7 @@ public final class Theme {
         d.put("ProgressBar.selectionForeground", new ColorUIResource(ACCENT_INK));
         d.put("ComboBox.border", BorderFactory.createEmptyBorder(4, 8, 4, 4));
         d.put("TextField.border", new Round(4, LINE, new Insets(7, 10, 7, 10)));
+        d.put("PasswordField.border", d.get("TextField.border"));
         d.put("ToolTip.border", BorderFactory.createEmptyBorder(6, 8, 6, 8));
         d.put("ScrollPane.border", BorderFactory.createEmptyBorder());
         d.put("SplitPane.border", BorderFactory.createEmptyBorder());
@@ -240,6 +347,13 @@ public final class Theme {
             int h = k.equals("nav") ? 30 : 32;
             if (Boolean.TRUE.equals(c.getClientProperty("small"))) h = 28;
             int w = d.width + (c.getClientProperty("badge") instanceof Integer n && n > 0 ? 26 : 0);
+            if (rack() && !k.equals("plain")) {
+                AbstractButton b = (AbstractButton) c;
+                String text = b.getText() == null ? "" : b.getText();
+                w += c.getFontMetrics(engraved(b.getFont())).stringWidth(text.toUpperCase(Locale.ROOT)) - c.getFontMetrics(b.getFont()).stringWidth(text);
+                if (k.equals("start")) { w += 18; h = 40; }
+                else if (h == 32) h = 34;
+            }
             return new Dimension(w, h);
         }
 
@@ -249,32 +363,34 @@ public final class Theme {
             String k = kind(b);
             if (k.equals("plain")) return;
             boolean on = Boolean.TRUE.equals(b.getClientProperty("current"));
-            if (!light) { paintFlat(g, b, k, on); super.paint(g, c); return; }
+            if (rack()) { paintKey(g, b, k, on); super.paint(g, c); return; }
             Color bg = switch (k) {
                 case "primary" -> !b.isEnabled() ? CONTROL : m.isPressed() ? ACCENT.darker() : m.isRollover() ? ACCENT.brighter() : ACCENT;
                 case "start" -> !b.isEnabled() ? CONTROL : m.isPressed() ? START.darker() : m.isRollover() ? START.brighter() : START;
                 case "nav" -> on ? NAV_ON : m.isRollover() ? FRAME : null;
-                case "danger" -> !b.isEnabled() ? DISABLED : m.isRollover() ? DANGER_HOVER : null;
+                case "link" -> null; // words alone, brighter under the pointer
+                case "danger" -> !b.isEnabled() ? DISABLED : m.isRollover() ? DANGER_HOVER : light ? null : CONTROL;
                 default -> !b.isEnabled() ? DISABLED : m.isPressed() ? LINE : m.isRollover() ? CONTROL_HOVER : CONTROL;
             };
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             if (bg != null) {
                 g2.setColor(bg);
-                g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), k.equals("nav") ? 6 : 8, k.equals("nav") ? 6 : 8);
+                int arc = pill(c.getHeight(), k.equals("nav") ? 6 : 8);
+                g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), arc, arc);
             }
-            if (k.equals("secondary") && b.isEnabled()) {
+            if (light && k.equals("secondary") && b.isEnabled()) {
                 g2.setColor(LINE);
                 g2.drawRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 8, 8);
             }
-            if (k.equals("danger") && b.isEnabled()) {
+            if (light && k.equals("danger") && b.isEnabled()) {
                 g2.setColor(FAULT);
                 g2.drawRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 8, 8);
             }
             if (b.isFocusOwner()) {
                 g2.setColor(ACCENT);
                 g2.setStroke(new BasicStroke(2f));
-                g2.drawRoundRect(1, 1, c.getWidth() - 3, c.getHeight() - 3, 6, 6);
+                g2.drawRoundRect(1, 1, c.getWidth() - 3, c.getHeight() - 3, pill(c.getHeight() - 3, 6), pill(c.getHeight() - 3, 6));
             }
             if (c.getClientProperty("badge") instanceof Integer n && n > 0) {
                 String s = String.valueOf(n);
@@ -291,35 +407,56 @@ public final class Theme {
         }
 
         /**
-         * Dark: a flat graphite control with a hairline and small corners; the chosen tab is lifted with a orange line
-         * under it, the main action (Install) is outlined in orange and Start is filled with it.
+         * A rack key: a dark cap lit from above (a light top edge, a black edge and a short shadow under it), pressed in
+         * while held; the chosen tab sits pressed in with an amber ring; Start carries a lit lamp.
          */
-        private static void paintFlat(Graphics g, AbstractButton b, String k, boolean on) {
+        private static void paintKey(Graphics g, AbstractButton b, String k, boolean on) {
             ButtonModel m = b.getModel();
             int w = b.getWidth(), h = b.getHeight();
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            Color bg, line;
-            switch (k) {
-                case "start" -> { bg = !b.isEnabled() ? CONTROL : m.isPressed() ? ACCENT.darker() : m.isRollover() ? ACCENT_SOFT : ACCENT; line = null; }
-                case "nav" -> { bg = on ? NAV_ON : m.isRollover() ? HEAD : null; line = null; }
-                case "primary" -> { bg = !b.isEnabled() ? DISABLED : m.isRollover() ? ACCENT_SEL : CONTROL; line = b.isEnabled() ? ACCENT : HAIR; }
-                case "danger" -> { bg = !b.isEnabled() ? DISABLED : m.isRollover() ? DANGER_HOVER : CONTROL; line = b.isEnabled() ? LINE : HAIR; }
-                default -> { bg = !b.isEnabled() ? DISABLED : m.isPressed() ? HEAD : m.isRollover() ? CONTROL_HOVER : CONTROL; line = b.isEnabled() ? LINE : HAIR; }
+            boolean in = on || (m.isPressed() && m.isArmed());
+            boolean lifted = !in && b.isEnabled();
+            Color top = !b.isEnabled() ? new Color(0x1C1D1F) : in ? new Color(0x161718) : m.isRollover() ? new Color(0x36383C) : new Color(0x2C2E31);
+            Color bottom = !b.isEnabled() ? new Color(0x18191B) : in ? new Color(0x111213) : m.isRollover() ? new Color(0x232427) : new Color(0x1B1C1E);
+            if (k.equals("start") && b.isEnabled() && !in) { top = top.brighter(); bottom = new Color(0x232427); }
+            g2.setPaint(new GradientPaint(0, 0, top, 0, h - 2, bottom));
+            g2.fillRoundRect(0, 0, w, h - 2, 6, 6);
+            g2.setColor(new Color(0x050505));
+            g2.drawRoundRect(0, 0, w - 1, h - 3, 6, 6);
+            if (lifted) {
+                g2.setColor(new Color(255, 255, 255, 36)); // the light edge on top
+                g2.drawLine(3, 1, w - 4, 1);
+                g2.setColor(new Color(0, 0, 0, 200)); // the short shadow under the cap
+                g2.drawLine(2, h - 2, w - 3, h - 2);
+                g2.drawLine(3, h - 1, w - 4, h - 1);
+            } else if (in) {
+                g2.setColor(new Color(0, 0, 0, 160));
+                g2.drawLine(2, 1, w - 3, 1);
             }
-            if (bg != null) { g2.setColor(bg); g2.fillRoundRect(0, 0, w, h, 6, 6); }
-            if (line != null) { g2.setColor(line); g2.drawRoundRect(0, 0, w - 1, h - 1, 6, 6); }
-            if (k.equals("nav") && on) { g2.setColor(ACCENT); g2.fillRect(0, h - 2, w, 2); }
+            if (on || (k.equals("primary") && b.isEnabled())) {
+                g2.setColor(new Color(ACCENT.getRed(), ACCENT.getGreen(), ACCENT.getBlue(), on ? 110 : 120));
+                g2.drawRoundRect(1, 1, w - 3, h - 5, 5, 5);
+            }
+            if (k.equals("start")) { // the lamp
+                int d = 9, x = 16, y = (h - 2 - d) / 2;
+                if (b.isEnabled()) {
+                    g2.setColor(new Color(ACCENT.getRed(), ACCENT.getGreen(), ACCENT.getBlue(), 60));
+                    g2.fillOval(x - 4, y - 4, d + 8, d + 8);
+                    g2.setColor(ACCENT);
+                } else g2.setColor(new Color(0x2A2B2D));
+                g2.fillOval(x, y, d, d);
+            }
             if (b.isFocusOwner()) {
                 g2.setColor(ACCENT);
                 g2.setStroke(new BasicStroke(2f));
-                g2.drawRoundRect(1, 1, w - 3, h - 3, 5, 5);
+                g2.drawRoundRect(1, 1, w - 3, h - 5, 5, 5);
             }
             if (b.getClientProperty("badge") instanceof Integer n && n > 0) {
                 String s = String.valueOf(n);
                 g2.setFont(bold(11f));
                 FontMetrics fm = g2.getFontMetrics();
-                int bw = Math.max(18, fm.stringWidth(s) + 10), x = w - bw - 12, y = (h - 18) / 2;
+                int bw = Math.max(18, fm.stringWidth(s) + 10), x = w - bw - 10, y = (h - 2 - 18) / 2;
                 g2.setColor(BADGE);
                 g2.fillRoundRect(x, y, bw, 18, 18, 18);
                 g2.setColor(Color.WHITE);
@@ -331,13 +468,20 @@ public final class Theme {
         @Override protected void paintText(Graphics g, AbstractButton b, Rectangle r, String text) {
             String k = kind(b);
             boolean on = Boolean.TRUE.equals(b.getClientProperty("current"));
-            if (!light && b.isEnabled() && k.equals("primary")) { // outlined in orange, orange words
+            if (rack()) {
+                Color fg = !b.isEnabled() ? DIM : on || k.equals("primary") ? ACCENT : k.equals("danger") ? FAULT : k.equals("start") ? STRONG : SOFT;
                 Graphics2D g2 = (Graphics2D) g;
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                g2.setColor(ACCENT);
+                g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON); // even tracking
+                g2.setColor(fg);
+                g2.setFont(engraved(b.getFont()));
                 FontMetrics fm = g2.getFontMetrics();
-                int shift = b.getClientProperty("badge") instanceof Integer n && n > 0 ? -13 : 0;
-                BasicGraphicsUtils.drawStringUnderlineCharAt(b, g2, text, -1, r.x + shift, r.y + fm.getAscent());
+                String up = text.toUpperCase(Locale.ROOT);
+                int shift = b.getClientProperty("badge") instanceof Integer n && n > 0 ? -13 : k.equals("start") ? 9 : 0;
+                int x = r.x + (r.width - fm.stringWidth(up)) / 2 + shift;
+                if (b.getIcon() != null) x = iconStart(b, fm.stringWidth(up)) + b.getIcon().getIconWidth() + b.getIconTextGap();
+                int y = (b.getHeight() - 2 + fm.getAscent() - fm.getDescent()) / 2;
+                g2.drawString(up, x, y);
                 return;
             }
             Color fg = !b.isEnabled() ? DIM : switch (k) {
@@ -345,6 +489,7 @@ public final class Theme {
                 case "start" -> START_INK;
                 case "nav" -> on ? STRONG : SOFT;
                 case "danger" -> FAULT_TEXT;
+                case "link" -> b.getModel().isRollover() ? TEXT : MUTED;
                 default -> TEXT;
             };
             Graphics2D g2 = (Graphics2D) g;
@@ -357,6 +502,21 @@ public final class Theme {
         }
 
         @Override protected void paintFocus(Graphics g, AbstractButton b, Rectangle v, Rectangle t, Rectangle i) { }
+
+        /** Swing lays out an icon beside the plain text; on the rack the capitals are wider, so icon and text are centred again. */
+        @Override protected void paintIcon(Graphics g, JComponent c, Rectangle iconRect) {
+            AbstractButton b = (AbstractButton) c;
+            if (rack() && b.getText() != null && !b.getText().isEmpty() && !kind(b).equals("plain")) {
+                int textW = c.getFontMetrics(engraved(b.getFont())).stringWidth(b.getText().toUpperCase(Locale.ROOT));
+                b.getIcon().paintIcon(c, g, iconStart(b, textW), iconRect.y);
+                return;
+            }
+            super.paintIcon(g, c, iconRect);
+        }
+
+        private static int iconStart(AbstractButton b, int textW) {
+            return (b.getWidth() - (b.getIcon().getIconWidth() + b.getIconTextGap() + textW)) / 2;
+        }
     }
 
     /** A drop-down like the buttons: a grey rounded field with a chevron, no focus line inside. */
@@ -366,7 +526,7 @@ public final class Theme {
         @Override protected void installDefaults() {
             super.installDefaults();
             comboBox.setOpaque(false);
-            comboBox.setBorder(new EmptyBorder(0, 10, 0, 4));
+            comboBox.setBorder(new EmptyBorder(0, light ? 10 : 14, 0, light ? 4 : 8));
             comboBox.setBackground(CONTROL);
             comboBox.setForeground(TEXT);
             comboBox.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -399,10 +559,13 @@ public final class Theme {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(!c.isEnabled() ? FRAME : comboBox.isPopupVisible() ? CONTROL_HOVER : CONTROL);
-            g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), 8, 8);
-            g2.setColor(comboBox.hasFocus() ? ACCENT : LINE);
-            g2.setStroke(new BasicStroke(comboBox.hasFocus() ? 1.5f : 1f));
-            g2.drawRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 8, 8);
+            int arc = pill(c.getHeight(), 8);
+            g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), arc, arc);
+            if (light || comboBox.hasFocus()) {
+                g2.setColor(comboBox.hasFocus() ? ACCENT : LINE);
+                g2.setStroke(new BasicStroke(comboBox.hasFocus() ? 1.5f : 1f));
+                g2.drawRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, arc, arc);
+            }
             g2.dispose();
             super.paint(g, c);
         }
@@ -477,7 +640,7 @@ public final class Theme {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(isThumbRollover() ? LINE : thumbColor);
-            g2.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 6, 6);
+            g2.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, pill(6, 6), pill(6, 6));
             g2.dispose();
         }
     }
@@ -516,7 +679,7 @@ public final class Theme {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(c.isFocusOwner() ? ACCENT : color);
-            g2.drawRoundRect(x, y, w - 1, h - 1, radius * 2, radius * 2);
+            g2.drawRoundRect(x, y, w - 1, h - 1, Math.min(h, soft(radius * 2) * (light ? 1 : 2)), Math.min(h, soft(radius * 2) * (light ? 1 : 2)));
             g2.dispose();
         }
         @Override public Insets getBorderInsets(Component c) { return new Insets(pad.top, pad.left, pad.bottom, pad.right); }
@@ -547,9 +710,12 @@ public final class Theme {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(fill);
-            g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
-            g2.setColor(EDGE);
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 8, 8);
+            int arc = soft(8) * (light ? 1 : 2); // radius 14 in dark
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
+            if (light) {
+                g2.setColor(EDGE);
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
+            }
             g2.dispose();
         }
     }
@@ -577,10 +743,7 @@ public final class Theme {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             boolean on = isSelected();
             int x = (getWidth() - 36) / 2, y = (getHeight() - 20) / 2;
-            g2.setColor(on ? ACCENT : LINE);
-            g2.fillRoundRect(x, y, 36, 20, 20, 20);
-            g2.setColor(on ? ACCENT_INK : MUTED);
-            g2.fillOval(x + (on ? 18 : 2), y + 2, 16, 16);
+            paintSwitch(g2, x, y, on, isEnabled());
             if (isFocusOwner()) {
                 g2.setColor(ACCENT);
                 g2.setStroke(new BasicStroke(1.5f));
@@ -588,6 +751,48 @@ public final class Theme {
             }
             g2.dispose();
         }
+    }
+
+    /** The 36 by 20 on/off switch, as Switch draws it; list rows paint it too. */
+    static void paintSwitch(Graphics2D g2, int x, int y, boolean on, boolean enabled) {
+        g2.setColor(!enabled ? DISABLED : on ? ACCENT : LINE);
+        g2.fillRoundRect(x, y, 36, 20, 20, 20);
+        g2.setColor(!enabled ? DIM : on ? ACCENT_INK : MUTED);
+        g2.fillOval(x + (on ? 18 : 2), y + 2, 16, 16);
+    }
+
+    /** Cmd+F (Ctrl+F elsewhere) anywhere in the section puts the cursor in its search field. */
+    static void focusSearch(JComponent section, JTextField field) {
+        int menu = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+        section.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F, menu), "focusSearch");
+        section.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F, menu), "focusSearch");
+        section.getActionMap().put("focusSearch", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+                if (!section.isShowing()) return;
+                field.requestFocusInWindow();
+                field.selectAll();
+            }
+        });
+    }
+
+    /** A 20 by 20 icon of one of paintMark's marks, for the side panel's smart lists. */
+    static Icon glyph(String kind, Color colour) {
+        return new Icon() {
+            @Override public int getIconWidth() { return 20; }
+            @Override public int getIconHeight() { return 20; }
+            @Override public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                if (kind.equals("problem")) { // a ring with an exclamation mark
+                    g2.setColor(colour);
+                    g2.setStroke(new BasicStroke(1.6f));
+                    g2.drawOval(x + 3, y + 3, 14, 14);
+                    g2.fillRoundRect(x + 9, y + 6, 2, 6, 2, 2);
+                    g2.fillOval(x + 9, y + 13, 2, 2);
+                } else paintMark(g2, kind, x + 5, y + 10, colour);
+                g2.dispose();
+            }
+        };
     }
 
     /**
@@ -674,6 +879,8 @@ public final class Theme {
     static final class UpdateBar extends JButton {
         private int count;
         private String detail = "";
+        /** The words before the detail; the update title unless a section sets its own (Problems). */
+        java.util.function.IntFunction<String> head = UpdateBar::title;
 
         UpdateBar(Runnable onClick) {
             putClientProperty("kind", "plain");
@@ -695,7 +902,7 @@ public final class Theme {
         void show(int count, String detail) {
             this.count = count;
             this.detail = detail == null ? "" : detail;
-            getAccessibleContext().setAccessibleName(title(count) + ": " + count + (this.detail.isEmpty() ? "" : ". " + this.detail));
+            getAccessibleContext().setAccessibleName(head.apply(count) + ": " + count + (this.detail.isEmpty() ? "" : ". " + this.detail));
             setToolTipText(this.detail.isEmpty() ? null : this.detail);
             setVisible(count > 0);
             repaint();
@@ -710,10 +917,13 @@ public final class Theme {
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int w = getWidth(), h = getHeight();
             g2.setColor(getModel().isRollover() ? CONTROL : FRAME);
-            g2.fillRoundRect(0, 0, w, h, 8, 8);
-            g2.setColor(isFocusOwner() ? ACCENT : getModel().isRollover() ? LINE : EDGE);
-            g2.setStroke(new BasicStroke(isFocusOwner() ? 2f : 1f));
-            g2.drawRoundRect(0, 0, w - 1, h - 1, 8, 8);
+            int arc = soft(8) * (light ? 1 : 2);
+            g2.fillRoundRect(0, 0, w, h, arc, arc);
+            if (light || isFocusOwner()) {
+                g2.setColor(isFocusOwner() ? ACCENT : getModel().isRollover() ? LINE : EDGE);
+                g2.setStroke(new BasicStroke(isFocusOwner() ? 2f : 1f));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
+            }
             // right: count and chevron
             String n = String.valueOf(count);
             g2.setFont(bold(12f));
@@ -730,7 +940,7 @@ public final class Theme {
             // left: title and what is new, cut to fit
             g2.setFont(text(13f));
             FontMetrics fm = g2.getFontMetrics();
-            String head = title(count);
+            String head = this.head.apply(count);
             int x = 14, base = (h + fm.getAscent() - fm.getDescent()) / 2, room = bx - 12 - x;
             g2.setColor(TEXT);
             g2.drawString(head, x, base);
@@ -982,14 +1192,18 @@ public final class Theme {
 
     /** A row of tabs in a rounded well, like the sections in the top bar; the tabs are buttons of kind "nav". */
     static JPanel tabStrip(String name) {
-        JPanel tabs = new JPanel(new FlowLayout(FlowLayout.CENTER, light ? 2 : 0, 0)) {
+        JPanel tabs = new JPanel(new FlowLayout(FlowLayout.CENTER, rack() ? 6 : 2, 0)) {
             @Override protected void paintComponent(Graphics gr) {
+                if (rack()) return; // on the rack the tabs are a row of keys
                 Graphics2D g2 = (Graphics2D) gr.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(WELL);
-                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
-                g2.setColor(EDGE);
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 8, 8);
+                int arc = pill(getHeight(), 8);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
+                if (light) {
+                    g2.setColor(EDGE);
+                    g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
+                }
                 g2.dispose();
             }
         };
@@ -1037,27 +1251,16 @@ public final class Theme {
      * with a status line on the left and actions on the right. Any part may be null.
      */
     /**
-     * A section with a list, the same on every such tab: the title with the counts at the right of its line,
-     * an optional strip under it, the list beside its details (see split with tools), and the foot.
+     * A section with a list, the same on every such tab: an optional strip, the list beside its details (see split
+     * with tools), and the foot. No title and no counts line: the tab strip names the section and the side panel
+     * counts (title and stats are kept for the callers; stats may be null).
      */
     static JPanel listPage(String title, JLabel stats, JComponent strip, JComponent body, JComponent footLeft, JComponent footRight) {
-        stats.setFont(mono(12f));
-        stats.setHorizontalAlignment(SwingConstants.RIGHT);
-        JPanel titleLine = new JPanel(new BorderLayout(16, 0));
-        titleLine.setOpaque(false);
-        titleLine.add(label(title, bold(20f), TEXT), BorderLayout.WEST);
-        titleLine.add(stats, BorderLayout.CENTER);
-        JPanel top = new JPanel(new BorderLayout(0, 10));
-        top.setOpaque(false);
-        top.add(titleLine, BorderLayout.NORTH);
-        if (strip != null) top.add(strip, BorderLayout.SOUTH);
         JPanel all = new JPanel(new BorderLayout(0, 10));
         all.setOpaque(false);
-        all.add(top, BorderLayout.NORTH);
+        if (strip != null) all.add(strip, BorderLayout.NORTH);
         all.add(body, BorderLayout.CENTER);
         JPanel p = page(title, null, null, all, footLeft, footRight);
-        // page() adds its own title line: this layout has the title in its first row instead
-        p.remove(((BorderLayout) p.getLayout()).getLayoutComponent(BorderLayout.NORTH));
         ((JComponent) ((BorderLayout) p.getLayout()).getLayoutComponent(BorderLayout.CENTER)).setBorder(
             new EmptyBorder(16, 18, footLeft == null && footRight == null ? 18 : 0, 18));
         return p;
@@ -1089,13 +1292,12 @@ public final class Theme {
     /**
      * The list beside its details with a row of controls over each and a row under each, so the controls follow
      * the divider: over the list, tools at its left and atListEdge (Tick all) at its right edge; over the details,
-     * atEdge (Refresh) at the window's edge. Under the list, underLeft (the connection key, ON / OFF) at its left with the
-     * progress bar under it (its place kept while nothing runs, so the row doesn't jump),
+     * atEdge (Refresh) at the window's edge. Under the list, listKeys at its left,
      * the status beside them and listActions ending at the list's right edge; under the details, detailsActions
      * ending at the window's edge.
      */
     static JSplitPane split(JComponent tools, JComponent atListEdge, JComponent list, JComponent besideRefresh, JComponent atEdge, JComponent details,
-            JComponent status, JComponent listActions, JComponent detailsActions, JComponent underLeft, Progress progress) {
+            JComponent status, JComponent listActions, JComponent detailsActions, JComponent listKeys) {
         JPanel overList = new JPanel(new BorderLayout(8, 0));
         overList.setOpaque(false);
         overList.add(tools, BorderLayout.CENTER); // takes what Tick all leaves; a toolbar's search field gives way
@@ -1117,7 +1319,6 @@ public final class Theme {
         int tall = Math.max(overList.getPreferredSize().height, overDetails.getPreferredSize().height);
         overList.setPreferredSize(new Dimension(overList.getPreferredSize().width, tall));
         overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall));
-        JPanel underDetails = new JPanel(new BorderLayout());
         // the details are never narrower than the keys under them (their words change: counts, language), so none is cut off
         JPanel right = new JPanel(new BorderLayout(0, 10)) {
             @Override public Dimension getMinimumSize() {
@@ -1127,146 +1328,85 @@ public final class Theme {
         right.setOpaque(false);
         right.add(overDetails, BorderLayout.NORTH);
         right.add(details, BorderLayout.CENTER);
-        JPanel underList = new JPanel(new BorderLayout(12, 0));
-        underList.setOpaque(false);
-        if (status != null) underList.add(atTop(status, underLeft), BorderLayout.CENTER);
-        if (listActions != null) underList.add(atTop(listActions, underLeft), BorderLayout.EAST);
-        underDetails.setOpaque(false);
-        if (detailsActions != null) underDetails.add(atTop(detailsActions, underLeft), BorderLayout.EAST);
-        underList.add(under(underLeft, progress), BorderLayout.WEST);
-        int low = Math.max(underList.getPreferredSize().height, underDetails.getPreferredSize().height);
-        underList.setPreferredSize(new Dimension(underList.getPreferredSize().width, low));
-        underDetails.setPreferredSize(new Dimension(underDetails.getPreferredSize().width, low));
-        left.add(underList, BorderLayout.SOUTH);
-        right.add(underDetails, BorderLayout.SOUTH);
+        // the rows under the list and the details take no room while they have nothing to show (no status, no key, no meter)
+        JPanel[] under = new JPanel[2];
+        for (int i = 0; i < 2; i++) {
+            int gap = i == 0 ? 12 : 0;
+            under[i] = new JPanel(new BorderLayout(gap, 0)) {
+                @Override public Dimension getPreferredSize() {
+                    if (!live(under[0]) && !live(under[1])) return new Dimension(0, 0);
+                    Dimension a = under[0].getLayout().preferredLayoutSize(under[0]), b = under[1].getLayout().preferredLayoutSize(under[1]);
+                    return new Dimension(super.getPreferredSize().width, Math.max(a.height, b.height));
+                }
+            };
+            under[i].setOpaque(false);
+            under[i].setBorder(new EmptyBorder(10, 0, 0, 0));
+        }
+        if (status != null) under[0].add(status, BorderLayout.CENTER);
+        if (listActions != null) under[0].add(listActions, BorderLayout.EAST);
+        if (listKeys != null) under[0].add(listKeys, BorderLayout.WEST);
+        if (detailsActions != null) under[1].add(detailsActions, BorderLayout.EAST);
+        ((BorderLayout) left.getLayout()).setVgap(0);
+        ((BorderLayout) right.getLayout()).setVgap(0);
+        overList.setBorder(new EmptyBorder(0, 0, 10, 0));
+        overDetails.setBorder(new EmptyBorder(0, 0, 10, 0));
+        overList.setPreferredSize(new Dimension(overList.getPreferredSize().width, tall + 10));
+        overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall + 10));
+        left.add(under[0], BorderLayout.SOUTH);
+        right.add(under[1], BorderLayout.SOUTH);
         return split(left, right);
     }
 
-    /** A part of the row under a list or its details, in line with the keys at the left (the progress bar under them makes the row taller). */
-    private static JComponent atTop(JComponent part, JComponent keys) {
-        JPanel line = new JPanel(new GridBagLayout()) {
-            @Override public Dimension getPreferredSize() { return new Dimension(super.getPreferredSize().width, keys.getPreferredSize().height); }
-        };
-        line.setOpaque(false);
-        GridBagConstraints c = new GridBagConstraints();
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.weightx = 1;
-        line.add(part, c);
-        JPanel p = new JPanel(new BorderLayout());
-        p.setOpaque(false);
-        p.add(line, BorderLayout.NORTH);
-        return p;
-    }
-
-    /** The progress bar under the keys at the left; its place stays while it is hidden, so nothing moves when it shows. */
-    private static JComponent under(JComponent keys, Progress progress) {
-        JPanel holder = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)) {
-            @Override public Dimension getPreferredSize() { return new Dimension(progress.widest(), progress.strip()); }
-        };
-        holder.setOpaque(false);
-        holder.add(progress);
-        JPanel column = new JPanel(new BorderLayout(0, 6));
-        column.setOpaque(false);
-        column.add(keys, BorderLayout.NORTH);
-        column.add(holder, BorderLayout.SOUTH);
-        return column;
+    /** True when a part has something to show: it is visible and, for a label, says something; for a panel, one of its parts does. */
+    private static boolean live(Component c) {
+        if (!c.isVisible()) return false;
+        if (c instanceof JLabel l) return l.getIcon() != null || (l.getText() != null && !l.getText().isBlank());
+        if (c instanceof Container box && !(c instanceof AbstractButton) && !(c instanceof JComboBox) && box.getComponentCount() > 0) {
+            for (Component part : box.getComponents()) if (live(part)) return true;
+            return false;
+        }
+        return !(c instanceof JPanel p) || p.getComponentCount() > 0;
     }
 
     /**
-     * The connection key on the lower bar, like Start: a lamp and a word. Lit "Online" while GitHub answers,
-     * grey "Offline" when it can't be reached (the kept lists are shown), red "GitHub limit" while GitHub holds
-     * requests back; the tooltip says how many requests are left or when they come back. A click asks again,
-     * with a request that doesn't count against the limit.
+     * The progress meter in the row under a list, after ON and OFF: a line of small squares that light one by
+     * one in amber, like a meter on a rack. Running (no count known) they fill and start again; with a count
+     * they show how far it got and "3 / 8" beside them. Hidden while nothing runs.
      */
-    static JButton connectionKey() {
-        String[] words = { "Online", "Offline", PatchbayLauncher.t("Limit GitHuba", "GitHub limit"), "GitHub" };
-        JButton b = new JButton("") {
-            /** As wide as its longest word, so the keys beside it stay put when the state changes. */
-            @Override public Dimension getPreferredSize() {
-                Dimension d = super.getPreferredSize();
-                FontMetrics fm = getFontMetrics(getFont());
-                String now = getText();
-                int widest = 0;
-                for (String w : words) widest = Math.max(widest, fm.stringWidth(w));
-                return new Dimension(d.width + widest - fm.stringWidth(now), d.height);
-            }
-        };
-        b.putClientProperty("kind", "secondary");
-        b.updateUI();
-        Runnable show = () -> {
-            Connection.State s = Connection.state();
-            Color lamp = switch (s) { case ONLINE -> ACCENT; case LIMIT -> FAULT; default -> DIM; };
-            b.setIcon(new Lamp(lamp, s == Connection.State.ONLINE || s == Connection.State.LIMIT));
-            b.setText(words[switch (s) { case ONLINE -> 0; case OFFLINE -> 1; case LIMIT -> 2; default -> 3; }]);
-            String left = Connection.remaining() >= 0 && Connection.limit() > 0
-                ? PatchbayLauncher.t(" Zostało ", " ") + Connection.remaining() + PatchbayLauncher.t(" z ", " of ") + Connection.limit()
-                    + PatchbayLauncher.t(" zapytań na tę godzinę.", " requests left this hour.") : "";
-            String back = Connection.reset() > 0 ? java.time.LocalTime.ofInstant(java.time.Instant.ofEpochSecond(Connection.reset()),
-                java.time.ZoneId.systemDefault()).withNano(0).withSecond(0).toString() : "?";
-            b.setToolTipText(switch (s) {
-                case ONLINE -> PatchbayLauncher.t("GitHub odpowiada.", "GitHub answers.") + left;
-                case OFFLINE -> PatchbayLauncher.t("Brak połączenia z GitHubem: Launcher pokazuje zapamiętane listy.",
-                    "GitHub can't be reached: the launcher shows the lists it kept.");
-                case LIMIT -> PatchbayLauncher.t("GitHub wstrzymał zapytania (limit na godzinę) do ", "GitHub holds requests back (hourly limit) until ") + back
-                    + PatchbayLauncher.t(". Do tego czasu Launcher pokazuje zapamiętane listy.", ". Until then the launcher shows the lists it kept.");
-                default -> PatchbayLauncher.t("Jeszcze nie pytano GitHuba.", "GitHub hasn't been asked yet.");
-            } + PatchbayLauncher.t(" Kliknij, żeby sprawdzić teraz.", " Click to check now."));
-            b.getAccessibleContext().setAccessibleName(b.getText());
-            b.revalidate();
-            b.repaint();
-        };
-        show.run();
-        Connection.onChange(() -> SwingUtilities.invokeLater(show));
-        b.addActionListener(e -> {
-            b.setEnabled(false);
-            new Thread(() -> {
-                Connection.check();
-                SwingUtilities.invokeLater(() -> b.setEnabled(true));
-            }, "connection-check").start();
-        });
-        return b;
-    }
-
-    /**
-     * The progress bar under the connection key and ON / OFF, under a list: a thin line in the accent colour.
-     * Running (no count known) a short piece sweeps along it; with a count it fills as far as it got, with
-     * "3 / 8" beside it. Hidden while nothing runs.
-     */
-    static final class Progress extends JComponent {
-        private static final int LENGTH = 186, THICK = 3, PIECE = 48;
+    static final class Leds extends JComponent {
+        private static final int SQUARES = 16, SIDE = 9, GAP = 3;
         private int step, done, total;
-        private final javax.swing.Timer sweep = new javax.swing.Timer(30, e -> { step = (step + 6) % (LENGTH + PIECE); repaint(); });
+        private final javax.swing.Timer sweep = new javax.swing.Timer(90, e -> { step = (step + 1) % (SQUARES + 4); repaint(); });
 
-        Progress() {
+        Leds() {
             setOpaque(false);
-            setFont(text(12f));
+            setFont(text(13f)); // as the keys beside it
             setVisible(false);
         }
 
-        /** Running, with no count: a short piece sweeps along the line. */
+        /** Running, with no count: the squares fill and start again. */
         void run() {
             total = 0;
             step = 0;
             sweep.start();
-            lit(true);
+            light(true);
         }
 
-        /** How far it got: done of total, with the count beside the line. */
+        /** How far it got: done of total, with the count beside the squares. */
         void count(int done, int total) {
             sweep.stop();
             this.done = done;
             this.total = Math.max(1, total);
-            lit(true);
+            light(true);
         }
 
         void stop() {
             sweep.stop();
-            lit(false);
+            light(false);
         }
 
-        private void lit(boolean on) {
-            if (isVisible() != on) setVisible(on);
-            revalidate(); // the count beside the line widens it
+        private void light(boolean on) {
+            if (isVisible() != on) { setVisible(on); revalidate(); }
             String text = label();
             setToolTipText(text == null ? PatchbayLauncher.t("Trwa…", "Working…") : text);
             repaint();
@@ -1275,119 +1415,54 @@ public final class Theme {
         private String label() { return total > 0 ? done + " / " + total : null; }
 
         @Override public Dimension getPreferredSize() {
+            int w = SQUARES * (SIDE + GAP) - GAP;
             String text = label();
-            return new Dimension(LENGTH + (text == null ? 0 : 10 + getFontMetrics(getFont()).stringWidth(text)), strip());
+            if (text != null) w += 10 + getFontMetrics(engraved(getFont())).stringWidth(text);
+            return new Dimension(w, rack() ? 34 : 32);
         }
-
-        /** As tall as a line of its count, so it fits under the keys. */
-        int strip() { return getFontMetrics(getFont()).getHeight(); }
-
-        /** As wide as it gets: the line and the widest count. */
-        int widest() { return LENGTH + 10 + getFontMetrics(getFont()).stringWidth("888 / 888"); }
 
         @Override protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int y = (getHeight() - THICK) / 2;
-            g2.setColor(LINE);
-            g2.fillRoundRect(0, y, LENGTH, THICK, THICK, THICK);
-            g2.setColor(ACCENT);
-            if (total > 0) {
-                g2.fillRoundRect(0, y, Math.round(LENGTH * Math.min(1f, done / (float) total)), THICK, THICK, THICK);
-            } else {
-                int from = Math.max(0, step - PIECE), to = Math.min(LENGTH, step);
-                if (to > from) g2.fillRoundRect(from, y, to - from, THICK, THICK, THICK);
+            int lit = total > 0 ? Math.round(SQUARES * Math.min(1f, done / (float) total)) : Math.min(step, SQUARES);
+            int y = (getHeight() - SIDE) / 2;
+            for (int i = 0; i < SQUARES; i++) {
+                int x = i * (SIDE + GAP);
+                if (i < lit) {
+                    g2.setColor(ACCENT);
+                    g2.fillRoundRect(x, y, SIDE, SIDE, 3, 3);
+                } else {
+                    g2.setColor(rack() ? new Color(0x26282B) : CONTROL);
+                    g2.fillRoundRect(x, y, SIDE, SIDE, 3, 3);
+                    g2.setColor(rack() ? new Color(0x303236) : LINE);
+                    g2.drawRoundRect(x, y, SIDE - 1, SIDE - 1, 3, 3);
+                }
             }
             String text = label();
             if (text != null) {
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                g2.setFont(getFont());
+                g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+                g2.setFont(engraved(getFont()));
                 g2.setColor(SOFT);
                 FontMetrics fm = g2.getFontMetrics();
-                g2.drawString(text, LENGTH + 10, (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
+                g2.drawString(text, SQUARES * (SIDE + GAP) - GAP + 10, (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
             }
             g2.dispose();
         }
     }
 
-    /**
-     * The author's links (links.json) at the end of the details: a small LINKS heading and, for each, its
-     * label with a link icon, without a frame; the label lights up amber under the pointer. null when there are none.
-     */
-    static JComponent links(java.util.List<Sources.Link> links) {
-        if (links == null || links.isEmpty()) return null;
-        JPanel box = new JPanel();
-        box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-        box.setOpaque(false);
-        JLabel head = label(PatchbayLauncher.t("Linki", "Links").toUpperCase(Locale.ROOT), text(11f), MUTED);
-        head.setAlignmentX(Component.LEFT_ALIGNMENT);
-        box.add(head);
-        box.add(Box.createVerticalStrut(6));
-        JPanel keys = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)) {
-            @Override public Dimension getPreferredSize() { // wraps to more lines in a narrow panel
-                int w = getParent() == null ? 300 : Math.max(120, getParent().getWidth());
-                int x = 0, y = 0, line = 0;
-                for (Component c : getComponents()) {
-                    Dimension d = c.getPreferredSize();
-                    if (x > 0 && x + d.width > w) { x = 0; y += line + 8; line = 0; }
-                    x += d.width + 8;
-                    line = Math.max(line, d.height);
-                }
-                return new Dimension(w, y + line);
-            }
-        };
-        ((FlowLayout) keys.getLayout()).setHgap(8);
-        ((FlowLayout) keys.getLayout()).setVgap(8);
-        keys.setBorder(new javax.swing.border.EmptyBorder(-8, -8, 0, 0));
-        keys.setOpaque(false);
-        for (Sources.Link l : links) {
-            JLabel b = new JLabel(l.label(), new LinkIcon(), SwingConstants.LEFT); // a link, not a key: no frame
-            b.setFont(text(13f));
-            b.setForeground(SOFT);
-            b.setIconTextGap(6);
-            b.setBorder(new javax.swing.border.EmptyBorder(4, 2, 4, 10));
-            b.setToolTipText(l.url());
-            b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            b.addMouseListener(new java.awt.event.MouseAdapter() { // the label lights up under the pointer
-                @Override public void mouseEntered(java.awt.event.MouseEvent e) { b.setForeground(ACCENT); }
-                @Override public void mouseExited(java.awt.event.MouseEvent e) { b.setForeground(SOFT); }
-                @Override public void mouseClicked(java.awt.event.MouseEvent e) { Platform.open(l.url()); }
-            });
-            b.getAccessibleContext().setAccessibleName(l.label());
-            keys.add(b);
-        }
-        keys.setAlignmentX(Component.LEFT_ALIGNMENT);
-        box.add(keys);
-        box.setAlignmentX(Component.LEFT_ALIGNMENT);
-        return box;
-    }
-
-    /** Two chain links, for an author's link (drawn). */
-    private static final class LinkIcon implements Icon {
-        @Override public int getIconWidth() { return 14; }
-        @Override public int getIconHeight() { return 14; }
-        @Override public void paintIcon(Component c, Graphics g, int x, int y) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.translate(x, y);
-            g2.setColor(ACCENT);
-            g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.rotate(-Math.PI / 4, 7, 7);
-            g2.drawRoundRect(0, 4, 8, 6, 6, 6);
-            g2.drawRoundRect(6, 4, 8, 6, 6, 6);
-            g2.dispose();
-        }
-    }
+    /** The colour of "switched on": a green lamp. */
+    static Color lampOn() { return light ? new Color(0x2E9E4F) : new Color(0x7ED957); }
 
     /**
      * ON and OFF under a list: two keys with a lamp that narrow the list to the switched-on or the switched-off
-     * items. A pressed key's lamp is lit in the accent colour, otherwise dark. One pressed shows only those; both show every
+     * items. A pressed key's lamp is lit amber, otherwise dark. One pressed shows only those; both show every
      * installed one; none shows all. Kept under a settings key ("on", "off", "both" or empty).
      */
     static final class OnOff {
         private final String key;
         private final Runnable changed;
-        private final JButton onKey = button("ON", "secondary"), offKey = button("OFF", "secondary");
+        private final JButton onKey = button("On", "secondary"), offKey = button("Off", "secondary");
         private boolean on, off;
 
         OnOff(String settingsKey, Runnable changed) {
@@ -1421,7 +1496,7 @@ public final class Theme {
         JComponent keys() { return row(8, onKey, offKey); }
 
         private void show() {
-            Color dark = DIM; // pressed: the lamp lit in the accent colour; not pressed: dark, no frame
+            Color dark = rack() ? new Color(0x2A2B2D) : DIM; // pressed: the lamp lit amber; not pressed: dark, no frame
             onKey.setIcon(new Lamp(on ? ACCENT : dark, on));
             offKey.setIcon(new Lamp(off ? ACCENT : dark, off));
             onKey.setToolTipText(PatchbayLauncher.t(on ? "Pokazuje tylko włączone. Kliknij, żeby zdjąć ten filtr." : "Pokaż tylko włączone.",
@@ -1475,10 +1550,8 @@ public final class Theme {
         JPanel titles = new JPanel();
         titles.setOpaque(false);
         titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
-        JLabel t = label(title, bold(20f), TEXT);
-        titles.add(t);
+        // no big title: the tab strip already names the section
         if (subtitle != null) {
-            titles.add(Box.createVerticalStrut(3));
             if (subtitle instanceof JLabel l && l.getClientProperty("prose") == null) l.setFont(mono(12f));
             titles.add(subtitle);
         }
@@ -1489,11 +1562,11 @@ public final class Theme {
             right.add(actions, BorderLayout.SOUTH);
             head.add(right, BorderLayout.EAST);
         }
-        p.add(head, BorderLayout.NORTH);
+        if (subtitle != null || actions != null) p.add(head, BorderLayout.NORTH);
         if (body != null) {
             JPanel wrap = new JPanel(new BorderLayout());
             wrap.setOpaque(false);
-            wrap.setBorder(new EmptyBorder(0, 18, footLeft == null && footRight == null ? 18 : 0, 18));
+            wrap.setBorder(new EmptyBorder(subtitle != null || actions != null ? 0 : 16, 18, footLeft == null && footRight == null ? 18 : 0, 18));
             wrap.add(body, BorderLayout.CENTER);
             p.add(wrap, BorderLayout.CENTER);
         }
@@ -1526,10 +1599,10 @@ public final class Theme {
         h.setPreferredSize(new Dimension(10, 28));
         h.setDefaultRenderer(new DefaultTableCellRenderer() {
             @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int r, int c) {
-                JLabel l = (JLabel) super.getTableCellRendererComponent(t, v == null ? "" : v.toString().toUpperCase(Locale.ROOT), false, false, r, c);
+                JLabel l = (JLabel) super.getTableCellRendererComponent(t, v == null ? "" : caps(v.toString()), false, false, r, c);
                 l.setBackground(FRAME);
                 l.setForeground(MUTED);
-                l.setFont(mono(11f));
+                l.setFont(light ? mono(11f) : text(12f));
                 l.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, EDGE), new EmptyBorder(0, 10, 0, 6)));
                 return l;
             }
@@ -1657,7 +1730,7 @@ public final class Theme {
 
     /** The mark before a status: dot, tick, plus or cross, drawn so it never depends on a font's glyphs. */
     static void paintMark(Graphics2D g2, String kind, int x, int cy, Color color) {
-        if (!light && paintDot(g2, kind, x, cy)) return;
+        if (rack() && paintLamp(g2, kind, x, cy)) return;
         g2.setColor(color);
         switch (kind) {
             case "update", "active" -> g2.fillOval(x + 1, cy - 4, 8, 8);
@@ -1690,15 +1763,29 @@ public final class Theme {
         }
     }
 
-    /** Dark: a flat orange dot for on, a ring for off, a dashed ring for no source. False for the others, which keep their marks. */
-    private static boolean paintDot(Graphics2D g2, String kind, int x, int cy) {
-        int d = 8, lx = x + 1, ly = cy - d / 2;
+    /**
+     * On the rack, the states a lamp can show: lit green (switched on or installed) or amber (an update), dark (switched off) and an empty ring
+     * (installed, no source offers it). False for the others, which keep their marks.
+     */
+    private static boolean paintLamp(Graphics2D g2, String kind, int x, int cy) {
+        int d = 9, lx = x + 1, ly = cy - d / 2;
         switch (kind) {
-            case "active", "update", "installed" -> { g2.setColor(ACCENT); g2.fillOval(lx, ly, d, d); }
-            case "off" -> { g2.setColor(MUTED); g2.setStroke(new BasicStroke(1.5f)); g2.drawOval(lx, ly, d - 1, d - 1); }
+            case "active", "update", "installed" -> {
+                Color lit = kind.equals("update") ? ACCENT : lampOn(); // switched on: green; an update: amber
+                g2.setColor(new Color(lit.getRed(), lit.getGreen(), lit.getBlue(), 55));
+                g2.fillOval(lx - 3, ly - 3, d + 6, d + 6);
+                g2.setColor(lit);
+                g2.fillOval(lx, ly, d, d);
+            }
+            case "off" -> {
+                g2.setColor(new Color(0x2A2B2D));
+                g2.fillOval(lx, ly, d, d);
+                g2.setColor(new Color(0, 0, 0, 180));
+                g2.drawArc(lx, ly, d - 1, d - 1, 20, 140);
+            }
             case "outside" -> {
                 g2.setColor(MUTED);
-                g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] { 2f, 2f }, 0f));
+                g2.setStroke(new BasicStroke(1.5f));
                 g2.drawOval(lx, ly, d - 1, d - 1);
             }
             default -> { return false; }
@@ -1756,6 +1843,84 @@ public final class Theme {
         if (repo == null) return "";
         int slash = repo.indexOf('/');
         return slash < 0 ? repo : repo.substring(0, slash);
+    }
+
+    /**
+     * The rack's faceplate behind the whole window: black brushed metal, a vertical grain of hairlines, lit from
+     * above. Plain page panels are made see-through over it (see seeThrough); cards, lists and fields stay solid.
+     */
+    static final class Faceplate extends JPanel {
+        private static final TexturePaint GRAIN;
+        static {
+            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(2, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            img.setRGB(0, 0, new Color(255, 255, 255, 7).getRGB());
+            img.setRGB(1, 0, new Color(0, 0, 0, 46).getRGB());
+            GRAIN = new TexturePaint(img, new Rectangle(0, 0, 2, 1));
+        }
+
+        Faceplate(LayoutManager layout) { super(layout); setOpaque(true); }
+
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            int w = getWidth(), h = getHeight();
+            g2.setPaint(new LinearGradientPaint(0, 0, 0, h, new float[] { 0f, .22f, 1f },
+                new Color[] { new Color(0x222427), new Color(0x131416), new Color(0x0E0F10) }));
+            g2.fillRect(0, 0, w, h);
+            g2.setPaint(GRAIN);
+            g2.fillRect(0, 0, w, h);
+            g2.dispose();
+        }
+    }
+
+    private static boolean seeThroughOn;
+
+    /**
+     * On the rack, every plain page panel (a JPanel or an empty viewport in the page colour) is made see-through,
+     * also the ones built later, so the faceplate shows behind the pages; anything with its own colour stays solid.
+     */
+    static void seeThrough(Component root) {
+        clear(root);
+        if (seeThroughOn || GraphicsEnvironment.isHeadless()) return;
+        seeThroughOn = true;
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (rack() && e instanceof java.awt.event.ContainerEvent ce && ce.getID() == java.awt.event.ContainerEvent.COMPONENT_ADDED) clear(ce.getChild());
+        }, AWTEvent.CONTAINER_EVENT_MASK);
+    }
+
+    private static void clear(Component c) {
+        if (!rack()) return;
+        boolean plain = c.getBackground() != null && c.getBackground().getRGB() == WELL.getRGB();
+        if (plain && c instanceof JPanel p && !(p instanceof Faceplate)) p.setOpaque(false);
+        if (plain && c instanceof JViewport v && !(v.getView() instanceof JTable) && !(v.getView() instanceof JList)) v.setOpaque(false);
+        if (plain && c instanceof JScrollPane sp) sp.setOpaque(false);
+        if (c instanceof Container k) for (Component child : k.getComponents()) clear(child);
+    }
+
+    /**
+     * A rack ear down one side of the window: a strip of machined aluminium, lit from the left, with a screw near
+     * the top and the bottom. Decoration only.
+     */
+    static final class Ear extends JComponent {
+        private final boolean left;
+        Ear(boolean left) { this.left = left; setPreferredSize(new Dimension(22, 0)); }
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth(), h = getHeight();
+            Color a = new Color(0x8A8D91), b = new Color(0xD4D6D9), c = new Color(0x9EA1A5);
+            g2.setPaint(new LinearGradientPaint(0, 0, w, 0, new float[] { 0f, left ? .4f : .6f, 1f }, left ? new Color[] { c, b, a } : new Color[] { a, b, c }));
+            g2.fillRect(0, 0, w, h);
+            g2.setColor(new Color(0, 0, 0, 90));
+            g2.drawLine(left ? w - 1 : 0, 0, left ? w - 1 : 0, h);
+            for (int y : new int[] { 22, h - 32 }) {
+                int s = 10, x = (w - s) / 2;
+                g2.setPaint(new RadialGradientPaint(x + s * .35f, y + s * .3f, s, new float[] { 0f, 1f }, new Color[] { new Color(0xF2F2F0), new Color(0x6D7074) }));
+                g2.fillOval(x, y, s, s);
+                g2.setColor(new Color(0x3A3C40));
+                g2.drawLine(x + 2, y + s / 2, x + s - 2, y + s / 2); // the slot
+            }
+            g2.dispose();
+        }
     }
 
     private static final class Status extends JComponent {

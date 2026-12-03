@@ -24,7 +24,6 @@ import java.util.zip.ZipEntry;
 public final class PatchbayLauncher {
     static final String VERSION = "0.9.10";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
-    static String api() { return "https://api.github.com/repos/" + Sources.patchbay().repo() + "/releases?per_page=100"; }
     static String t(String pl, String en) { return I18n.t(pl, en); }
 
     record Release(String tag, String version, String url) { }
@@ -136,11 +135,144 @@ public final class PatchbayLauncher {
         return out;
     }
 
+    // ---------- release lists without GitHub's API (which allows 60 requests an hour) ----------
+
+    /** Eight requests at a time: the sources, and each one's releases, are asked together rather than one by one. */
+    private static final java.util.concurrent.ForkJoinPool POOL = new java.util.concurrent.ForkJoinPool(8);
+
+    /** f for every item, eight at a time, in the items' order. Safe to nest: a waiting task works on the others. */
+    static <T, R> List<R> each(Collection<T> items, java.util.function.Function<T, R> f) {
+        if (java.util.concurrent.ForkJoinTask.inForkJoinPool()) return items.parallelStream().map(f).toList();
+        try {
+            return POOL.submit(() -> items.parallelStream().map(f).toList()).get();
+        } catch (InterruptedException stop) {
+            Thread.currentThread().interrupt();
+            throw new UncheckedIOException(new IOException("interrupted"));
+        } catch (java.util.concurrent.ExecutionException ex) {
+            if (ex.getCause() instanceof RuntimeException run) throw run;
+            throw new IllegalStateException(ex.getCause());
+        }
+    }
+
+    /**
+     * A repository's releases in the shape of GitHub's API answer (tag_name, html_url, published_at, assets with
+     * name, browser_download_url, digest, created_at), read from its pages instead: they are not counted
+     * against the API's hourly limit. The API is asked only when the pages can't be read.
+     */
+    static String releasesJson(String repo) throws IOException {
+        try {
+            return webReleases(repo);
+        } catch (Gone gone) {
+            throw gone;
+        } catch (IOException | RuntimeException ex) {
+            return httpText("https://api.github.com/repos/" + repo + "/releases?per_page=100");
+        }
+    }
+
+    /** Releases in the feed per page, and how many pages at most (as many releases as the API route reads). */
+    private static final int FEED_PAGE = 10, FEED_PAGES = 50;
+
+    /** The feed (releases.atom, ten a page) names the releases; each one's files come from its expanded_assets page. */
+    static String webReleases(String repo) throws IOException {
+        List<String[]> releases = new ArrayList<>();
+        String after = "";
+        for (int page = 0; page < FEED_PAGES; page++) {
+            List<String[]> found = parseFeed(httpText("https://github.com/" + repo + "/releases.atom" + after));
+            releases.addAll(found);
+            if (found.size() < FEED_PAGE) break;
+            after = "?after=" + found.get(found.size() - 1)[0];
+        }
+        try {
+            return Mods.Json.write(each(releases, r -> {
+                try {
+                    Map<String, Object> release = new LinkedHashMap<>();
+                    release.put("tag_name", java.net.URLDecoder.decode(r[0], StandardCharsets.UTF_8));
+                    release.put("html_url", "https://github.com/" + repo + "/releases/tag/" + r[0]);
+                    release.put("published_at", r[1]);
+                    release.put("assets", parseAssets(httpText("https://github.com/" + repo + "/releases/expanded_assets/" + r[0])));
+                    return release;
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            }));
+        } catch (UncheckedIOException ex) {
+            throw ex.getCause();
+        }
+    }
+
+    private static final Pattern FEED_TAG = Pattern.compile("<link[^>]*href=\"[^\"]*/releases/tag/([^\"]+)\""),
+        FEED_DATE = Pattern.compile("<updated>([^<]+)</updated>"),
+        ASSET_LINK = Pattern.compile("href=\"(/[^\"]+/releases/download/[^\"]+)\""),
+        ASSET_DIGEST = Pattern.compile("(sha256:[0-9a-f]{64})"), ASSET_DATE = Pattern.compile("datetime=\"([^\"]+)\"");
+
+    /** The releases in one page of a releases.atom feed: the tag as it stands in the address, and the date. */
+    static List<String[]> parseFeed(String xml) throws IOException {
+        if (!xml.contains("<feed")) throw new IOException("not a release feed");
+        List<String[]> out = new ArrayList<>();
+        String[] entries = xml.split("<entry>");
+        for (int i = 1; i < entries.length; i++) {
+            Matcher tag = FEED_TAG.matcher(entries[i]), date = FEED_DATE.matcher(entries[i]);
+            if (!tag.find()) throw new IOException("a release without a tag in the feed");
+            out.add(new String[] { tag.group(1), date.find() ? date.group(1) : "" });
+        }
+        return out;
+    }
+
+    /** The files of one release, from its expanded_assets page: one list item per file, with its digest and date. */
+    static List<Object> parseAssets(String html) {
+        List<Object> out = new ArrayList<>();
+        for (String item : html.split("<li ")) {
+            Matcher link = ASSET_LINK.matcher(item);
+            if (!link.find()) continue;
+            String href = link.group(1).replace("&amp;", "&");
+            Map<String, Object> asset = new LinkedHashMap<>();
+            asset.put("name", java.net.URLDecoder.decode(href.substring(href.lastIndexOf('/') + 1).replace("+", "%2B"), StandardCharsets.UTF_8));
+            asset.put("browser_download_url", "https://github.com" + href);
+            Matcher digest = ASSET_DIGEST.matcher(item), date = ASSET_DATE.matcher(item);
+            if (digest.find()) asset.put("digest", digest.group(1));
+            if (date.find()) asset.put("created_at", date.group(1));
+            out.add(asset);
+        }
+        return out;
+    }
+
+    /** --compare-releases owner/repo...: the release list read from the pages against the API's, per repository. */
+    private static void compareReleases(String[] args) throws IOException {
+        for (int i = 1; i < args.length; i++) {
+            String repo = args[i];
+            List<String> pages = new ArrayList<>();
+            for (int page = 1; page <= Mods.MAX_PAGES; page++) {
+                String json = httpText("https://api.github.com/repos/" + repo + "/releases?per_page=100&page=" + page);
+                pages.add(json);
+                if (Mods.Json.array(Mods.Json.parse(json)).size() < 100) break;
+            }
+            Map<String, Mods.Available> api = new TreeMap<>();
+            List<Release> apiZips = new ArrayList<>();
+            for (String json : pages) {
+                Mods.parseCatalog(json, repo).values().forEach(a -> { Mods.Available h = api.get(a.id()); if (h == null || compareVersions(a.version(), h.version()) > 0) api.put(a.id(), a); });
+                apiZips.addAll(parseReleases(json, Sources.glob("*")));
+            }
+            String web = webReleases(repo);
+            Map<String, Mods.Available> fromWeb = Mods.parseCatalog(web, repo);
+            List<Release> webZips = parseReleases(web, Sources.glob("*"));
+            apiZips.sort(Comparator.comparing(Release::url));
+            webZips.sort(Comparator.comparing(Release::url));
+            boolean same = api.equals(fromWeb) && apiZips.equals(webZips);
+            System.out.println(repo + ": " + (same ? "same" : "DIFFERENT") + " (" + apiZips.size() + " files, " + api.size() + " mods)");
+            if (!same) {
+                for (String id : new TreeSet<>(api.keySet())) if (!api.get(id).equals(fromWeb.get(id))) System.out.println("  api " + api.get(id) + "\n  web " + fromWeb.get(id));
+                for (String id : fromWeb.keySet()) if (!api.containsKey(id)) System.out.println("  web only " + fromWeb.get(id));
+                for (Release r : apiZips) if (!webZips.contains(r)) System.out.println("  api only " + r);
+                for (Release r : webZips) if (!apiZips.contains(r)) System.out.println("  web only " + r);
+            }
+        }
+    }
+
     static List<Release> fetchReleases() throws IOException {
         Sources.Source src = Sources.patchbay();
         String offline = System.getProperty("launcher.fixtures"); // offline test: <owner>_<repo>.json in this folder
         Path kept = offline == null ? null : Path.of(offline, src.repo().replace('/', '_') + ".json");
-        String json = kept != null && Files.isRegularFile(kept) ? Files.readString(kept) : httpText(api());
+        String json = kept != null && Files.isRegularFile(kept) ? Files.readString(kept) : releasesJson(src.repo());
         List<Release> list = parseReleases(json, Sources.glob(src.filter()));
         if (list.isEmpty()) throw new IOException(t("Na liście wydań nie ma pliku dla macOS.", "No macOS download in the release list."));
         return list;
@@ -149,8 +281,10 @@ public final class PatchbayLauncher {
     /** GitHub said no because of its request limit; retrying now will not help. */
     static final class RateLimited extends IOException {
         RateLimited() {
-            super(t("GitHub chwilowo ogranicza zapytania z tego adresu. Spróbuj za godzinę.",
-                "GitHub is rate-limiting this address. Try again in an hour."));
+            super(Connection.token() != null
+                ? t("GitHub chwilowo ogranicza zapytania. Spróbuj za godzinę.", "GitHub is rate-limiting requests. Try again in an hour.")
+                : t("GitHub pozwala na 60 zapytań na godzinę bez tokenu i limit się skończył. Dodaj token GitHub w Ustawieniach (5000 na godzinę) albo spróbuj za godzinę.",
+                    "GitHub allows 60 requests an hour without a token, and they are used up. Add a GitHub token in Settings (5000 an hour), or try again in an hour."));
         }
     }
 
@@ -165,10 +299,21 @@ public final class PatchbayLauncher {
      * hourly limit), and when GitHub can't be reached or is rate-limiting, the last good answer is used.
      * A failed request is tried once more before that, since a first failure often clears.
      */
+    static final long FRESH_MS = 5 * 60_000;
+    private static volatile long freshSince;
+
+    /** Refresh was pressed: answers kept before now are asked for again, however fresh. */
+    static void refreshNow() { freshSince = System.currentTimeMillis(); }
+
     static String httpText(String url) throws IOException {
         Path dir = data().resolve("cache").resolve("http");
         String key = cacheKey(url);
         Path body = dir.resolve(key + ".txt"), tag = dir.resolve(key + ".etag");
+        // asked less than five minutes ago, and not since Refresh was pressed: the kept answer will do
+        try {
+            long kept = Files.isRegularFile(body) ? Files.getLastModifiedTime(body).toMillis() : 0;
+            if (kept > Math.max(System.currentTimeMillis() - FRESH_MS, freshSince)) return Files.readString(body);
+        } catch (IOException none) { /* ask GitHub */ }
         IOException last = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
@@ -206,7 +351,12 @@ public final class PatchbayLauncher {
             int status;
             try { status = c.getResponseCode(); } catch (IOException none) { Connection.unreachable(); throw none; }
             Connection.answered(c, status);
-            if (status == 304) return Files.readString(body);
+            if (status == 304) {
+                try { Files.setLastModifiedTime(body, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis())); } catch (IOException ignored) { }
+                return Files.readString(body);
+            }
+            if (status == 401 && url.startsWith("https://api.github.com/") && Connection.token() != null)
+                throw new IOException(t("GitHub odrzucił token (HTTP 401). Sprawdź go w Ustawieniach.", "GitHub refused the token (HTTP 401). Check it in Settings."));
             if (status == 403 || status == 429) throw new RateLimited();
             if (status == 404) throw new Gone(url);
             if (status != 200) throw new IOException("GitHub: HTTP " + status + " (" + url + ")");
@@ -232,6 +382,10 @@ public final class PatchbayLauncher {
         c.setConnectTimeout(20_000);
         c.setReadTimeout(60_000);
         c.setRequestProperty("User-Agent", "PatchbayLauncher/" + VERSION);
+        if (url.startsWith("https://api.github.com/")) { // the token goes to GitHub's API only, never to a download or a raw file
+            String token = Connection.token();
+            if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
+        }
         return c;
     }
 
@@ -373,6 +527,20 @@ public final class PatchbayLauncher {
     private final JLabel installedLabel = Theme.label(" ", Theme.text(14f), Theme.MUTED);
     private final JLabel latestLabel = Theme.label(" ", Theme.bold(16f), Theme.TEXT);
     private final JLabel activeLabel = Theme.label(" ", Theme.mono(12f), Theme.MUTED);
+    private String activeText = "", bitwigText = "";
+
+    /** The Mods tab knows the user's Bitwig: it stands beside the active Patchbay, left of Start. */
+    private void bitwigShown(String text) {
+        bitwigText = text;
+        showActive();
+    }
+
+    private void showActive() {
+        String both = bitwigText.isEmpty() || activeText.isEmpty() ? bitwigText + activeText : bitwigText + "   " + activeText;
+        if (patchbayUpdate) both += "  ·  " + t("jest aktualizacja", "update available");
+        activeLabel.setText(both.isEmpty() ? " " : both);
+        activeLabel.setForeground(patchbayUpdate ? Theme.ACCENT : Theme.MUTED);
+    }
     private final JComboBox<String> versionBox = new JComboBox<>();
     private final JButton installButton = Theme.button(" ", "primary");
     private final JButton restoreButton = Theme.button(t("Przywróć mody Patchbay", "Restore Patchbay's mods"), "secondary");
@@ -387,15 +555,44 @@ public final class PatchbayLauncher {
     private final CardLayout cards = new CardLayout();
     private final JPanel content = new JPanel(cards);
     private final Map<String, JButton> nav = new LinkedHashMap<>();
-    private final Mods.Panel modsPanel = new Mods.Panel(this::modUpdatesFound);
+    private final Mods.Panel modsPanel = new Mods.Panel(this::modUpdatesFound, this::modsChanged, this::bitwigShown);
     private final Devices.Panel devicesPanel = new Devices.Panel();
     private final Themes.Panel themesPanel = new Themes.Panel();
     private final Sources.Panel sourcesPanel = new Sources.Panel(this::sourcesChanged, this::newSourcesFound);
     private List<Release> releases = List.of();
     private boolean busy;
 
+    /** Mods switched, installed, updated or removed in this window: Bitwig takes them up when it next starts. */
+    private int pendingChanges;
+    /** Bitwig was found running the last time the launcher looked (after a change, and when the window comes to the front). */
+    private boolean bitwigSeen;
+
+    private void modsChanged(int count) {
+        pendingChanges += count;
+        showPending();
+        lookForBitwig();
+    }
+
+    /** "Start Patchbay", with the changes waiting; "Restart Bitwig" when it is known to be running without them. */
+    private void showPending() {
+        String changes = pendingChanges == 1 ? t("1 zmiana", "1 change") : t("zmiany: {n}", "{n} changes").replace("{n}", String.valueOf(pendingChanges));
+        startButton.setText(pendingChanges == 0 ? t("Uruchom Patchbay", "Start Patchbay")
+            : (bitwigSeen ? t("Uruchom Bitwig ponownie", "Restart Bitwig") : t("Uruchom Patchbay", "Start Patchbay")) + " · " + changes);
+        startButton.setToolTipText(pendingChanges == 0 ? null : bitwigSeen
+            ? t("Bitwig działa bez tych zmian: zamknij go i uruchom Patchbay.", "Bitwig is running without these changes: quit it and start Patchbay.")
+            : t("Zmiany w modach zadziałają po uruchomieniu Patchbay.", "The mod changes take effect when Patchbay starts."));
+    }
+
+    private void lookForBitwig() {
+        if (pendingChanges == 0) return;
+        new Thread(() -> {
+            boolean running = bitwigRunning();
+            SwingUtilities.invokeLater(() -> { bitwigSeen = running; showPending(); });
+        }, "bitwig-look").start();
+    }
+
     private void modUpdatesFound(int updates) {
-        JButton b = nav.get("gear");
+        JButton b = nav.get("mods");
         if (b == null) return;
         b.putClientProperty("badge", updates);
         b.getAccessibleContext().setAccessibleDescription(updates > 0 ? t("Aktualizacje: ", "Updates: ") + updates : null);
@@ -421,55 +618,12 @@ public final class PatchbayLauncher {
         themesPanel.sourcesChanged();
     }
 
-    /** My gear and Browse share one page: Mods, Devices or Themes under a row of keys, the same lists in two modes. */
-    private final CardLayout kinds = new CardLayout();
-    private final JPanel kindCards = new JPanel(kinds);
-    private final Map<String, JButton> kindKeys = new LinkedHashMap<>();
-
-    /** The page My gear and Browse share: the row of Mods / Devices / Themes keys over the chosen list. */
-    private JPanel libraryPage() {
-        JPanel strip = Theme.tabStrip(t("Rodzaj", "Kind"));
-        String[][] items = { { "mods", t("Mody", "Mods") }, { "devices", t("Urządzenia", "Devices") }, { "themes", t("Motywy", "Themes") } };
-        for (String[] it : items) {
-            JButton b = Theme.button(it[1], "nav");
-            b.addActionListener(e -> showKind(it[0]));
-            kindKeys.put(it[0], b);
-            strip.add(b);
-        }
-        kindCards.setOpaque(false);
-        kindCards.add(modsPanel, "mods");
-        kindCards.add(devicesPanel, "devices");
-        kindCards.add(themesPanel, "themes");
-        JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        head.setOpaque(false);
-        head.setBorder(new javax.swing.border.EmptyBorder(14, 18, 0, 18));
-        head.add(strip);
-        JPanel page = new JPanel(new BorderLayout());
-        page.setOpaque(false);
-        page.add(head, BorderLayout.NORTH);
-        page.add(kindCards, BorderLayout.CENTER);
-        return page;
-    }
-
-    /** Shows Mods, Devices or Themes on the My gear / Browse page; each of the two tabs remembers its own. */
-    private void showKind(String kind) {
-        kinds.show(kindCards, kind);
-        for (Map.Entry<String, JButton> e : kindKeys.entrySet()) {
-            e.getValue().putClientProperty("current", e.getKey().equals(kind));
-            e.getValue().repaint();
-        }
-        if (shownTab.equals("gear") || shownTab.equals("browse")) I18n.remember(shownTab + "Kind", kind);
-        if (kind.equals("devices")) devicesPanel.shown();
-        if (kind.equals("themes")) themesPanel.shown();
-    }
-
-    private void select(String key) {
-        String kind = null;
-        if (key.contains(":")) { kind = key.substring(key.indexOf(':') + 1); key = key.substring(0, key.indexOf(':')); } // e.g. browse:devices
-        if (key.equals("mods") || key.equals("devices") || key.equals("themes")) { kind = key; key = "gear"; } // the tabs before My gear and Browse
+    private void select(String asked) {
+        // Patchbay's page is the first part of Settings now
+        String key = asked.equals("patchbay") ? "settings" : asked;
+        if (asked.equals("patchbay")) showPart("patchbay");
         shownTab = key;
-        boolean library = key.equals("gear") || key.equals("browse");
-        cards.show(content, library ? "library" : key);
+        cards.show(content, key);
         for (Map.Entry<String, JButton> e : nav.entrySet()) {
             e.getValue().putClientProperty("current", e.getKey().equals(key));
             e.getValue().repaint();
@@ -478,15 +632,9 @@ public final class PatchbayLauncher {
         guideButton.putClientProperty("current", key.equals("guide"));
         guideButton.repaint();
         settingsButton.repaint();
-        if (key.equals("patchbay")) refreshButtons(); // Restore Patchbay's mods shows when one was uninstalled in Mods
-        if (library) {
-            boolean browse = key.equals("browse");
-            modsPanel.browseMode(browse);
-            devicesPanel.browseMode(browse);
-            themesPanel.browseMode(browse);
-            if (kind == null) kind = String.valueOf(I18n.setting(key + "Kind"));
-            showKind(kindKeys.containsKey(kind) ? kind : "mods");
-        }
+        if (key.equals("settings")) showPart(settingsPart);
+        if (key.equals("devices")) devicesPanel.shown();
+        if (key.equals("themes")) themesPanel.shown();
         if (key.equals("sources")) sourcesPanel.shown();
     }
 
@@ -544,7 +692,24 @@ public final class PatchbayLauncher {
     private JComponent topBar() {
         JPanel bar = new JPanel(new BorderLayout(16, 0));
         bar.setBackground(Theme.TITLE);
-        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), new EmptyBorder(11, 18, 11, 18)));
+        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), new EmptyBorder(Platform.MAC ? 8 : 11, Platform.MAC ? 88 : 18, Platform.MAC ? 8 : 11, 18)));
+        if (Platform.MAC) { // the bar is the window's title bar: the system's three buttons sit at its left, and it moves the window
+            java.awt.event.MouseAdapter move = new java.awt.event.MouseAdapter() {
+                private Point from;
+                @Override public void mousePressed(java.awt.event.MouseEvent e) { from = e.getLocationOnScreen(); }
+                @Override public void mouseDragged(java.awt.event.MouseEvent e) {
+                    if (from == null || frame.getExtendedState() != Frame.NORMAL) return;
+                    Point at = e.getLocationOnScreen(), w = frame.getLocation();
+                    frame.setLocation(w.x + at.x - from.x, w.y + at.y - from.y);
+                    from = at;
+                }
+                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                    if (e.getClickCount() == 2) frame.setExtendedState(frame.getExtendedState() == Frame.NORMAL ? Frame.MAXIMIZED_BOTH : Frame.NORMAL);
+                }
+            };
+            bar.addMouseListener(move);
+            bar.addMouseMotionListener(move);
+        }
 
         JLabel name = Theme.label("Patchbay Launcher", Theme.bold(14f), Theme.TEXT);
         JLabel version = Theme.label(VERSION, Theme.mono(11f), Theme.MUTED);
@@ -572,7 +737,7 @@ public final class PatchbayLauncher {
         bar.add(brand, BorderLayout.WEST);
 
         JPanel tabs = Theme.tabStrip(t("Sekcje", "Sections"));
-        String[][] items = { { "patchbay", "Patchbay" }, { "gear", "My gear" }, { "browse", "Browse" }, { "sources", t("Źródła", "Sources") } };
+        String[][] items = { { "mods", t("Mody", "Mods") }, { "devices", t("Urządzenia", "Devices") }, { "themes", t("Motywy", "Themes") }, { "sources", t("Źródła", "Sources") } };
         for (String[] it : items) {
             JButton b = Theme.button(it[1], "nav");
             b.addActionListener(e -> select(it[0]));
@@ -584,7 +749,11 @@ public final class PatchbayLauncher {
         middle.add(tabs);
         bar.add(middle, BorderLayout.CENTER);
 
-        activeLabel.setToolTipText(t("Aktywny Patchbay", "Active Patchbay"));
+        activeLabel.setToolTipText(t("Twój Bitwig i aktywny Patchbay. Kliknij, żeby wybrać wersję Patchbay.", "Your Bitwig and the active Patchbay. Click to choose the Patchbay version."));
+        activeLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        activeLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) { select("patchbay"); }
+        });
         bar.add(Theme.row(12, activeLabel, startButton), BorderLayout.EAST);
         ((JPanel) bar.getComponent(bar.getComponentCount() - 1)).setLayout(new GridBagLayout());
         // narrow windows (and longer words in German or French) drop the extras first
@@ -967,6 +1136,7 @@ public final class PatchbayLauncher {
     private final Count patchbayCount = new Count();
     private final JLabel carryLabel = Theme.label(" ", Theme.text(13f), Theme.MUTED);
 
+    /** Settings, first part: the Patchbay (BML) version to use, with its install and restore keys. */
     private JComponent patchbayPage() {
         JPanel col = new JPanel();
         col.setOpaque(false);
@@ -1010,39 +1180,43 @@ public final class PatchbayLauncher {
         latestLabel.setFont(Theme.text(13f));
         col.add(section(latestLabel, patchbayCount, v));
 
-        // the page follows the window's width, so the buttons on the right never fall off a narrow window
-        JPanel top = new Theme.Column();
-        col.setAlignmentX(Component.LEFT_ALIGNMENT);
-        top.add(col);
-        JScrollPane scroll = new JScrollPane(top, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setOpaque(false);
-        scroll.setOpaque(false);
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
-        return Theme.page("Patchbay", installedLabel, null, scroll, null, null);
+        installedLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        col.add(Box.createVerticalStrut(10));
+        col.add(installedLabel);
+        return col;
     }
-
-    /** The languages in the Settings list, in this order: English first, Polish last. */
-    private static final String[] LANGUAGE_CODES = { "en", "de", "fr", "pl" }, LANGUAGE_NAMES = { "English", "Deutsch", "Français", "Polski" };
 
     /** The launcher's own settings, opened from the bottom bar: language, the settings backup, the data folder, and whose project this is. */
     private JComponent settingsPage() {
-        JPanel col = new JPanel();
-        col.setOpaque(false);
-        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
+        Map<String, JPanel> parts = new LinkedHashMap<>();
+        String[][] names = { { "patchbay", "Patchbay (BML)" }, { "general", t("Ogólne", "General") }, { "appearance", t("Wygląd", "Appearance") },
+            { "github", t("Źródła i GitHub", "Sources and GitHub") }, { "backup", t("Kopia ustawień", "Backup") }, { "advanced", t("Zaawansowane", "Advanced") } };
+        for (String[] n : names) {
+            JPanel part = new JPanel();
+            part.setOpaque(false);
+            part.setLayout(new BoxLayout(part, BoxLayout.Y_AXIS));
+            parts.put(n[0], part);
+        }
+        put(parts.get("patchbay"), patchbayPage());
+
+        Theme.Switch lightSwitch = new Theme.Switch(Theme.light(), t("Jasny wygląd", "Light appearance"), this::appearanceChosen);
+        JPanel look = new JPanel(new BorderLayout(12, 0));
+        look.setOpaque(false);
+        look.add(Theme.wrapped(t("Jasny wygląd. Wyłączony: ciemny wygląd w stylu Minimal Dark. To samo robi przełącznik w lewym dolnym rogu okna.",
+            "Light appearance. Off: the dark look in the style of Minimal Dark. The switch at the lower left of the window does the same."), 420, Theme.MUTED, 13f), BorderLayout.CENTER);
+        look.add(Theme.row(8, lightSwitch), BorderLayout.EAST);
+        put(parts.get("appearance"), section(null, null, look));
 
         languageBox.addItem(t("Język systemu", "System language"));
-        for (String name : LANGUAGE_NAMES) languageBox.addItem(name);
-        languageBox.setSelectedIndex(Arrays.asList(LANGUAGE_CODES).indexOf(I18n.choice()) + 1);
+        for (String name : new String[] { "Polski", "English", "Deutsch", "Français" }) languageBox.addItem(name);
+        languageBox.setSelectedIndex(I18n.CODES.indexOf(I18n.choice()) + 1);
         languageBox.addActionListener(e -> languageChosen()); // only after the list is filled: filling it fires events
         languageBox.setPreferredSize(new Dimension(190, 32));
         languageBox.getAccessibleContext().setAccessibleName(t("Język", "Language"));
         JPanel language = Theme.row(10, Theme.label(t("Język", "Language"), Theme.text(13f), Theme.MUTED), languageBox);
-        col.add(section(null, null, language));
-        col.add(Box.createVerticalStrut(12));
+        put(parts.get("general"), section(null, null, language));
 
-        col.add(backupSection());
-        col.add(Box.createVerticalStrut(12));
+        put(parts.get("backup"), backupSection());
 
         JButton folder = Theme.button(t("Pokaż folder z danymi", "Show the data folder"), "secondary");
         folder.addActionListener(e -> {
@@ -1053,9 +1227,13 @@ public final class PatchbayLauncher {
         files.setOpaque(false);
         files.add(Theme.wrapped(t("Folder z danymi Launchera: zainstalowane wersje Patchbay, ustawienia i logi.",
             "The launcher's data folder: the installed Patchbay versions, settings and logs."), 420, Theme.MUTED, 13f), BorderLayout.CENTER);
-        files.add(Theme.row(8, dockButton, folder), BorderLayout.EAST);
-        col.add(section(null, null, files));
-        col.add(Box.createVerticalStrut(12));
+        JButton logs = Theme.button(t("Pokaż logi", "Show the logs"), "secondary");
+        logs.addActionListener(e -> {
+            try { Files.createDirectories(data().resolve("logs")); } catch (Exception ignored) { }
+            Platform.open(data().resolve("logs").toString());
+        });
+        files.add(Theme.row(8, dockButton, folder, logs), BorderLayout.EAST);
+        put(parts.get("advanced"), section(null, null, files));
 
         JButton clear = Theme.button(t("Wyczyść pamięć GitHub", "Clear the GitHub memory"), "secondary");
         clear.addActionListener(e -> clearGitHubMemory(clear));
@@ -1065,23 +1243,103 @@ public final class PatchbayLauncher {
             "The launcher keeps the lists it got from GitHub to save requests. If it shows something its repository no longer has, clear this memory: everything is fetched again. Installed mods, devices and themes stay."),
             420, Theme.MUTED, 13f), BorderLayout.CENTER);
         memory.add(Theme.row(8, clear), BorderLayout.EAST);
-        col.add(section(null, null, memory));
-        col.add(Box.createVerticalStrut(12));
+        put(parts.get("github"), section(null, null, memory));
+
+        JPasswordField tokenField = new JPasswordField(I18n.setting("githubToken") == null ? "" : I18n.setting("githubToken"));
+        tokenField.setPreferredSize(new Dimension(260, 32));
+        tokenField.getAccessibleContext().setAccessibleName(t("Token GitHub (opcjonalny)", "GitHub token (optional)"));
+        JLabel tokenState = Theme.label(" ", Theme.text(12f), Theme.MUTED);
+        Runnable tokenFrom = () -> new Thread(() -> {
+            String from = Connection.tokenSource();
+            String text = from == null ? t("Bez tokenu: 60 zapytań na godzinę.", "No token: 60 requests an hour.")
+                : (from.equals("settings") ? t("Używany token z tego pola", "Using the token from this field")
+                    : from.equals("environment") ? t("Używany token ze zmiennej GITHUB_TOKEN / GH_TOKEN", "Using the token from GITHUB_TOKEN / GH_TOKEN")
+                    : t("Używany token z programu gh", "Using the token from the gh tool")) + t(": 5000 zapytań na godzinę.", ": 5000 requests an hour.");
+            SwingUtilities.invokeLater(() -> tokenState.setText(text));
+        }, "token-source").start();
+        JButton saveToken = Theme.button(t("Zapisz", "Save"), "secondary");
+        saveToken.addActionListener(e -> {
+            I18n.remember("githubToken", new String(tokenField.getPassword()).strip());
+            refreshNow();
+            tokenFrom.run();
+        });
+        tokenField.addActionListener(e -> saveToken.doClick());
+        tokenFrom.run();
+        JPanel tokenText = new JPanel(new BorderLayout(0, 4));
+        tokenText.setOpaque(false);
+        tokenText.add(Theme.wrapped(t("Token GitHub (opcjonalny). Listy wydań Launcher czyta ze stron GitHuba, które nie mają limitu na godzinę; nieliczne pytania, które zostają dla API GitHuba, są bez tokenu ograniczone do 60 na godzinę. Wystarczy token bez żadnych uprawnień (github.com → Settings → Developer settings → Personal access tokens). Zapisywany w ustawieniach Launchera, wysyłany tylko do api.github.com.",
+            "GitHub token (optional). The lists of releases are read from GitHub's pages, which have no hourly limit; the few questions left for GitHub's API are limited to 60 an hour without a token. A token with no permissions at all is enough (github.com → Settings → Developer settings → Personal access tokens). Kept in the launcher's settings, sent only to api.github.com."),
+            420, Theme.MUTED, 13f), BorderLayout.CENTER);
+        tokenText.add(tokenState, BorderLayout.SOUTH);
+        JPanel tokenRow = new JPanel(new BorderLayout(12, 0));
+        tokenRow.setOpaque(false);
+        tokenRow.add(tokenText, BorderLayout.CENTER);
+        tokenRow.add(Theme.row(8, tokenField, saveToken), BorderLayout.EAST);
+        put(parts.get("github"), section(null, null, tokenRow));
 
         JPanel about = new JPanel(new BorderLayout());
         about.setOpaque(false);
         about.add(Theme.wrapped(aboutText(), 620, Theme.MUTED, 13f), BorderLayout.CENTER);
-        col.add(section(null, null, about));
+        put(parts.get("advanced"), section(null, null, about));
 
-        JPanel top = new Theme.Column();
-        col.setAlignmentX(Component.LEFT_ALIGNMENT);
-        top.add(col);
-        JScrollPane scroll = new JScrollPane(top, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setOpaque(false);
-        scroll.setOpaque(false);
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
-        return Theme.page(t("Ustawienia", "Settings"), Theme.label("Patchbay Launcher " + VERSION, Theme.mono(12f), Theme.MUTED), null, scroll, null, null);
+        // the parts at the left, the chosen part's options beside them
+        CardLayout shown = new CardLayout();
+        JPanel right = new JPanel(shown);
+        right.setOpaque(false);
+        JPanel list = new JPanel();
+        list.setOpaque(false);
+        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+        list.setBorder(new EmptyBorder(0, 0, 0, 18));
+        settingsParts.clear();
+        for (String[] n : names) {
+            JPanel top = new Theme.Column();
+            parts.get(n[0]).setAlignmentX(Component.LEFT_ALIGNMENT);
+            top.add(parts.get(n[0]));
+            JScrollPane scroll = new JScrollPane(top, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+            scroll.setBorder(BorderFactory.createEmptyBorder());
+            scroll.getViewport().setOpaque(false);
+            scroll.setOpaque(false);
+            scroll.getVerticalScrollBar().setUnitIncrement(16);
+            right.add(scroll, n[0]);
+            JButton b = Theme.button(n[1], "nav");
+            b.setHorizontalAlignment(SwingConstants.LEFT);
+            b.setAlignmentX(Component.LEFT_ALIGNMENT);
+            b.setMaximumSize(new Dimension(200, 34));
+            b.setPreferredSize(new Dimension(200, 34));
+            b.addActionListener(e -> showPart(n[0]));
+            settingsParts.put(n[0], b);
+            list.add(b);
+            list.add(Box.createVerticalStrut(4));
+        }
+        settingsCards = () -> shown.show(right, settingsPart);
+        showPart(settingsParts.containsKey(settingsPart) ? settingsPart : "patchbay");
+        JPanel both = new JPanel(new BorderLayout());
+        both.setOpaque(false);
+        both.add(list, BorderLayout.WEST);
+        both.add(right, BorderLayout.CENTER);
+        return Theme.page(t("Ustawienia", "Settings"), Theme.label("Patchbay Launcher " + VERSION, Theme.mono(12f), Theme.MUTED), null, both, null, null);
+    }
+
+    /** The part of Settings shown now; kept while the window is rebuilt (language, appearance). */
+    private static String settingsPart = System.getProperty("launcher.part", "patchbay");
+    private final Map<String, JButton> settingsParts = new LinkedHashMap<>();
+    private Runnable settingsCards = () -> { };
+
+    private void showPart(String key) {
+        settingsPart = key;
+        settingsCards.run();
+        for (Map.Entry<String, JButton> e : settingsParts.entrySet()) {
+            e.getValue().putClientProperty("current", e.getKey().equals(key));
+            e.getValue().repaint();
+        }
+        if (key.equals("patchbay")) refreshButtons(); // Restore Patchbay's mods shows when one was uninstalled in Mods
+    }
+
+    /** One more card in a part of Settings, a little under the one before. */
+    private static void put(JPanel part, JComponent card) {
+        if (part.getComponentCount() > 0) part.add(Box.createVerticalStrut(12));
+        card.setAlignmentX(Component.LEFT_ALIGNMENT);
+        part.add(card);
     }
 
     /** Deletes what the launcher kept from GitHub (lists, ETags, mod details) and fetches everything again. */
@@ -1158,19 +1416,36 @@ public final class PatchbayLauncher {
         versionBox.addActionListener(e -> refreshButtons());
 
         content.setBackground(Theme.WELL);
-        content.add(patchbayPage(), "patchbay");
-        content.add(libraryPage(), "library");
+        content.add(modsPanel, "mods");
+        content.add(devicesPanel, "devices");
+        content.add(themesPanel, "themes");
         content.add(sourcesPanel, "sources");
         content.add(settingsPage(), "settings");
         content.add(Guide.page(), "guide");
         content.add(launcherPage, "launcher");
         fillLauncherPage();
-        JPanel root = new JPanel(new BorderLayout());
+        JPanel root = Theme.rack() ? new Theme.Faceplate(new BorderLayout()) : new JPanel(new BorderLayout());
         root.setBackground(Theme.WELL);
-        root.add(topBar(), BorderLayout.NORTH);
-        root.add(bottomBar(), BorderLayout.SOUTH);
+        JComponent top = topBar(), bottom = bottomBar();
+        root.add(top, BorderLayout.NORTH);
+        root.add(bottom, BorderLayout.SOUTH);
         root.add(content, BorderLayout.CENTER);
+        if (Theme.rack()) { // the window as a rack unit: an ear down each side
+            JPanel unit = new JPanel(new BorderLayout());
+            unit.add(new Theme.Ear(true), BorderLayout.WEST);
+            unit.add(root, BorderLayout.CENTER);
+            unit.add(new Theme.Ear(false), BorderLayout.EAST);
+            root = unit;
+            top.setOpaque(false); // the top and bottom bars on the faceplate too
+            bottom.setOpaque(false);
+            Theme.seeThrough(root);
+        }
         frame.setContentPane(root);
+        if (Platform.MAC) { // our top bar instead of the system's grey title strip
+            frame.getRootPane().putClientProperty("apple.awt.fullWindowContent", true);
+            frame.getRootPane().putClientProperty("apple.awt.transparentTitleBar", true);
+            frame.getRootPane().putClientProperty("apple.awt.windowTitleVisible", false);
+        }
         java.net.URL iconUrl = PatchbayLauncher.class.getResource("/icon-128.png");
         if (iconUrl != null) frame.setIconImage(new ImageIcon(iconUrl).getImage());
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
@@ -1187,6 +1462,7 @@ public final class PatchbayLauncher {
         }
         frame.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override public void windowClosing(java.awt.event.WindowEvent e) { saveWindow(); }
+            @Override public void windowActivated(java.awt.event.WindowEvent e) { lookForBitwig(); }
         });
         frame.addComponentListener(new java.awt.event.ComponentAdapter() {
             private void note() { if (frame.getExtendedState() == Frame.NORMAL) normalBounds = frame.getBounds(); }
@@ -1194,9 +1470,8 @@ public final class PatchbayLauncher {
             @Override public void componentResized(java.awt.event.ComponentEvent e) { note(); }
         });
         refreshLocal();
-        String tab = keptTab != null ? keptTab : System.getProperty("launcher.tab", currentVersion() == null ? "patchbay" : "gear");
-        String tabKey = tab.contains(":") ? tab.substring(0, tab.indexOf(':')) : tab;
-        select(nav.containsKey(tabKey) || List.of("mods", "devices", "themes").contains(tabKey) ? tab : "patchbay");
+        String tab = keptTab != null ? keptTab : System.getProperty("launcher.tab", currentVersion() == null ? "patchbay" : "mods");
+        select(nav.containsKey(tab) || tab.equals("settings") || tab.equals("guide") ? tab : "patchbay");
         frame.setVisible(true);
         // the first tab would take the keyboard focus and look selected; the page takes it instead
         content.setFocusable(true);
@@ -1235,7 +1510,7 @@ public final class PatchbayLauncher {
     /** Saves the pick and rebuilds the window in the new language. */
     private void languageChosen() {
         int i = languageBox.getSelectedIndex();
-        String code = i <= 0 ? I18n.AUTO : LANGUAGE_CODES[i - 1];
+        String code = i <= 0 ? I18n.AUTO : I18n.CODES.get(i - 1);
         if (busy || code.equals(I18n.choice())) return;
         try {
             I18n.choose(code);
@@ -1252,7 +1527,8 @@ public final class PatchbayLauncher {
             ? t("Patchbay nie jest jeszcze zainstalowany.", "Patchbay isn't installed yet.")
             : t("Zainstalowana wersja: ", "Installed version: ") + cur)
             + " · " + t("Źródło: ", "Source: ") + Sources.patchbay().repo());
-        activeLabel.setText(cur == null ? " " : "BML " + cur);
+        activeText = cur == null ? "" : "BML " + cur;
+        showActive();
         refreshButtons();
     }
 
@@ -1436,13 +1712,12 @@ public final class PatchbayLauncher {
 
     private boolean patchbayUpdate;
 
-    /** The red count on the Patchbay tab: a new Patchbay (a new launcher is shown in the top bar instead). */
+    /** A new Patchbay shows as a red count on Settings and in the active version at the top right, which opens Settings at Patchbay. */
     private void patchbayTabBadge() {
-        JButton tab = nav.get("patchbay");
-        if (tab == null) return;
-        tab.putClientProperty("badge", patchbayUpdate ? 1 : 0);
-        tab.revalidate();
-        tab.repaint();
+        settingsButton.putClientProperty("badge", patchbayUpdate ? 1 : 0);
+        settingsButton.revalidate();
+        settingsButton.repaint();
+        showActive();
     }
 
     // ---------- the launcher's own window: version and updates, what's new, system information ----------
@@ -1700,6 +1975,7 @@ public final class PatchbayLauncher {
 
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("--selftest")) { SelfTest.run(args); return; }
+        if (args.length > 1 && args[0].equals("--compare-releases")) { compareReleases(args); return; }
         if (Platform.MAC) {
             System.setProperty("apple.awt.application.name", "Patchbay Launcher");
             System.setProperty("apple.awt.application.appearance", Theme.lightChosen() ? "NSAppearanceNameAqua" : "NSAppearanceNameDarkAqua");
@@ -1835,6 +2111,29 @@ public final class PatchbayLauncher {
                 "the mods a Patchbay install came with are read from BUILD-INFO.json, missing ones found");
             check(copyMissingBundled(fresh, inst).equals(List.of("gone")) && "mine".equals(Files.readString(inst.resolve("mods/kept/mod.json")))
                 && missingBundled(inst).isEmpty(), "restoring Patchbay's mods adds only the missing ones, nothing overwritten");
+            {
+                Map<String, Object> sound = Mods.Json.object(Mods.Json.parse("{\"mod\":{\"id\":\"a-mod\",\"version\":\"1.0.0\"},\"built_against\":{\"bitwig_version\":\"6.0\"},\"targets\":{}}"));
+                Map<String, Object> noTargets = Mods.Json.object(Mods.Json.parse("{\"mod\":{\"id\":\"a-mod\",\"version\":\"1.0.0\"},\"built_against\":{\"bitwig_version\":\"6.0\"}}"));
+                List<String[]> feed = parseFeed("<feed><entry><link rel=\"alternate\" href=\"https://github.com/o/r/releases/tag/v1%2B2\"/><updated>2026-01-02T03:04:05Z</updated></entry></feed>");
+                List<Object> files = parseAssets("<ul><li class=\"Box-row\"><a href=\"/o/r/releases/download/v1/a-mod-0.1.0.zip\">x</a> sha256:" + "ab".repeat(32)
+                    + " <relative-time datetime=\"2026-01-02T03:04:05Z\"></li><li class=\"Box-row\"><a href=\"/o/r/archive/refs/tags/v1.zip\">Source code</a></li></ul>");
+                check(feed.size() == 1 && feed.get(0)[0].equals("v1%2B2") && feed.get(0)[1].startsWith("2026-01-02") && files.size() == 1
+                    && Mods.parseCatalog(Mods.Json.write(List.of(Map.of("html_url", "p", "assets", files))), "o/r").get("a-mod").sha256().equals("ab".repeat(32)),
+                    "release pages: the feed's tag and date, a file with its digest, no source archives");
+                boolean notFeed = false;
+                try { parseFeed("<html>sign in</html>"); } catch (IOException expected) { notFeed = true; }
+                check(notFeed, "release pages: a page that is no feed is refused (the API is asked instead)");
+                check(Mods.manifestFault(sound, "a-mod") == null && Mods.manifestFault(noTargets, "a-mod") != null && Mods.manifestFault(sound, "b-mod") != null
+                    && Mods.manifestFault(null, "a-mod") != null, "manifest check: sound, no targets, wrong folder, unreadable");
+                Map<String, Mods.Installed> have = Map.of("lib", new Mods.Installed("lib", "Lib", "1.2.0"));
+                check(Mods.met(new Mods.Requirement("lib", "1.0.0"), have) && Mods.met(new Mods.Requirement("lib", null), have)
+                    && !Mods.met(new Mods.Requirement("lib", "1.3.0"), have) && !Mods.met(new Mods.Requirement("gone", null), have), "requirement met: version, any, too old, absent");
+            }
+            {
+                List<SidePanel.Entry> lists = Rows.smartLists(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW, SidePanel.FAVOURITES), key -> key.length());
+                check(lists.stream().map(SidePanel.Entry::key).toList().equals(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW, SidePanel.FAVOURITES))
+                    && lists.get(1).count() == Rows.INSTALLED.length(), "Devices and Themes: the smart lists in order, each with its count");
+            }
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);
@@ -2093,21 +2392,6 @@ public final class PatchbayLauncher {
             byte[] entry = { 0, 0, 0, 14, 'd', 'e', 'v', 'i', 'c', 'e', '_', 'c', 'r', 'e', 'a', 't', 'o', 'r', 8, 0, 0, 0, 8, 'P', 'o', 'l', 'a', 'r', 'i', 't', 'y' };
             System.arraycopy(entry, 0, head, 10, entry.length);
             check("Polarity".equals(Devices.creator(head)) && Devices.creator(new byte[64]) == null, "a device's maker from its file's first bytes");
-            Path linksDir = Files.createTempDirectory("links");
-            Files.writeString(linksDir.resolve("me_mods.links.json"), "{\"all\":[{\"label\":\"Discord\",\"url\":\"https://discord.com/x\"}]}");
-            Files.writeString(linksDir.resolve("me_mods.one.links.json"), "{\"links\":[{\"label\":\"Video\",\"url\":\"https://youtube.com/y\"},{\"label\":\"Bad\",\"url\":\"http://plain\"}]}");
-            String keptFixtures = System.getProperty("launcher.fixtures");
-            System.setProperty("launcher.fixtures", linksDir.toString());
-            Sources.readLinks("me/mods");
-            Sources.modLinks("me/mods", "one");
-            if (keptFixtures == null) System.clearProperty("launcher.fixtures"); else System.setProperty("launcher.fixtures", keptFixtures);
-            List<Sources.Link> got = Sources.links("me/mods", "mod", "one");
-            check(got.size() == 2 && got.get(0).label().equals("Video") && got.get(1).label().equals("Discord")
-                && Sources.links("me/mods", "device", "x.bwdevice").size() == 1, "links.json: the mod's folder first, then the repository's; only https");
-            check("https://github.com/me/mods/blob/HEAD/one/docs/My%20Guide.md".equals(Sources.fileUrl("me/mods", "one/./docs/My Guide.md".replace("/./", "/")))
-                && Sources.fileUrl("me/mods", "../secret") == null && Sources.fileUrl("me/mods", "javascript:x") == null, "a file's page in the repository; nothing outside it");
-            Map<String, Object> manifest = Mods.Json.object(Mods.Json.parse("{\"mod\":{\"documentation\":\"readme\"},\"resources\":{\"readme\":{\"kind\":\"file\",\"path\":\"README.md\"}}}"));
-            check("README.md".equals(Mods.guideFile(manifest, Mods.Json.object(manifest.get("mod")))), "a mod's guide from documentation and resources");
             I18n.remember("selftestOnOff", "off");
             Theme.OnOff onOff = new Theme.OnOff("selftestOnOff", () -> { });
             check(onOff.accepts(true, false) && !onOff.accepts(true, true) && !onOff.accepts(false, false), "OFF kept: only the switched-off installed ones");
