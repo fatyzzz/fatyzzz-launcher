@@ -31,7 +31,7 @@ final class Store extends JPanel {
     static final int NONE = 0, INSTALL = 1, INSTALLED = 2, UPDATE = 3;
     /** The narrowest a card gets before a column goes, and the gap between cards. */
     static final int MIN_W = 220, GAP = 14;
-    private static final int TEXT_H = 150, KEY_H = 26;
+    private static final int TEXT_H = 168, KEY_H = 26, BADGE = 36;
 
     /** How many cards fit side by side in this width. */
     static int columns(int width) { return Math.max(1, (width + GAP) / (MIN_W + GAP)); }
@@ -137,7 +137,12 @@ final class Store extends JPanel {
     /** The store (Browse) or the list (My gear) in the place Rows.listWith made. */
     void browse(boolean on) {
         if (getParent() != null && getParent().getLayout() instanceof CardLayout views) views.show(getParent(), on ? "store" : "list");
+        shown = on;
+        if (on) refresh();
     }
+
+    /** Browse is on: only then are pictures fetched. */
+    private boolean shown;
 
     private static JComponent gap(int h) { return (JComponent) Box.createRigidArea(new Dimension(0, h)); }
 
@@ -181,13 +186,18 @@ final class Store extends JPanel {
 
     private void refresh() {
         int n = table.getRowCount();
-        boolean any = !strip.only.isEmpty() && n > 0;
+        boolean any = !strip.only.isEmpty() && n > 2 * strip.cols(); // a short list is all in view anyway
         stripHead.setVisible(any);
         strip.setVisible(any);
         gridHead.setText(tag.isEmpty() ? PatchbayLauncher.t("All") + "  ·  " + n : tag + "  ·  " + n);
         gridHead.setVisible(n > 0);
         empty.setText(PatchbayLauncher.t("Nothing here. Try another category, list or search."));
         empty.setVisible(n == 0);
+        for (Grid g : List.of(grid, strip)) {
+            g.pictures = false;
+            // shortcut: every card's picture is asked for at once (2 at a time); fine for a few hundred items
+            if (shown) for (int i = 0; i < g.count(); i++) g.pictures |= picture(cardOf.apply(g.rowOf(i))) != null;
+        }
         grid.revalidate();
         strip.revalidate();
         revalidate();
@@ -203,7 +213,7 @@ final class Store extends JPanel {
             BufferedImage img = null;
             try { img = c.picture().get(); } catch (RuntimeException unreadable) { /* the drawn tile */ }
             pictures.put(c.pictureKey(), img == null ? NO_PICTURE : Theme.shrink(img, 640));
-            SwingUtilities.invokeLater(() -> { grid.repaint(); strip.repaint(); });
+            SwingUtilities.invokeLater(this::refresh); // a first picture brings the picture area in
         });
         return null;
     }
@@ -270,6 +280,7 @@ final class Store extends JPanel {
     private final class Grid extends JComponent {
         private final boolean stripOnly;
         List<Integer> only = List.of();
+        boolean pictures;
         private int hover = -1, anchor = -1;
 
         Grid(boolean stripOnly) {
@@ -353,7 +364,8 @@ final class Store extends JPanel {
         }
 
         int cardW() { int c = cols(); return (width() - (c - 1) * GAP) / c; }
-        int pictureH() { return Math.max(96, Math.min(170, cardW() * 9 / 20)); }
+        /** The picture area's height: none unless a card here has a picture (themes' screenshots, devices' panels). */
+        int pictureH() { return pictures ? Math.max(96, Math.min(170, cardW() * 9 / 20)) : 0; }
         int cardH() { return pictureH() + TEXT_H; }
 
         Rectangle bounds(int i) {
@@ -458,58 +470,71 @@ final class Store extends JPanel {
             Shape card = new java.awt.geom.RoundRectangle2D.Float(b.x, b.y, b.width, b.height, arc, arc);
             g.setColor(selected ? Theme.ACCENT_SEL : i == hover ? Theme.CONTROL : Theme.FRAME);
             g.fill(card);
-            // the picture, or the tile drawn from the category, clipped to the card's top
-            Graphics2D p = (Graphics2D) g.create();
-            p.clip(card);
-            p.clipRect(b.x, b.y, b.width, ph);
-            BufferedImage img = picture(c);
-            if (img != null) {
+            Color tc = c.tagColour() == null ? Theme.ACCENT : c.tagColour();
+            if (ph > 0) {
+                // the picture over the card's top; a card here without one gets a quiet well with its icon
+                Graphics2D p = (Graphics2D) g.create();
+                p.clip(card);
+                p.clipRect(b.x, b.y, b.width, ph);
                 p.setColor(Theme.WELL);
                 p.fillRect(b.x, b.y, b.width, ph);
-                double area = (double) b.width / ph, own = (double) img.getWidth() / img.getHeight();
-                boolean cover = Math.abs(Math.log(own / area)) < 0.45; // near the same shape: fill; a tall or very wide one: whole
-                double s = cover ? Math.max((double) b.width / img.getWidth(), (double) ph / img.getHeight()) : Math.min((double) b.width / img.getWidth(), (double) ph / img.getHeight());
-                int w = (int) (img.getWidth() * s), h = (int) (img.getHeight() * s);
-                p.drawImage(img, b.x + (b.width - w) / 2, b.y + (ph - h) / 2, w, h, null);
-            } else tile(p, b.x, b.y, b.width, ph, c);
-            p.dispose();
-            int x = b.x + 12, room = b.width - 24, y = b.y + ph + 10;
+                BufferedImage img = picture(c);
+                if (img != null) {
+                    double area = (double) b.width / ph, own = (double) img.getWidth() / img.getHeight();
+                    boolean cover = Math.abs(Math.log(own / area)) < 0.45; // near the same shape: fill; a tall or very wide one: whole
+                    double s = cover ? Math.max((double) b.width / img.getWidth(), (double) ph / img.getHeight()) : Math.min((double) b.width / img.getWidth(), (double) ph / img.getHeight());
+                    int w = (int) (img.getWidth() * s), h = (int) (img.getHeight() * s);
+                    p.drawImage(img, b.x + (b.width - w) / 2, b.y + (ph - h) / 2, w, h, null);
+                } else if (c.glyph() != null) Categories.icon(c.glyph(), tint(tc, 140), 32).paintIcon(this, p, b.x + (b.width - 32) / 2, b.y + (ph - 32) / 2);
+                p.dispose();
+            }
+            int x = b.x + 14, room = b.width - 28, y = b.y + ph + 14;
+            // the badge: the category's icon (or initials) in its colour on a tint of it
+            g.setColor(tint(tc, Theme.light() ? 34 : 46));
+            g.fillRoundRect(x, y, BADGE, BADGE, 10, 10);
+            if (c.glyph() != null) Categories.icon(c.glyph(), tc, 20).paintIcon(this, g, x + (BADGE - 20) / 2, y + (BADGE - 20) / 2);
+            else {
+                String initials = initials(c.tag().isEmpty() ? c.name() : c.tag());
+                g.setFont(Theme.bold(14f));
+                FontMetrics fm = g.getFontMetrics();
+                g.setColor(tc);
+                g.drawString(initials, x + (BADGE - fm.stringWidth(initials)) / 2, y + (BADGE + fm.getAscent() - fm.getDescent()) / 2);
+            }
+            int tx = x + BADGE + 10, troom = room - BADGE - 10;
+            g.setFont(Theme.medium(15f));
+            g.setColor(Theme.STRONG);
+            g.drawString(fit(c.name(), g.getFontMetrics(), troom), tx, y + 15);
+            g.setFont(Theme.text(12f));
+            FontMetrics sm = g.getFontMetrics();
+            g.setColor(Theme.MUTED);
+            if (!c.by().isEmpty()) g.drawString(fit(c.by(), sm, troom), tx, y + 33);
+            y += BADGE + 10;
             // the category tag
             if (!c.tag().isEmpty()) {
                 g.setFont(Theme.text(11f));
                 FontMetrics tm = g.getFontMetrics();
                 String t = fit(c.tag(), tm, room - 16);
-                Color tc = c.tagColour() == null ? Theme.MUTED : c.tagColour();
-                g.setColor(new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), Theme.light() ? 30 : 44));
+                g.setColor(tint(tc, Theme.light() ? 30 : 44));
                 g.fillRoundRect(x, y, tm.stringWidth(t) + 16, 18, 18, 18);
                 g.setColor(tc);
                 g.drawString(t, x + 8, y + (18 + tm.getAscent() - tm.getDescent()) / 2);
             }
-            y += 18 + 22;
-            g.setFont(Theme.medium(15f));
-            g.setColor(Theme.STRONG);
-            g.drawString(fit(c.name(), g.getFontMetrics(), room), x, y);
-            y += 18;
+            y += c.tag().isEmpty() ? 16 : 18 + 20;
             g.setFont(Theme.text(12f));
-            FontMetrics sm = g.getFontMetrics();
-            g.setColor(Theme.MUTED);
-            if (!c.by().isEmpty()) g.drawString(fit(c.by(), sm, room), x, y);
-            y += 20;
             g.setColor(Theme.SOFT);
-            List<String> lines = wrap(c.about(), sm, room, 2);
-            for (String line : lines) { g.drawString(line, x, y); y += 16; }
+            for (String line : wrap(c.about(), sm, room, 2)) { g.drawString(line, x, y); y += 16; }
             // the bottom line: downloads, and the key or Installed
             int keyY = b.y + b.height - 12 - KEY_H, mid = keyY + (KEY_H + sm.getAscent() - sm.getDescent()) / 2;
             String dl = shortCount(c.downloads());
             if (!dl.isEmpty()) {
                 g.setColor(Theme.MUTED);
-                int ax = x + 1, ay = mid - sm.getAscent() / 2;
+                int cy = keyY + KEY_H / 2;
                 g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g.drawLine(ax + 4, ay - 4, ax + 4, ay + 4); // a small arrow down
-                g.drawLine(ax, ay + 1, ax + 4, ay + 5);
-                g.drawLine(ax + 8, ay + 1, ax + 4, ay + 5);
-                g.drawLine(ax, ay + 8, ax + 8, ay + 8);
-                g.drawString(dl, x + 14, mid);
+                g.drawLine(x + 5, cy - 6, x + 5, cy + 2); // an arrow down onto a line
+                g.drawLine(x + 1, cy - 2, x + 5, cy + 2);
+                g.drawLine(x + 9, cy - 2, x + 5, cy + 2);
+                g.drawLine(x + 1, cy + 6, x + 9, cy + 6);
+                g.drawString(dl, x + 16, mid);
             }
             Rectangle k = keyBounds(i, c);
             if (k != null) {
@@ -524,13 +549,15 @@ final class Store extends JPanel {
                 g.drawString(word, k.x + (k.width - km.stringWidth(word)) / 2, k.y + (KEY_H + km.getAscent() - km.getDescent()) / 2);
             } else if (c.state() == INSTALLED) {
                 g.setFont(Theme.medium(12f));
-                String word = keyWord(INSTALLED);
-                int wx = b.x + b.width - 12 - g.getFontMetrics().stringWidth(word), cy = mid - g.getFontMetrics().getAscent() / 2 + 1;
+                String word = PatchbayLauncher.t("Installed");
+                int wx = b.x + b.width - 14 - g.getFontMetrics().stringWidth(word);
                 g.setColor(Theme.SOFT);
                 g.drawString(word, wx, mid);
+                // the check drawn, as the font has no ✓
+                int cy = keyY + KEY_H / 2;
                 g.setColor(Theme.ACCENT);
                 g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g.drawPolyline(new int[] { wx - 17, wx - 13, wx - 6 }, new int[] { cy + 1, cy + 5, cy - 3 }, 3); // a tick
+                g.drawPolyline(new int[] { wx - 16, wx - 12, wx - 5 }, new int[] { cy, cy + 4, cy - 4 }, 3);
             }
             if (selected || focused) {
                 g.setColor(Theme.ACCENT);
@@ -539,29 +566,7 @@ final class Store extends JPanel {
             }
         }
 
-        /** A tile for a card with no picture: the category's colour washed over the well, its icon in the accent. */
-        private void tile(Graphics2D g, int x, int y, int w, int h, Card c) {
-            Color tc = c.tagColour() == null ? Theme.ACCENT : c.tagColour();
-            g.setColor(Theme.WELL);
-            g.fillRect(x, y, w, h);
-            g.setPaint(new GradientPaint(x, y, new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), Theme.light() ? 50 : 64),
-                x + w, y + h, new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), 8)));
-            g.fillRect(x, y, w, h);
-            int d = Math.min(h - 24, 92), cx = x + w / 2, cy = y + h / 2;
-            g.setColor(new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), Theme.light() ? 40 : 60));
-            g.setStroke(new BasicStroke(1.5f));
-            g.drawOval(cx - d / 2, cy - d / 2, d, d);
-            g.drawOval(cx - d / 2 - 14, cy - d / 2 - 14, d + 28, d + 28);
-            int s = Math.min(48, d - 30);
-            if (c.glyph() != null) Categories.icon(c.glyph(), Theme.ACCENT, s).paintIcon(this, g, cx - s / 2, cy - s / 2);
-            else {
-                String initials = initials(c.tag().isEmpty() ? c.name() : c.tag());
-                g.setFont(Theme.bold(28f));
-                FontMetrics fm = g.getFontMetrics();
-                g.setColor(Theme.ACCENT);
-                g.drawString(initials, cx - fm.stringWidth(initials) / 2, cy + (fm.getAscent() - fm.getDescent()) / 2);
-            }
-        }
+        private static Color tint(Color c, int alpha) { return new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha); }
     }
 
     /** "Piano Roll" → "PR", "mixer" → "M". */

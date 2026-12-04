@@ -1763,7 +1763,8 @@ final class Mods {
             Categories.Category c = Categories.find(part);
             Info info = infos.get(r.id());
             Problem problem = problemOf(r);
-            String about = problem != null ? problem.text() : info == null ? "" : Store.firstLine(info.description());
+            String about = problem != null ? problem.text() : info != null && !Store.firstLine(info.description()).isEmpty() ? Store.firstLine(info.description())
+                : r.available() != null ? Store.firstLine(r.available().notes()) : "";
             int state = hasUpdate(r) ? Store.UPDATE : r.installed() != null ? Store.INSTALLED : installable(r) ? Store.INSTALL : Store.NONE;
             return new Store.Card(withoutCategory(nameOf(r)), part, Categories.colour(part), c == null ? null : c.icon(), authorOrOwner(r), about,
                 r.available() == null ? -1 : r.available().downloads(), state, null, null);
