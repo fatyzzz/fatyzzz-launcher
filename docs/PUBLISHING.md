@@ -64,7 +64,7 @@ Repositories that don't follow these rules are not supported. The launcher does 
    | `Framework` | libraries other mods need |
    | `Other` | anything that fits none of the above |
 
-   Don't make up your own categories or collection names. When no category fits, use `Other`. The launcher also shows a mod with a category outside the list under `Other`. If you think a category is missing, ask the author of Patchbay Launcher (Marius R) to add it: in the [Issues](https://github.com/arius77R/patchbay-launcher/issues) or on the Bitwig Discord in the #launcher channel.
+   Don't make up your own categories or collection names. When no category fits, use `Other`. The launcher also shows a mod with a category outside the list under `Other`. If you think a category is missing, ask for it in the launcher's [Issues](https://github.com/fatyzzz/fatyzzz-launcher/issues).
 
 ## Recommended
 
