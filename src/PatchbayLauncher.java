@@ -1621,8 +1621,14 @@ public final class PatchbayLauncher {
             frame.getRootPane().putClientProperty("apple.awt.transparentTitleBar", true);
             frame.getRootPane().putClientProperty("apple.awt.windowTitleVisible", false);
         }
-        java.net.URL iconUrl = PatchbayLauncher.class.getResource("/icon-128.png");
-        if (iconUrl != null) frame.setIconImage(new ImageIcon(iconUrl).getImage());
+        if (!Platform.MAC) { // Windows and Linux pick the size they need; a Mac's Dock shows the app's own icon
+            List<Image> icons = new ArrayList<>();
+            for (int s : new int[] {16, 32, 64, 128, 256}) {
+                java.net.URL iconUrl = PatchbayLauncher.class.getResource("/icon-" + s + ".png");
+                if (iconUrl != null) icons.add(new ImageIcon(iconUrl).getImage());
+            }
+            frame.setIconImages(icons);
+        }
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         frame.setMinimumSize(new Dimension(980, 640));
         if (keptBounds != null) {

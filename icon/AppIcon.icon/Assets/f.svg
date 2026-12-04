@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="100 100 824 824">
+ <!-- made from app-f.svg by build-icons.sh -->
+ <g id="f" fill="none" stroke="#FF5F1F">
+  <path d="M478 792V344A128 128 0 0 1 710.85 270.58" stroke-width="96" stroke-linecap="round"/>
+  <path d="M369 456H587" stroke-width="52"/>
+  <circle cx="326" cy="456" r="43" stroke-width="34"/>
+  <circle cx="630" cy="456" r="43" stroke-width="34"/>
+ </g>
+</svg>

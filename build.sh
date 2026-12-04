@@ -17,15 +17,16 @@ mkdir -p "$OUT/classes"
 echo "Patchbay Launcher $VERSION"
 
 # 1. launcher.jar
-javac --release 21 -d "$OUT/classes" $(ls src/*.java | grep -v MacTitleBar.java)
-# the Mac title bar uses Java's foreign function API (final in 22); loaded by name, so the rest still runs on Java 21
+javac --release 21 -d "$OUT/classes" $(ls src/*.java | grep -v -e MacTitleBar.java -e MacStart.java)
+# the Mac title bar and MacStart (the Mac app's entry point on Java 22+, for its Dock icon) use Java's foreign function
+# API (final in 22); the title bar is loaded by name and the app's start script checks for MacStart, so the rest still runs on Java 21
 JAVAC22=""
 for j in "${JAVAC22_PATH:-}" javac /opt/homebrew/opt/openjdk@25/bin/javac /opt/homebrew/opt/openjdk/bin/javac /usr/local/opt/openjdk/bin/javac; do
   [ -n "$j" ] && command -v "$j" >/dev/null && "$j" --release 22 -version >/dev/null 2>&1 && { JAVAC22=$j; break; }
 done
-if [ -n "$JAVAC22" ]; then "$JAVAC22" --release 22 -d "$OUT/classes" src/MacTitleBar.java
+if [ -n "$JAVAC22" ]; then "$JAVAC22" --release 22 -cp "$OUT/classes" -d "$OUT/classes" src/MacTitleBar.java src/MacStart.java
 else echo "  (no JDK 22+: the Mac title bar stays thin)"; fi
-cp res/icon-128.png res/icon-256.png "$OUT/classes/"
+cp res/icon-*.png "$OUT/classes/"
 cp -R res/bml-fast "$OUT/classes/"
 for f in discord.png github.png; do [ -f "res/$f" ] && cp "res/$f" "$OUT/classes/"; done
 mkdir -p "$OUT/classes/fonts" && cp res/fonts/* "$OUT/classes/fonts/"
@@ -46,9 +47,10 @@ echo "  Patchbay-Launcher-$VERSION-macos.zip"
 
 # 3. Linux: a folder with the start script, packed as .tar.gz (keeps the script runnable)
 LIN="$OUT/linux/Patchbay-Launcher"
-mkdir -p "$LIN/app"
+mkdir -p "$LIN/app" "$LIN/icons"
 cp linux/patchbay-launcher linux/README.txt "$LIN/"
 cp res/icon-256.png "$LIN/patchbay-launcher.png"
+cp -R icon/linux/hicolor "$LIN/icons/"
 cp "$OUT/launcher.jar" "$LIN/app/launcher.jar"
 chmod 755 "$LIN/patchbay-launcher"
 tar -C "$OUT/linux" --owner=0 --group=0 -czf "$OUT/Patchbay-Launcher-$VERSION-linux.tar.gz" Patchbay-Launcher 2>/dev/null \

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+ <!-- Patchbay Launcher app icon, large sizes: lowercase f whose crossbar is a patch cable with a jack ring at each end.
+      The rounded square uses the macOS grid (824 at 100, radius 185); the f is optically centred in it. -->
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262628"/><stop offset="1" stop-color="#161616"/></linearGradient>
+ </defs>
+ <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+ <g id="f" fill="none" stroke="#FF5F1F">
+  <path d="M478 792V344A128 128 0 0 1 710.85 270.58" stroke-width="96" stroke-linecap="round"/>
+  <path d="M369 456H587" stroke-width="52"/>
+  <circle cx="326" cy="456" r="43" stroke-width="34"/>
+  <circle cx="630" cy="456" r="43" stroke-width="34"/>
+ </g>
+</svg>

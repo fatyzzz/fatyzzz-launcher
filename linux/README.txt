@@ -24,6 +24,14 @@ Install
 3. The first time, the launcher offers to add itself to the applications menu.
 4. In the Patchbay section pick a version and click "Install".
 
+Icon
+- The menu entry the launcher adds uses one 256 px picture. The folder icons/hicolor
+  has the icon in every size (16 to 512 px, sharp small ones) and as SVG. To install
+  them for your desktop, for example for a menu entry of your own with
+  Icon=patchbay-launcher:
+     cp -r Patchbay-Launcher/icons/hicolor ~/.local/share/icons/
+     gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor   (if your desktop has it)
+
 Where things are
 - Patchbay, mods and devices: ~/.local/share/PatchbayLauncher
 - The launcher's log: ~/.local/share/PatchbayLauncher/logs/launcher.log
