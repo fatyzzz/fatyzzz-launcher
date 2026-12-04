@@ -155,7 +155,7 @@ public final class Theme {
             BADGE = new Color(0xFF453A); UPDATE = new Color(0xFF5F1F);
             CONTROL = new Color(0x242424); CONTROL_HOVER = new Color(0x2E2E2E); EDGE = new Color(0x0A0A0A); NAV_ON = new Color(0x242424);
         } else {
-            // Light: after a community mockup,  cool blue-greys, white keys and fields, the canvas deepest, Bitwig's orange and its blue selection
+            // Light: after a community mockup: cool blue-greys, white keys and fields, the canvas deepest, Bitwig's orange and its blue selection
             TITLE = new Color(0xF3F8FC); FRAME = new Color(0xEDF5FA); HEAD = new Color(0xF4F9FD);
             WELL = new Color(0xDBE4EC); LINE = new Color(0xAEB8C5); HAIR = new Color(0xCAD4DF);
             TEXT = new Color(0x3E4547); STRONG = new Color(0x262B2D); SOFT = new Color(0x4D5557); MUTED = new Color(0x5C6567); DIM = new Color(0xAEB8C5);
