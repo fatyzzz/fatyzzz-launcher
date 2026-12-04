@@ -1745,7 +1745,7 @@ final class Mods {
             for (Row r : shown) if (inList(list, r) && (!browse || store.accepts(Categories.of(nameOf(r))))) rows.add(r);
             rows.sort(order());
             model.fireTableDataChanged();
-            if (browse) store.recommend(recommended(list));
+            store.recommend(browse ? recommended(list) : List.of());
             showSort();
             fix(VERSION, rows.stream().anyMatch(this::hasUpdate) ? 250 : 130); // room for "0.1.9 → 0.1.10" and its Update key
 

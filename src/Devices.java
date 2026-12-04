@@ -713,7 +713,7 @@ final class Devices {
             for (Row r : found) if (inList(list, r) && (!browse || store.accepts(r.item().type()))) rows.add(r);
             rows.sort(order(sort));
             model.fireTableDataChanged();
-            if (browse) store.recommend(recommended(list));
+            store.recommend(browse ? recommended(list) : List.of());
             int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();
             Rows.versionWidth(table, rows.stream().anyMatch(r -> r.rank() == 0));
             long have = allRows.stream().filter(r -> r.rank() != 2).count();

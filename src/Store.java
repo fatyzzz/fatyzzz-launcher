@@ -369,14 +369,12 @@ final class Store extends JPanel {
             });
         }
 
-        int count() {
-            if (!stripOnly) return table.getRowCount();
-            int n = 0;
-            for (int r : only) if (r < table.getRowCount()) n++;
-            return Math.min(n, cols());
-        }
+        int count() { return stripOnly ? Math.min(valid().size(), cols()) : table.getRowCount(); }
 
-        int rowOf(int i) { return stripOnly ? only.get(i) : i; }
+        // the strip's rows from the last Browse list: the list may have changed since (My gear, a filter), so skip gone rows
+        private List<Integer> valid() { return only.stream().filter(r -> r < table.getRowCount()).toList(); }
+
+        int rowOf(int i) { return stripOnly ? valid().get(i) : i; }
 
         /** The card (index here) of the list's lead row, or of the first selected one shown here; -1 for none. */
         int lead() {
