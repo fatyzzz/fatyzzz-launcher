@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -56,9 +57,10 @@ final class Automap {
     // ---- source pack ------------------------------------------------------------------------------------------------
     /**
      * The pack a map for this jar is built from: on its platform, the newest build at or below it (an official map
-     * before ours), else the oldest above it. Null when Patchbay has no pack for that platform.
+     * before ours), else the oldest above it; a pack whose own jar is kept (sha256 in keptShas) wins over any without,
+     * since automap then reads both builds' code instead of the pack's names only. Null when there is no pack.
      */
-    static Path sourcePack(Path root, Compat.JarId jar) {
+    static Path sourcePack(Path root, Compat.JarId jar, Set<String> keptShas) {
         Path best = null;
         Compat.Target bt = null;
         try (Stream<Path> s = Files.list(root.resolve("maps"))) {
@@ -66,12 +68,26 @@ final class Automap {
                 Compat.Target t = Compat.readPack(dir);
                 if (t == null || !t.platform().equalsIgnoreCase(jar.platform()) || jar.sha256().equalsIgnoreCase(t.jarSha())
                         || t.build().key().equals(jar.key())) continue;
-                if (bt == null || better(t, bt, jar.version())) { best = dir; bt = t; }
+                boolean kept = t.jarSha() != null && keptShas.contains(t.jarSha().toLowerCase(java.util.Locale.ROOT));
+                boolean btKept = bt != null && bt.jarSha() != null && keptShas.contains(bt.jarSha().toLowerCase(java.util.Locale.ROOT));
+                if (bt == null || (kept && !btKept) || (kept == btKept && better(t, bt, jar.version()))) { best = dir; bt = t; }
             }
         } catch (IOException e) {
             return null;
         }
         return best;
+    }
+
+    /** {lowercase sha256: path} of the kept jars (Platform.keepBitwigJar). */
+    static Map<String, Path> keptJars() {
+        Map<String, Path> out = new LinkedHashMap<>();
+        try (Stream<Path> s = Files.list(Platform.keptJars())) {
+            for (Path dir : s.toList()) {
+                Path jar = dir.resolve("bitwig.jar");
+                if (Files.isRegularFile(jar)) out.put(Mods.sha256(jar).toLowerCase(java.util.Locale.ROOT), jar);
+            }
+        } catch (IOException ignored) { } // none kept
+        return out;
     }
 
     private static boolean better(Compat.Target t, Compat.Target than, String version) {
@@ -87,16 +103,6 @@ final class Automap {
         return t.packId().matches(".*-auto\\d+");
     }
 
-    /** A kept jar (Platform.keepBitwigJar) of the pack's own build, or null: with it automap sees both builds' code. */
-    static Path keptJarOf(Compat.Target t) {
-        try (Stream<Path> s = Files.list(Platform.keptJars())) {
-            for (Path dir : s.toList()) {
-                Path jar = dir.resolve("bitwig.jar");
-                if (Files.isRegularFile(jar) && t.jarSha() != null && t.jarSha().equalsIgnoreCase(Mods.sha256(jar))) return jar;
-            }
-        } catch (IOException ignored) { } // none kept
-        return null;
-    }
 
     /** The SHA-256 a SHA256SUMS file lists for a name, or null. */
     static String sumOf(Path sums, String name) throws IOException {
@@ -138,13 +144,16 @@ final class Automap {
 
     /**
      * Builds the map for the installed jar into root/maps/&lt;key&gt;-auto1 with automap build, reporting its progress
-     * lines ("60 % matched …") to log. Returns the pack folder.
+     * lines ("60 % matched …") to log. Returns the pack folder and the build it came from (keptJar: from that build's code).
      */
-    static Path buildFor(Path root, Path jarPath, Compat.JarId jar, Consumer<String> log) throws IOException, InterruptedException {
-        Path src = sourcePack(root, jar);
+    record Built(Path pack, String source, boolean keptJar) { }
+
+    static Built buildFor(Path root, Path jarPath, Compat.JarId jar, Consumer<String> log) throws IOException, InterruptedException {
+        Map<String, Path> keptJars = keptJars();
+        Path src = sourcePack(root, jar, keptJars.keySet());
         if (src == null) throw new IOException(PatchbayLauncher.t("Patchbay has no map for ") + Compat.platformName(jar.platform()) + PatchbayLauncher.t(" to build from."));
         Compat.Target t = Compat.readPack(src);
-        Path kept = keptJarOf(t);
+        Path kept = t.jarSha() == null ? null : keptJars.get(t.jarSha().toLowerCase(java.util.Locale.ROOT));
         Path out = Files.createTempDirectory(root.resolve("maps"), ".build-");
         try {
             List<String> cmd = new ArrayList<>(List.of(program().toString(), "build", "--maps", root.resolve("maps").toString(),
@@ -171,7 +180,7 @@ final class Automap {
             if (m == null || !jar.sha256().equalsIgnoreCase(m.jarSha())) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + "no pack for " + jar.key());
             PatchbayLauncher.deleteTree(dest);
             Files.move(made, dest);
-            return dest;
+            return new Built(dest, t.bitwig(), kept != null);
         } finally {
             PatchbayLauncher.deleteTree(out);
         }
@@ -187,7 +196,11 @@ final class Automap {
                 long t0 = System.nanoTime();
                 Path pack = a.length > 3 ? null : PatchbayLauncher.downloadMap(root, jar, System.out::println);
                 System.out.println(pack != null ? "downloaded " + pack.getFileName() : "building");
-                if (pack == null) pack = buildFor(root, jarPath, jar, System.out::println);
+                if (pack == null) {
+                    Built b = buildFor(root, jarPath, jar, System.out::println);
+                    pack = b.pack();
+                    System.out.println("built from " + b.source() + (b.keptJar() ? " with its kept jar" : " without its jar"));
+                }
                 Compat.Selected s = Compat.select(root, jar);
                 System.out.printf(java.util.Locale.ROOT, "%s, chosen by %s, %.1f s%n", Compat.describe(jar, s), s == null ? "-" : s.chosenBy(), (System.nanoTime() - t0) / 1e9);
                 if (s == null || !s.target().packId().equals(pack.getFileName().toString())) throw new IOException("Patchbay would not pick " + pack.getFileName());

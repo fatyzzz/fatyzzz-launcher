@@ -2260,19 +2260,28 @@ public final class PatchbayLauncher {
                 if (!build) pack = downloadMap(root, jar, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(line)));
                 if (pack == null) {
                     long t0 = System.nanoTime();
-                    pack = Automap.buildFor(root, jarPath, jar, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(t("Building the map: ") + line)));
+                    Automap.Built b = Automap.buildFor(root, jarPath, jar, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(t("Building the map: ") + line)));
+                    pack = b.pack();
                     note = t("The map was built in {n} s.").replace("{n}", String.valueOf((System.nanoTime() - t0) / 1_000_000_000));
+                    if (!b.keptJar()) note += " " + t("It was built without the code of Bitwig {v} (the launcher keeps a version's bitwig.jar only once you have run it), so fewer mods may work.").replace("{v}", b.source());
                 }
                 Compat.Selected chosen = Compat.select(root, jar);
                 if (chosen == null || !chosen.target().packId().equals(pack.getFileName().toString()))
                     throw new IOException(t("Patchbay wouldn't pick the new map for your Bitwig."));
-                SwingUtilities.invokeLater(() -> statusLabel.setText(t("Checking the mods with your Bitwig…")));
-                Doctor.Check c = Doctor.check(root, switchedOnMods(root));
-                if (!c.ok() && c.failing().isEmpty() && !Platform.WINDOWS) throw new IOException(tail(c.otherError(), 1500));
-                if (!c.failing().isEmpty()) note = (note == null ? "" : note + " ") + t("These mods can't load with your Bitwig:") + " " + String.join(", ", c.failing().keySet());
             } catch (IOException | InterruptedException e) {
                 problem = String.valueOf(e.getMessage());
                 if (pack != null) try { deleteTree(pack); } catch (IOException ignored) { }
+            }
+            if (problem == null) {
+                // the map stays whatever this says: a prepare failure here may be a mod's, not the map's
+                SwingUtilities.invokeLater(() -> statusLabel.setText(t("Checking the mods with your Bitwig…")));
+                try {
+                    Doctor.Check c = Doctor.check(root, switchedOnMods(root));
+                    if (!c.failing().isEmpty()) note = (note == null ? "" : note + " ") + t("These mods can't load with your Bitwig:") + " " + String.join(", ", c.failing().keySet());
+                    else if (c.otherError() != null && !Platform.WINDOWS) note = (note == null ? "" : note + "\n\n") + tail(c.otherError(), 1500);
+                } catch (IOException | InterruptedException e) {
+                    note = (note == null ? "" : note + "\n\n") + e.getMessage();
+                }
             }
             String failed = problem, said = note;
             SwingUtilities.invokeLater(() -> {
@@ -2627,13 +2636,15 @@ public final class PatchbayLauncher {
                 check(new Compat.JarId("6.1.8", r1, "linux", "").key().equals("linux-6.1.8") && new Compat.JarId("6.1", r1, "macos", "").key().equals("macos-6.1-11111111"),
                     "a generated map is named after the jar: the revision joins a version without a patch number");
                 // a map is built from the newest pack at or below the jar's version, an official one before ours
-                Path src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)));
+                Path src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)), Set.of());
                 check(src != null && src.getFileName().toString().startsWith("macos-6.1.8-auto"), "built from the newest pack below: " + src);
                 fakePack(maps, "macos-6.1.8-map1", "macos-6.1.8", "ac".repeat(32), null);
-                src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)));
+                src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)), Set.of());
                 check(src != null && src.getFileName().toString().equals("macos-6.1.8-map1"), "an official map before ours for the same build: " + src);
-                src = Automap.sourcePack(root, new Compat.JarId("6.0.5", r3, "macos", "ee".repeat(32)));
+                src = Automap.sourcePack(root, new Compat.JarId("6.0.5", r3, "macos", "ee".repeat(32)), Set.of());
                 check(src != null && src.getFileName().toString().equals("macos-6.1-map1"), "a jar older than every pack: the oldest above: " + src);
+                src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)), Set.of("cc".repeat(32)));
+                check(src != null && src.getFileName().toString().equals("macos-6.1-map1"), "a pack whose jar is kept wins over a nearer one without: " + src);
                 Path sums = root.resolve("SHA256SUMS");
                 Files.writeString(sums, "ab".repeat(32) + "  linux-6.1.8-auto1_map.zip\n" + "cd".repeat(32) + " *linux-6.1.7-auto1_map.zip\n");
                 check(("cd".repeat(32)).equals(Automap.sumOf(sums, "linux-6.1.7-auto1_map.zip")) && Automap.sumOf(sums, "linux-6.1.9-auto1_map.zip") == null, "SHA256SUMS lines read");

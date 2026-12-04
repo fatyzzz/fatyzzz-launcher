@@ -324,6 +324,9 @@ final class I18n {
             "Das Programm automap fehlt im Launcher. Bitte installiere den Launcher neu.", "Le programme automap manque dans le launcher. Réinstalle le launcher.");
         add("The downloaded map is damaged (SHA-256 differs).", "Die geladene Map ist beschädigt (SHA-256 weicht ab).", "La map téléchargée est endommagée (SHA-256 différent).");
         add("The map was built in {n} s.", "Die Map wurde in {n} s erstellt.", "La map a été créée en {n} s.");
+        add("It was built without the code of Bitwig {v} (the launcher keeps a version's bitwig.jar only once you have run it), so fewer mods may work.",
+            "Sie wurde ohne den Code von Bitwig {v} erstellt (der Launcher behält das bitwig.jar einer Version erst, wenn du sie ausgeführt hast), daher funktionieren eventuell weniger Mods.",
+            "Elle a été créée sans le code de Bitwig {v} (le launcher ne garde le bitwig.jar d'une version qu'une fois que tu l'as lancée), donc moins de mods pourraient fonctionner.");
         add("These mods can't load with your Bitwig:", "Diese Mods können mit deinem Bitwig nicht laden:", "Ces mods ne peuvent pas se charger avec ton Bitwig :");
         add("Starts Bitwig with the mods switched on, without Patchbay's window.", "Startet Bitwig mit den eingeschalteten Mods, ohne Patchbays Fenster.",
             "Démarre Bitwig avec les mods activés, sans la fenêtre de Patchbay.");
