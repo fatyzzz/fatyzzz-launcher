@@ -382,7 +382,8 @@ final class Platform {
         if (WINDOWS) {
             try {
                 if (!SystemTray.isSupported()) return;
-                java.net.URL url = Platform.class.getResource("/icon-128.png");
+                int size = SystemTray.getSystemTray().getTrayIconSize().width; // 16 at 100 %, more on scaled screens
+                java.net.URL url = Platform.class.getResource(size <= 16 ? "/icon-16.png" : size <= 32 ? "/icon-32.png" : "/icon-64.png");
                 Image img = url != null ? Toolkit.getDefaultToolkit().getImage(url) : new java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB);
                 TrayIcon icon = new TrayIcon(img, "Patchbay Launcher");
                 icon.setImageAutoSize(true);

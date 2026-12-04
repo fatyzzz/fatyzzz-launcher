@@ -26,7 +26,7 @@ for j in "${JAVAC22_PATH:-}" javac /opt/homebrew/opt/openjdk@25/bin/javac /opt/h
 done
 if [ -n "$JAVAC22" ]; then "$JAVAC22" --release 22 -cp "$OUT/classes" -d "$OUT/classes" src/MacTitleBar.java src/MacStart.java
 else echo "  (no JDK 22+: the Mac title bar stays thin)"; fi
-cp res/icon-128.png res/icon-256.png "$OUT/classes/"
+cp res/icon-*.png "$OUT/classes/"
 cp -R res/bml-fast "$OUT/classes/"
 for f in discord.png github.png; do [ -f "res/$f" ] && cp "res/$f" "$OUT/classes/"; done
 mkdir -p "$OUT/classes/fonts" && cp res/fonts/* "$OUT/classes/fonts/"
@@ -47,9 +47,10 @@ echo "  Patchbay-Launcher-$VERSION-macos.zip"
 
 # 3. Linux: a folder with the start script, packed as .tar.gz (keeps the script runnable)
 LIN="$OUT/linux/Patchbay-Launcher"
-mkdir -p "$LIN/app"
+mkdir -p "$LIN/app" "$LIN/icons"
 cp linux/patchbay-launcher linux/README.txt "$LIN/"
 cp res/icon-256.png "$LIN/patchbay-launcher.png"
+cp -R icon/linux/hicolor "$LIN/icons/"
 cp "$OUT/launcher.jar" "$LIN/app/launcher.jar"
 chmod 755 "$LIN/patchbay-launcher"
 tar -C "$OUT/linux" --owner=0 --group=0 -czf "$OUT/Patchbay-Launcher-$VERSION-linux.tar.gz" Patchbay-Launcher 2>/dev/null \
