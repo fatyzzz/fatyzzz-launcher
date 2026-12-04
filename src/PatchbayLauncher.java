@@ -1624,6 +1624,7 @@ public final class PatchbayLauncher {
         select(nav.containsKey(base) || List.of("settings", "guide", "mods", "devices", "themes").contains(base) ? tab : "patchbay");
         frame.setVisible(true);
         prepareSoon(); // Bitwig may have been updated since the last preparation
+        new Thread(Platform::keepBitwigJar, "keep-bitwig-jar").start();
         if (TALL_TITLE) {
             try { Class.forName("MacTitleBar").getDeclaredMethod("apply", String.class).invoke(null, frame.getTitle()); }
             catch (ReflectiveOperationException | LinkageError none) { /* the window buttons stay at the top */ }

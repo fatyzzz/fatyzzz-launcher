@@ -298,6 +298,53 @@ final class Platform {
         return null;
     }
 
+    /** The installed Bitwig's bitwig.jar (the one chosen in Patchbay first), or null. */
+    static Path bitwigJar() {
+        Path chosen = chosenBitwig();
+        List<Path> tries = new ArrayList<>();
+        if (MAC) {
+            for (Path p = chosen; p != null; p = p.getParent())
+                if (p.getFileName() != null && p.getFileName().toString().endsWith(".app")) { tries.add(p.resolve("Contents/Java/bitwig.jar")); break; }
+            tries.add(Path.of("/Applications/Bitwig Studio.app/Contents/Java/bitwig.jar"));
+            tries.add(Path.of(System.getProperty("user.home"), "Applications/Bitwig Studio.app/Contents/Java/bitwig.jar"));
+        } else if (WINDOWS) {
+            Path exe = windowsBitwigExe();
+            if (exe != null) tries.add(exe.resolveSibling("bin").resolve("bitwig.jar"));
+        } else {
+            if (chosen != null) tries.add(chosen.resolveSibling("bin").resolve("bitwig.jar"));
+            tries.add(Path.of("/opt/bitwig-studio/bin/bitwig.jar"));
+        }
+        for (Path p : tries) if (Files.isRegularFile(p)) return p;
+        return null;
+    }
+
+    /** Where the kept jars of earlier Bitwig versions are: <version>/bitwig.jar. */
+    static Path keptJars() { return data().resolve("bitwig-jars"); }
+
+    /**
+     * Keeps a copy of the installed Bitwig's jar under its version. After Bitwig updates, automap matches the old
+     * build against the new one with the old bytecode, which it needs for a full map. The newest 3 are kept.
+     */
+    static void keepBitwigJar() {
+        String version = bitwigVersion();
+        Path jar = bitwigJar();
+        if (version == null || jar == null) return;
+        Path dir = keptJars(), target = dir.resolve(version).resolve("bitwig.jar");
+        try {
+            if (Files.isRegularFile(target) && Files.size(target) == Files.size(jar)) return;
+            Files.createDirectories(target.getParent());
+            Path part = target.resolveSibling("bitwig.jar.part");
+            Files.copy(jar, part, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            List<Path> kept = new ArrayList<>();
+            try (var s = Files.list(dir)) { s.filter(p -> Files.isRegularFile(p.resolve("bitwig.jar"))).forEach(kept::add); }
+            kept.sort(Comparator.comparing((Path p) -> {
+                try { return Files.getLastModifiedTime(p.resolve("bitwig.jar")); } catch (IOException e) { return java.nio.file.attribute.FileTime.fromMillis(0); }
+            }).reversed());
+            for (Path old : kept.subList(Math.min(3, kept.size()), kept.size())) PatchbayLauncher.deleteTree(old);
+        } catch (IOException ignored) { /* no copy this time; the next start tries again */ }
+    }
+
     /** Linux: what the package manager installed (.deb, .rpm, or the Flathub app); null when none says. */
     private static String linuxBitwigVersion() {
         String[][] asks = {
