@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3
+
+- **Maps for any Bitwig, built in seconds:** when Patchbay has no map for your Bitwig, Start Bitwig offers to get one. The launcher downloads a ready map from github.com/fatyzzz/fatyzzz-tools (release "maps": macOS 6.1.5, 6.1.6, 6.1.8 to 6.1.10, Windows and Linux 6.1 to 6.1.10); if there is none for your build, it builds one on your computer from your own bitwig.jar with automap, which now ships inside the launcher (about 10 seconds). Names automap isn't sure of are left out, so a mod piece is reported missing instead of loading wrong code. The new map is checked with Patchbay's own preparation before Bitwig starts.
+- **Better maps from the kept jar:** the launcher keeps Bitwig's jar of each version you had; when the map's own Bitwig is among them, the new map is built from both versions' code.
+- **Build a map for this Bitwig** in Settings → Patchbay (BML).
+- **The map is picked from Bitwig's jar, as Patchbay does:** by the jar's SHA-256, then its revision, then the exact version when it has a patch number (6.1.7, not 6.1). An early-access build with a released version's number is no longer taken as supported. Settings shows what was matched, e.g. "Bitwig 6.1.7 (revision f60090b5), map macos-6.1.7-map1".
+- **The maps release is not read as mods** in the mod lists.
+
 ## 1.0.2
 
 - **Lists from the last run at once:** Browse and My gear show the mods, devices and themes fetched last time right away and refresh them from GitHub in the background, keeping the selection, scroll, filters and sort. Offline, the kept list stays with a note saying when it is from. A kept list is dropped when the sources change.
