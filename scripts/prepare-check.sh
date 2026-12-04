@@ -9,7 +9,7 @@ T=$(mktemp -d /tmp/prepare-check.XXXXXX)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/loader" "$T/maps" "$T/state"
 for p in "$INSTALL"/loader/*; do [ "$(basename "$p")" = mod-runtime ] || cp -cR "$p" "$T/loader/"; done
-cp -cR "$PACK" "$T/maps/"
+cp -cR "$(cd "$PACK" && pwd -P)" "$T/maps/"  # the real folder, also for a symlink or a trailing slash
 for f in BUILD-INFO.json RELEASE-MANIFEST.json; do [ -f "$INSTALL/$f" ] && cp "$INSTALL/$f" "$T/"; done
 # mods read Bitwig's resources next to the jars; borrow the installed app's when the jar folder has none
 if [ ! -d "$JARS/../Resources" ]; then
