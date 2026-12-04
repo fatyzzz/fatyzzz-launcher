@@ -2831,7 +2831,7 @@ public final class PatchbayLauncher {
         }
 
         static void sourcesTest() throws Exception {
-            check(Sources.all().size() == 5 && Sources.patchbay().repo().equals("shaboogen-dev/Patchbay"), "five built-in sources, Patchbay from shaboogen-dev");
+            check(Sources.all().size() == 5 && Sources.patchbay().repo().equals("fatyzzz/Patchbay"), "five built-in sources, Patchbay from our fork");
             check(Sources.patchbay().filter().equals(Platform.releasePattern()), "built-in Patchbay source takes this system's file");
             check("o/r".equals(Sources.normalizeRepo(" https://github.com/o/r.git ")) && "o/r".equals(Sources.normalizeRepo("o/r/tree/main")), "repository from a pasted link");
             check(Sources.normalizeRepo("not a repo") == null && Sources.normalizeRepo("../x") == null, "bad repository refused");
@@ -2847,7 +2847,7 @@ public final class PatchbayLauncher {
             List<Sources.Source> back = Sources.all();
             check(back.size() == 7 && !back.get(2).enabled() && back.get(5).repo().equals("me/my-mods"), "sources saved and read back");
             check(Sources.enabled(Sources.MODS).stream().map(Sources.Source::repo).toList().equals(List.of("shaboogen-dev/Mods", "me/my-mods")), "a switched-off source is left out");
-            check(Sources.patchbay().repo().equals("shaboogen-dev/Patchbay"), "Patchbay keeps the source that's on");
+            check(Sources.patchbay().repo().equals("fatyzzz/Patchbay"), "Patchbay keeps the source that's on");
             String json = "[{\"tag_name\":\"v2\",\"assets\":[{\"name\":\"BML-2.0.0-macos.zip\",\"browser_download_url\":\"https://x/BML-2.0.0-macos.zip\"},{\"name\":\"BML-2.0.0-linux.zip\",\"browser_download_url\":\"https://x/BML-2.0.0-linux.zip\"}]}]";
             List<Release> r = parseReleases(json, Sources.glob("BML-*-macos.zip"));
             check(r.size() == 1 && r.get(0).version().equals("2.0.0"), "Patchbay releases read with the source's pattern");

@@ -28,7 +28,7 @@ final class Sources {
     }
 
     static final List<Source> BUILTIN = List.of(
-        new Source("patchbay", PATCHBAY, "shaboogen-dev/Patchbay", Platform.releasePattern(), true, true),
+        new Source("patchbay", PATCHBAY, "fatyzzz/Patchbay", Platform.releasePattern(), true, true),
         new Source("mods-shaboogen", MODS, "shaboogen-dev/Mods", "*.zip", true, true),
         new Source("mods-polarity", MODS, "polarity/bitwig-mods", "*.zip", true, true),
         new Source("devices-polarity", DEVICES, "polarity/bitwig-devices", "", true, true),
