@@ -553,7 +553,7 @@ public final class PatchbayLauncher {
     private final JButton restoreButton = Theme.button(t("Restore Patchbay's mods"), "secondary");
     private final JButton startButton = Theme.button(t("Start Bitwig"), "start");
     /** Beside Start Bitwig: Patchbay's own window, and Bitwig without mods. */
-    private final JButton startMore = Theme.button("", "start");
+    private final JButton startMore = Theme.button("", "secondary"); // grey beside the orange key: a white chevron on orange looked loud
     { // a drawn chevron: Lato has no \u25BE, it showed as an empty box
         startMore.setIcon(new Icon() {
             @Override public int getIconWidth() { return 10; }
@@ -561,7 +561,7 @@ public final class PatchbayLauncher {
             @Override public void paintIcon(Component c, Graphics g, int x, int y) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(c.getForeground());
+                g2.setColor(((AbstractButton) c).getModel().isRollover() ? Theme.TEXT : Theme.MUTED);
                 g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.drawPolyline(new int[] { x + 1, x + 5, x + 9 }, new int[] { y + 1, y + 5, y + 1 }, 3);
                 g2.dispose();
