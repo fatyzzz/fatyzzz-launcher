@@ -152,25 +152,25 @@ final class Automap {
         }
     }
 
-    /** Writes the pack in Patchbay's layout: remap/S__Y.tsv.gz (rows at or above MIN_CONF), builds.json, map.json. */
-    static void writePack(Path dir, String id, String target, String targetSha, List<Map<String, Object>> builds,
-                          Map<String, List<AutomapMods.Row>> rowsBySrc) throws IOException {
+    /** The remap file of one source in the pack folder: the rows at or above MIN_CONF. Returns its path relative to the pack. */
+    static String writeRemap(Path dir, String src, String target, List<AutomapMods.Row> rows) throws IOException {
         Files.createDirectories(dir.resolve("remap"));
+        String rel = "remap/" + src + "__" + target + ".tsv.gz";
+        List<String[]> keep = new ArrayList<>();
+        for (AutomapMods.Row r : rows) if (r.c() >= MIN_CONF) keep.add(r.r());
+        writeGz(dir.resolve(rel), keep);
+        return rel;
+    }
+
+    /** Finishes the pack in Patchbay's layout once its remap files are written: builds.json, then map.json with every file's SHA-256. */
+    static void writePack(Path dir, String id, String target, String targetSha, List<Map<String, Object>> builds, List<String> remapFiles) throws IOException {
         Map<String, Object> sha = new LinkedHashMap<>();
-        Map<String, String> files = new TreeMap<>();
-        for (Map.Entry<String, List<AutomapMods.Row>> e : new TreeMap<>(rowsBySrc).entrySet()) {
-            String rel = "remap/" + e.getKey() + "__" + target + ".tsv.gz";
-            List<String[]> keep = new ArrayList<>();
-            for (AutomapMods.Row r : e.getValue()) if (r.c() >= MIN_CONF) keep.add(r.r());
-            writeGz(dir.resolve(rel), keep);
-            files.put(rel, Mods.sha256(dir.resolve(rel)));
-        }
         Map<String, Object> bj = new LinkedHashMap<>();
         bj.put("format_version", 2);
         bj.put("builds", builds);
         Files.writeString(dir.resolve("builds.json"), Mods.Json.write(bj));
         sha.put("builds.json", Mods.sha256(dir.resolve("builds.json")));
-        sha.putAll(files);
+        for (String rel : new TreeSet<>(remapFiles)) sha.put(rel, Mods.sha256(dir.resolve(rel)));
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("format", FORMAT);
         meta.put("id", id);
@@ -262,11 +262,28 @@ final class Automap {
         log.accept("Matching " + xKey + " with " + yKey + "…");
         AutomapMatcher m = new AutomapMatcher(a, b, s -> { }).run(8);
         log.accept(String.format(java.util.Locale.ROOT, "Matched %d/%d classes, %d members", m.cm.size(), a.classes.size(), m.mm.size()));
-        Map<String, List<AutomapMods.Row>> rows = new LinkedHashMap<>();
-        rows.put(xKey, directRows(m));
-        for (Map.Entry<String, Path> e : xp.remaps().entrySet()) if (!e.getKey().equals(yKey)) rows.put(e.getKey(), compose(e.getValue(), m));
-        log.accept("Checking the mods…");
-        AutomapMods.checkMods(m, xKey, yKey, xp.remaps(), rows, AutomapMods.findMods(modDirs), log);
+        String id = yKey + "-auto1";
+        Path dir = outRoot.resolve(id);
+        Map<String, AutomapMods.Mod> mods = AutomapMods.findMods(modDirs);
+        AutomapMods.Resolver res = null;
+        List<String> files = new ArrayList<>();
+        TreeSet<String> order = new TreeSet<>(xp.remaps().keySet());
+        order.add(xKey);
+        order.remove(yKey);
+        // one source at a time: all sources' rows together take several GB
+        for (String s : order) {
+            log.accept("Checking the mods built for " + s + "…");
+            Map<String, List<AutomapMods.Row>> rows = new LinkedHashMap<>();
+            rows.put(s, s.equals(xKey) ? directRows(m) : compose(xp.remaps().get(s), m));
+            Map<String, AutomapMods.Mod> forS = new LinkedHashMap<>();
+            for (Map.Entry<String, AutomapMods.Mod> e : mods.entrySet()) {
+                Map<String, Object> ba = AutomapMods.map(e.getValue().json().get("built_against"));
+                if (!ba.isEmpty() && s.equals(AutomapMods.buildKey(ba))) forS.put(e.getKey(), e.getValue());
+            }
+            if (!forS.isEmpty() && res == null) res = new AutomapMods.Resolver(m);
+            AutomapMods.checkMods(m, res, xKey, yKey, xp.remaps(), rows, forS, log);
+            files.add(writeRemap(dir, s, yKey, rows.get(s)));
+        }
         Map<String, Map<String, Object>> known = new LinkedHashMap<>();
         known.put(xKey, xEntry);
         Map<String, Object> yEntry = buildEntry(yKey, Mods.sha256(yJar), yid != null ? yid.get("revision") : null);
@@ -277,9 +294,7 @@ final class Automap {
         srcs.add(xKey);
         for (String s : srcs) if (!s.equals(yKey) && known.containsKey(s)) builds.add(known.get(s));
         builds.add(yEntry);
-        String id = yKey + "-auto1";
-        Path dir = outRoot.resolve(id);
-        writePack(dir, id, yKey, String.valueOf(yEntry.get("bitwig_jar_sha256")), builds, rows);
+        writePack(dir, id, yKey, String.valueOf(yEntry.get("bitwig_jar_sha256")), builds, files);
         log.accept(String.format(java.util.Locale.ROOT, "Map %s written in %.0f s", id, (System.nanoTime() - t0) / 1e9));
         return dir;
     }

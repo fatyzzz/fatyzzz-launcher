@@ -1599,6 +1599,7 @@ final class Mods {
             new Thread(() -> {
                 try {
                     String version = Compat.norm(Platform.bitwigVersion());
+                    Compat.installed(); // reads the jar once here, off the UI thread
                     Set<String> gone = new HashSet<>();
                     Map<String, String> pulled = new HashMap<>();
                     Map<String, Available> found = fetchCatalog(gone, pulled, part -> {
@@ -1676,7 +1677,7 @@ final class Mods {
             checkFolders(have);
             String v = PatchbayLauncher.currentVersion();
             Path root = v == null ? null : PatchbayLauncher.folderOf(v);
-            target = Compat.target(root, bitwig(), Platform.suffix());
+            target = detectedBitwig != null ? Compat.forInstalled(root, detectedBitwig) : Compat.target(root, bitwig(), Platform.suffix());
             fillBitwigBox(root);
             refilter();
         }

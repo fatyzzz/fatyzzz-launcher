@@ -28,8 +28,10 @@ final class SystemInfo {
             List<String> maps = safe(() -> Compat.versions(root, Platform.suffix()));
             if (maps != null && !maps.isEmpty()) {
                 out.append("Patchbay maps for Bitwig: ").append(String.join(", ", maps));
-                if (bitwig != null) out.append(Compat.target(root, bitwig, Platform.suffix()) == null ? " (not this Bitwig)" : " (this Bitwig included)");
+                if (bitwig != null) out.append(Compat.forInstalled(root, bitwig) == null ? " (not this Bitwig)" : " (this Bitwig included)");
                 out.append('\n');
+                Compat.JarId jar = safe(Compat::installed);
+                if (jar != null) out.append("Bitwig jar: ").append(Compat.describe(jar, Compat.select(root, jar))).append('\n');
             }
             Map<String, Mods.Installed> mods = safe(() -> Mods.installed(root.resolve("mods")));
             if (mods != null) {

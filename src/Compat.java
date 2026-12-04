@@ -16,13 +16,82 @@ final class Compat {
 
     enum State { NATIVE, TRANSLATED, UNAVAILABLE, UNKNOWN }
 
-    /** One Bitwig build a pack knows: build key, Bitwig version, platform, architecture. */
-    record Build(String key, String version, String platform, String arch) {
+    /** One Bitwig build a pack knows: build key, Bitwig version, platform, architecture, the revision its jar names (or null). */
+    record Build(String key, String version, String platform, String arch, String revision) {
         String label() { return version + " · " + platformName(platform); }
     }
 
     /** The pack for the user's Bitwig: its target build, the builds it lists and the source builds it has remaps from. */
-    record Target(String bitwig, String platform, String packId, Build build, List<Build> builds, Set<String> remapsFrom) { }
+    record Target(String bitwig, String platform, String packId, Build build, List<Build> builds, Set<String> remapsFrom, String jarSha) { }
+
+    /** What the installed bitwig.jar is: read from the jar (BitwigStudioMain's start line, the windowing package), plus its hash. */
+    record JarId(String version, String revision, String platform, String sha256) {
+        /** The build key a map made for this jar gets; a version without a patch number (6.1: early access too) carries the revision. */
+        String key() {
+            String v = version.replaceAll("[^A-Za-z0-9_.-]", "-");
+            return platform + "-" + v + (patch() ? "" : "-" + revision.substring(0, 8));
+        }
+        boolean patch() { return version.matches("\\d+\\.\\d+\\.\\d+"); }
+        String label() { return "Bitwig " + version + " (" + PatchbayLauncher.t("revision") + " " + revision.substring(0, 8) + ")"; }
+    }
+
+    /** The pack Patchbay will load for a jar, and how it was chosen: "SHA-256", "revision" or "version". */
+    record Selected(Target target, String chosenBy) { }
+
+    private static Object[] jarCache; // {path, size, mtime, JarId}
+
+    /** The installed Bitwig's jar identity, read once per jar file (by size and time), or null when there is no readable jar. */
+    static synchronized JarId installed() { return identify(Platform.bitwigJar()); }
+
+    static synchronized JarId identify(Path jar) {
+        if (jar == null) return null;
+        try {
+            long size = Files.size(jar), time = Files.getLastModifiedTime(jar).toMillis();
+            if (jarCache != null && jarCache[0].equals(jar) && (long) jarCache[1] == size && (long) jarCache[2] == time) return (JarId) jarCache[3];
+            Map<String, String> id = Automap.identify(jar);
+            JarId out = id == null || id.get("platform") == null ? null
+                : new JarId(id.get("version"), id.get("revision"), id.get("platform"), Mods.sha256(jar));
+            jarCache = new Object[] {jar, size, time, out};
+            return out;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The pack Patchbay (0.36.0-dev.17-fz.2 and later, MapPackCatalog) loads for this jar, or null when it would stop:
+     * 1. the one pack whose target jar has this SHA-256; else 2. the one whose target build names this revision on this
+     * platform; else 3. the one whose target build names no revision but this exact version, when the version has a
+     * patch number (an early-access 6.1 and the released 6.1 both say "6.1"); else none (fail-closed).
+     */
+    static Selected select(Path patchbayRoot, JarId jar) {
+        if (patchbayRoot == null || jar == null) return null;
+        List<Target> all = packs(patchbayRoot), bySha = new ArrayList<>(), byRevision = new ArrayList<>(), byVersion = new ArrayList<>();
+        for (Target t : all) if (jar.sha256().equalsIgnoreCase(t.jarSha())) bySha.add(t);
+        if (!bySha.isEmpty()) return bySha.size() == 1 ? new Selected(bySha.get(0), "SHA-256") : null;
+        for (Target t : all) {
+            if (!jar.platform().equalsIgnoreCase(t.build().platform())) continue;
+            String rev = t.build().revision() == null ? "" : t.build().revision();
+            if (rev.equalsIgnoreCase(jar.revision())) byRevision.add(t);
+            else if (rev.isEmpty() && jar.version().equals(t.build().version())) byVersion.add(t);
+        }
+        if (!byRevision.isEmpty()) return byRevision.size() == 1 ? new Selected(byRevision.get(0), "revision") : null;
+        return jar.patch() && byVersion.size() == 1 ? new Selected(byVersion.get(0), "version") : null;
+    }
+
+    /** The pack Patchbay loads for the installed Bitwig, chosen from its jar as Patchbay does; by the version string when there is no readable jar. */
+    static Target forInstalled(Path patchbayRoot, String bitwig) {
+        JarId jar = installed();
+        if (jar == null) return target(patchbayRoot, bitwig, Platform.suffix());
+        Selected s = select(patchbayRoot, jar);
+        return s == null ? null : s.target();
+    }
+
+    /** "Bitwig 6.1.7 (revision f60090b5), map macos-6.1.7-map1", or that no map fits. */
+    static String describe(JarId jar, Selected s) {
+        if (jar == null) return "";
+        return jar.label() + ", " + (s == null ? PatchbayLauncher.t("no map in this Patchbay") : PatchbayLauncher.t("map") + " " + s.target().packId());
+    }
 
     /** A mod's standing on the target, and a sentence saying why (empty for NATIVE). */
     record Verdict(State state, String reason) { }
@@ -85,7 +154,7 @@ final class Compat {
                 for (Object o : items) {
                     Map<String, Object> b = Mods.Json.object(o);
                     Build build = new Build(Mods.Json.text(b, "build_key"), Mods.Json.text(b, "bitwig_version"),
-                        Mods.Json.text(b, "platform"), Mods.Json.text(b, "architecture"));
+                        Mods.Json.text(b, "platform"), Mods.Json.text(b, "architecture"), Mods.Json.text(b, "bitwig_revision"));
                     list.add(build);
                     if (Objects.equals(build.key(), targetKey)) target = build;
                 }
@@ -101,7 +170,7 @@ final class Compat {
                     }
                 }
             }
-            return new Target(target.version(), target.platform(), Mods.Json.text(map, "id"), target, List.copyOf(list), Set.copyOf(from));
+            return new Target(target.version(), target.platform(), Mods.Json.text(map, "id"), target, List.copyOf(list), Set.copyOf(from), Mods.Json.text(map, "target_jar_sha256"));
         } catch (IOException | RuntimeException bad) {
             return null; // not a pack, or a damaged one: Patchbay reports that itself
         }

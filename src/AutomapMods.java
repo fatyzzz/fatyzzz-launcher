@@ -73,7 +73,7 @@ final class AutomapMods {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) { return o instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of(); }
+    static Map<String, Object> map(Object o) { return o instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of(); }
     private static String str(Map<String, Object> m, String k) { return m.get(k) instanceof String s ? s : null; }
 
     /** Names a mod needs, in its source build's names: mod.json targets, uses.tsv, and its helper.jar's references. */
@@ -503,7 +503,12 @@ final class AutomapMods {
     /** Resolves every installed mod built against a source of pack X; patches rowsBySrc in place. Returns per-mod counts. */
     static List<String> checkMods(AutomapMatcher m, String xKey, String yKey, Map<String, Path> xRemaps, Map<String, List<Row>> rowsBySrc,
                                   Map<String, Mod> mods, Consumer<String> log) throws IOException {
-        Resolver res = null;
+        return checkMods(m, null, xKey, yKey, xRemaps, rowsBySrc, mods, log);
+    }
+
+    /** The same with a resolver made once for the match (it indexes both builds' code), for checking one source at a time. */
+    static List<String> checkMods(AutomapMatcher m, Resolver res, String xKey, String yKey, Map<String, Path> xRemaps, Map<String, List<Row>> rowsBySrc,
+                                  Map<String, Mod> mods, Consumer<String> log) throws IOException {
         List<String> report = new ArrayList<>();
         for (Mod mod : mods.values()) {
             Map<String, Object> ba = map(mod.json.get("built_against"));
