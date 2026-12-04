@@ -1950,7 +1950,7 @@ public final class PatchbayLauncher {
         if (!releases.isEmpty() && showUpdate()) versionBox.setSelectedItem(releases.get(0).version());
     }
 
-    /** The head of the versions part, the red count beside it and on the Patchbay tab; true when an update is waiting. */
+    /** The head of the versions part, the red count beside it and on Settings → Patchbay (BML); true when an update is waiting. */
     private boolean showUpdate() {
         String newest = releases.get(0).version(), cur = currentVersion();
         boolean update = cur != null && compareVersions(newest, cur) > 0;

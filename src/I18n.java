@@ -101,7 +101,6 @@ final class I18n {
 
     static {
         // first tab
-        add("Start Patchbay", "Patchbay starten", "Lancer Patchbay");
         add("Mods", "Mods", "Mods");
         add("Patchbay isn't installed yet.", "Patchbay ist noch nicht installiert.", "Patchbay n'est pas encore installé.");
         add("Patchbay isn't installed.", "Patchbay ist nicht installiert.", "Patchbay n'est pas installé.");
@@ -228,9 +227,9 @@ final class I18n {
             "Dieser Mod kam mit Patchbay. Andere Mods, Geräte oder Themes brauchen ihn, also behalte ihn. Er wird mit einer neuen Patchbay-Version aktualisiert.",
             "Ce mod est venu avec Patchbay. D'autres mods, appareils ou thèmes en ont besoin, gardez-le. Il est mis à jour avec une nouvelle version de Patchbay.");
         add("Careful, part of Patchbay: ", "Achtung, Teil von Patchbay: ", "Attention, fait partie de Patchbay : ");
-        add("They came with Patchbay and other mods, devices and themes need them. Without them those may stop working. You can bring them back in the Patchbay tab (Restore Patchbay's mods).",
-            "Sie kamen mit Patchbay, und andere Mods, Geräte und Themes brauchen sie. Ohne sie funktionieren diese vielleicht nicht mehr. Du kannst sie im Tab Patchbay zurückholen (Patchbay-Mods wiederherstellen).",
-            "Ils sont venus avec Patchbay et d'autres mods, appareils et thèmes en ont besoin. Sans eux, ceux-ci peuvent cesser de fonctionner. Vous pouvez les remettre dans l'onglet Patchbay (Restaurer les mods de Patchbay).");
+        add("They came with Patchbay and other mods, devices and themes need them. Without them those may stop working. You can bring them back in Settings → Patchbay (BML) (Restore Patchbay's mods).",
+            "Sie kamen mit Patchbay, und andere Mods, Geräte und Themes brauchen sie. Ohne sie funktionieren diese vielleicht nicht mehr. Du kannst sie unter Einstellungen → Patchbay (BML) zurückholen (Patchbay-Mods wiederherstellen).",
+            "Ils sont venus avec Patchbay et d'autres mods, appareils et thèmes en ont besoin. Sans eux, ceux-ci peuvent cesser de fonctionner. Vous pouvez les remettre dans Réglages → Patchbay (BML) (Restaurer les mods de Patchbay).");
         add("Restore Patchbay's mods", "Patchbay-Mods wiederherstellen", "Restaurer les mods de Patchbay");
         add("Mods that came with this Patchbay version are missing. The button gets it again and adds only the missing ones; nothing is overwritten.",
             "Mods, die mit dieser Patchbay-Version kamen, fehlen. Die Schaltfläche lädt sie erneut und ergänzt nur die fehlenden; nichts wird überschrieben.",
@@ -506,7 +505,7 @@ final class I18n {
         add("Turn themes off", "Themes ausschalten", "Désactiver les thèmes");
         add("Close the Patchbay window, then try again.", "Schließe das Patchbay-Fenster und versuche es erneut.", "Fermez la fenêtre Patchbay, puis réessayez.");
         add("Theme set: \"", "Theme gesetzt: „", "Thème choisi : « ");
-        add("\". Start Patchbay and click Load.", "“. Starte Patchbay und klicke auf Load.", " ». Lancez Patchbay et cliquez sur Load.");
+        add("\". It shows at the next start of Bitwig.", "“. Es erscheint beim nächsten Start von Bitwig.", " ». Il apparaît au prochain lancement de Bitwig.");
         add("Themes are off. Bitwig gets its own colours back at the next start.",
             "Themes sind aus. Bitwig bekommt beim nächsten Start seine eigenen Farben zurück.",
             "Les thèmes sont désactivés. Bitwig retrouve ses couleurs au prochain démarrage.");

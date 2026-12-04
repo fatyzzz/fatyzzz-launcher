@@ -1282,7 +1282,7 @@ final class Mods {
             List<String> parts = chosen.stream().filter(this::partOfPatchbay).map(this::nameOf).toList();
             if (parts.isEmpty()) return "";
             return PatchbayLauncher.t("Careful, part of Patchbay: ") + shortList(parts) + "\n"
-                + PatchbayLauncher.t("They came with Patchbay and other mods, devices and themes need them. Without them those may stop working. You can bring them back in the Patchbay tab (Restore Patchbay's mods).") + "\n\n";
+                + PatchbayLauncher.t("They came with Patchbay and other mods, devices and themes need them. Without them those may stop working. You can bring them back in Settings → Patchbay (BML) (Restore Patchbay's mods).") + "\n\n";
         }
 
         private boolean installable(Row r) { return r.rank() != 1 && r.available() != null && !unavailable(r); }
@@ -1769,7 +1769,7 @@ final class Mods {
             List<Row> shown = new ArrayList<>();
             authorBox.refill(all.stream().map(this::authorOrOwner).toList());
             for (Row r : all) {
-                // Patchbay's own: hidden unless the Patchbay tab says otherwise, or something is wrong with one
+                // Patchbay's own: hidden unless Settings → Patchbay (BML) says otherwise, or something is wrong with one
                 if (!bundledShown && r.available() == null && partOfPatchbay(r) && problemOf(r) == null) continue;
                 if (!browse && r.rank() == 2) continue; // My gear: only what is installed
                 if (!authorBox.accepts(authorOrOwner(r))) continue;

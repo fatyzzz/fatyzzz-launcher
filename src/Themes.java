@@ -1011,7 +1011,7 @@ final class Themes {
             try {
                 Themes.choose(idOf(components, item));
                 status.setText(PatchbayLauncher.t("Theme set: \"") + item.name()
-                    + PatchbayLauncher.t("\". Start Patchbay and click Load."));
+                    + PatchbayLauncher.t("\". It shows at the next start of Bitwig."));
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
