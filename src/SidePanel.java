@@ -23,11 +23,15 @@ final class SidePanel extends JPanel {
     private final String setting;
     private final Consumer<String> picked;
     private final JPanel items = new JPanel();
-    private final JLabel heading = Theme.label(Theme.caps(PatchbayLauncher.t("Categories")), Theme.bold(11f), Theme.MUTED);
-    private final JButton fold = Theme.button("«", "secondary");
+    /** The first line of the list: folds and opens the panel, in line with the categories under it. */
+    private final FoldRow fold = new FoldRow();
     /** narrow: folded by the user (remembered); tight: folded because the list has too little room; opened: unfolded by hand while tight. */
     private boolean narrow, tight, opened;
     private String selected;
+    /** The width shown now; it slides to the target when the panel folds or opens. */
+    private int width = -1;
+    private final Timer slide = new Timer(15, null);
+    private final JScrollPane scroll;
 
     /** setting: the prefix the fold and the choice are remembered under; picked runs with the chosen key. */
     SidePanel(String setting, Consumer<String> picked) {
@@ -39,44 +43,47 @@ final class SidePanel extends JPanel {
         setOpaque(false);
         items.setOpaque(false);
         items.setLayout(new BoxLayout(items, BoxLayout.Y_AXIS));
-        fold.setMargin(new Insets(2, 8, 2, 8));
-        fold.addActionListener(e -> {
-            if (folded() && !narrow) opened = true;
-            else if (folded()) narrow = false;
-            else { narrow = true; opened = false; }
-            I18n.remember(setting + "Narrow", Boolean.toString(narrow));
-            relayout();
+        slide.addActionListener(e -> {
+            int target = target(), step = Math.max(2, Math.abs(target - width) / 3); // eases out
+            width = width < target ? Math.min(target, width + step) : Math.max(target, width - step);
+            if (width == target) slide.stop();
+            revalidate();
+            repaint();
         });
         JPanel card = new Theme.Card(new BorderLayout(), Theme.FRAME);
         card.setBorder(new EmptyBorder(8, 6, 8, 6));
-        JPanel head = new JPanel(new BorderLayout());
-        head.setOpaque(false);
-        head.setBorder(new EmptyBorder(0, 6, 6, 0));
-        head.add(heading, BorderLayout.CENTER);
-        head.add(fold, BorderLayout.EAST);
-        card.add(head, BorderLayout.NORTH);
-        JScrollPane scroll = new JScrollPane(items, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll = new JScrollPane(items, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
         scroll.getVerticalScrollBar().setUnitIncrement(16);
         card.add(scroll, BorderLayout.CENTER);
         add(card, BorderLayout.CENTER);
-        layoutHead();
+        items.add(fold);
+        relayout();
     }
 
     private boolean folded() { return narrow || tight && !opened; }
 
-    private void layoutHead() {
-        heading.setVisible(!folded());
-        fold.setText(folded() ? "»" : "«");
-        fold.setToolTipText(folded() ? PatchbayLauncher.t("Open the panel") : PatchbayLauncher.t("Fold the panel to icons"));
+    private int target() { return folded() ? NARROW + 12 : WIDE; }
+
+    /** Names show only once the panel is wide enough for them, so they never squeeze while it slides. */
+    private boolean wide() { return (width < 0 ? target() : width) > NARROW + 60; }
+
+    private void toggle() {
+        if (folded() && !narrow) opened = true;
+        else if (folded()) narrow = false;
+        else { narrow = true; opened = false; }
+        I18n.remember(setting + "Narrow", Boolean.toString(narrow));
+        relayout();
     }
 
     private void relayout() {
-        layoutHead();
-        revalidate();
-        repaint();
+        fold.update();
+        // folded, the bar would push the icons off their column: the wheel still scrolls
+        scroll.getVerticalScrollBar().setPreferredSize(folded() ? new Dimension(0, 0) : null);
+        if (width < 0 || !isShowing()) { width = target(); revalidate(); repaint(); }
+        else slide.start();
     }
 
     /** The list beside has too little room for its names: the panel folds to its icons until there is room again. */
@@ -130,7 +137,7 @@ final class SidePanel extends JPanel {
         });
     }
 
-    @Override public Dimension getPreferredSize() { return new Dimension(folded() ? NARROW + 12 : WIDE, super.getPreferredSize().height); }
+    @Override public Dimension getPreferredSize() { return new Dimension(width < 0 ? target() : width, super.getPreferredSize().height); }
     @Override public Dimension getMinimumSize() { return getPreferredSize(); }
 
     /** The chosen key: ALL, FAVOURITES or a category's key. */
@@ -139,6 +146,7 @@ final class SidePanel extends JPanel {
     /** Shows these entries: top ones (All, Favourites), a line, then the categories. A choice that is gone falls back to All. */
     void show(List<Entry> top, List<Entry> categories) {
         items.removeAll();
+        items.add(fold);
         boolean known = false;
         for (Entry e : top) { items.add(new Item(e)); known |= e.key().equals(selected); }
         JComponent line = new JComponent() {
@@ -196,9 +204,10 @@ final class SidePanel extends JPanel {
                 g2.setColor(on ? Theme.CONTROL_HOVER : Theme.CONTROL);
                 g2.fillRoundRect(0, 1, getWidth(), getHeight() - 2, Theme.pill(getHeight() - 2, 8), Theme.pill(getHeight() - 2, 8));
             }
-            int iconX = folded() ? (getWidth() - entry.icon().getIconWidth()) / 2 : 8;
+            // the icon keeps its place folded or open: centred in the folded width, so nothing jumps while it slides
+            int iconX = ICON_CENTRE - entry.icon().getIconWidth() / 2;
             entry.icon().paintIcon(this, g2, iconX, (getHeight() - entry.icon().getIconHeight()) / 2);
-            if (!folded()) {
+            if (wide()) {
                 g2.setFont(on ? Theme.bold(13f) : Theme.text(13f));
                 FontMetrics fm = g2.getFontMetrics();
                 int base = (getHeight() + fm.getAscent() - fm.getDescent()) / 2;
@@ -209,10 +218,68 @@ final class SidePanel extends JPanel {
                 g2.drawString(count, getWidth() - 8 - countW, base);
                 g2.setFont(on ? Theme.bold(13f) : Theme.text(13f));
                 g2.setColor(Theme.TEXT);
-                int room = getWidth() - 8 - countW - 8 - 36;
+                int room = getWidth() - 8 - countW - 8 - LABEL_X;
                 String label = entry.label();
                 while (label.length() > 1 && fm.stringWidth(label) > room) label = label.substring(0, label.length() - 2) + "…";
-                g2.drawString(label, 36, base);
+                g2.drawString(label, LABEL_X, base);
+            }
+            g2.dispose();
+        }
+    }
+
+    /** Where every icon's middle sits (the middle of the folded panel's lines) and where the names start. */
+    private static final int ICON_CENTRE = NARROW / 2, LABEL_X = NARROW / 2 + 18;
+
+    /** The fold line: a chevron in the icons' column, "CATEGORIES" beside it while open. */
+    private final class FoldRow extends JPanel {
+        private boolean over;
+
+        FoldRow() {
+            setOpaque(false);
+            setAlignmentX(LEFT_ALIGNMENT);
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, ROW));
+            setPreferredSize(new Dimension(10, ROW));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setFocusable(true);
+            addMouseListener(new MouseAdapter() {
+                @Override public void mouseClicked(MouseEvent e) { toggle(); }
+                @Override public void mouseEntered(MouseEvent e) { over = true; repaint(); }
+                @Override public void mouseExited(MouseEvent e) { over = false; repaint(); }
+            });
+            getInputMap().put(KeyStroke.getKeyStroke("SPACE"), "fold");
+            getInputMap().put(KeyStroke.getKeyStroke("ENTER"), "fold");
+            getActionMap().put("fold", new AbstractAction() { @Override public void actionPerformed(java.awt.event.ActionEvent e) { toggle(); } });
+        }
+
+        void update() {
+            String tip = folded() ? PatchbayLauncher.t("Open the panel") : PatchbayLauncher.t("Fold the panel to icons");
+            setToolTipText(tip);
+            getAccessibleContext().setAccessibleName(tip);
+            repaint();
+        }
+
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            if (over) {
+                g2.setColor(Theme.CONTROL);
+                g2.fillRoundRect(0, 1, getWidth(), getHeight() - 2, Theme.pill(getHeight() - 2, 8), Theme.pill(getHeight() - 2, 8));
+            }
+            if (isFocusOwner()) {
+                g2.setColor(Theme.ACCENT);
+                g2.setStroke(new BasicStroke(2f));
+                g2.drawRoundRect(1, 2, getWidth() - 3, getHeight() - 5, 8, 8);
+            }
+            // a chevron pointing where the panel will go: left to fold, right to open
+            int cy = getHeight() / 2, cx = ICON_CENTRE, d = folded() ? 1 : -1;
+            g2.setColor(over ? Theme.TEXT : Theme.MUTED);
+            g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.drawPolyline(new int[] { cx - 2 * d, cx + 2 * d, cx - 2 * d }, new int[] { cy - 4, cy, cy + 4 }, 3);
+            if (wide()) {
+                g2.setFont(Theme.bold(11f));
+                FontMetrics fm = g2.getFontMetrics();
+                g2.drawString(Theme.caps(PatchbayLauncher.t("Categories")), LABEL_X, (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
             }
             g2.dispose();
         }
