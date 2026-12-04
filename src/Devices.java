@@ -130,7 +130,9 @@ final class Devices {
     /** The device's author: its maker from the file once known, else the account its source belongs to. */
     static String authorOf(Item i) {
         String c = i.sha() == null ? null : CREATORS.get(i.sha());
-        return c == null || c.isEmpty() ? Theme.owner(i.repo()) : c;
+        if (c == null || c.isEmpty()) return Theme.owner(i.repo());
+        Sources.authorSeen(i.repo(), "device:" + i.path(), c); // so the source's card names its author too
+        return c;
     }
 
     /** Reads the maker from the file's first kilobyte (raw files don't count against GitHub's limit); "" when it has none. */
@@ -198,8 +200,9 @@ final class Devices {
     }
 
     /**
-     * Device files on disk, in the folders of the enabled sources, that their repository doesn't list any
-     * more: kept as items (path "removed:…", no hash) so they can be switched off or uninstalled.
+     * Device files on disk, in the folders of the enabled sources, that their repository doesn't list: kept as
+     * items (no hash) so they can be switched off or uninstalled. Path "removed:…" when the repository answered
+     * without them; "unread:…" when its list couldn't be had (no network, rate limit), so they still show as downloaded.
      */
     static List<Item> leftovers(List<Item> listed) {
         Set<String> known = new HashSet<>(), answered = new HashSet<>();
@@ -207,7 +210,7 @@ final class Devices {
         answered.addAll(Sources.missingRepos(Sources.DEVICES)); // a repository that is gone holds none of them any more
         List<Item> out = new ArrayList<>();
         for (Sources.Source s : Sources.enabled(Sources.DEVICES)) {
-            if (!answered.contains(s.repo())) continue; // its list couldn't be had (no network, rate limit): nothing can be called removed
+            String mark = answered.contains(s.repo()) ? "removed:" : "unread:"; // a list not had: nothing can be called removed
             Path folder = root().resolve(s.repo().replace('/', '_'));
             if (!Files.isDirectory(folder)) continue;
             try (var builds = Files.list(folder)) {
@@ -223,7 +226,7 @@ final class Devices {
                             if (!kind.equals("bwdevice") && !kind.equals("bwmodulator") && !kind.equals("bwmodule")) continue;
                             if (!known.add(s.repo() + " " + build + " " + file)) continue;
                             String type = kind.equals("bwmodulator") ? "Modulator" : kind.equals("bwmodule") ? "Grid module" : "Device";
-                            out.add(new Item(s.repo(), build, name, kind, "removed:" + build + "/" + file, "", Files.size(f), type, ""));
+                            out.add(new Item(s.repo(), build, name, kind, mark + build + "/" + file, "", Files.size(f), type, ""));
                         }
                     }
                 }
@@ -243,6 +246,8 @@ final class Devices {
     }
 
     static boolean isLeftover(Item i) { return i.path().startsWith("removed:"); }
+    /** A downloaded file whose repository's list couldn't be read: shown as downloaded, nothing to compare with. */
+    static boolean isUnread(Item i) { return i.path().startsWith("unread:"); }
 
     // ---------- which build ----------
 
@@ -298,7 +303,7 @@ final class Devices {
     static int rank(Item item) {
         Path file = folderOf(item).resolve(item.fileName());
         if (!Files.isRegularFile(file)) return Files.isRegularFile(offFile(item)) ? 3 : 2;
-        if (isLeftover(item)) return 1; // no longer in its repository: nothing to compare with
+        if (isLeftover(item) || isUnread(item)) return 1; // not in its repository's list: nothing to compare with
         try {
             return gitBlobSha(file).equals(item.sha()) ? 1 : 0;
         } catch (IOException e) {
@@ -567,6 +572,7 @@ final class Devices {
             return out;
         }
 
+
         /** Loads the list the first time the section is shown. */
         void shown() {
             if (!loaded) reload();
@@ -588,26 +594,32 @@ final class Devices {
                     found.addAll(leftovers(listed));
                     Map<String, String> pulled = withdrawn();
                     String detected = bitwigVersion();
-                    SwingUtilities.invokeLater(() -> {
-                        items = found;
-                        withdrawn = pulled;
-                        bitwig = detected;
-                        TreeSet<String> builds = new TreeSet<>();
-                        for (Item i : found) if (!i.build().isEmpty()) builds.add(i.build());
-                        String keep = build();
-                        filling = true;
-                        buildBox.removeAllItems();
-                        for (String b : builds) buildBox.addItem(b);
-                        if (!builds.isEmpty()) buildBox.setSelectedItem(keep != null && builds.contains(keep) ? keep : pickBuild(builds, detected));
-                        buildBox.setVisible(!builds.isEmpty());
-                        filling = false;
-                        setBusy(false, "");
-                        rebuild();
-                    });
+                    SwingUtilities.invokeLater(() -> listed(found, pulled, detected, ""));
                 } catch (IOException | RuntimeException ex) {
-                    SwingUtilities.invokeLater(() -> setBusy(false, String.valueOf(ex.getMessage())));
+                    // GitHub couldn't be read: the downloaded files are still listed, so they can be switched off or uninstalled
+                    List<Item> found = leftovers(List.of());
+                    String detected = bitwigVersion();
+                    SwingUtilities.invokeLater(() -> listed(found, Map.of(), detected, String.valueOf(ex.getMessage())));
                 }
             }, "devices-list").start();
+        }
+
+        /** A list read (or, offline, only the files on disk): the builds in the picker, then the rows. */
+        private void listed(List<Item> found, Map<String, String> pulled, String detected, String message) {
+            items = found;
+            withdrawn = pulled;
+            bitwig = detected;
+            TreeSet<String> builds = new TreeSet<>();
+            for (Item i : found) if (!i.build().isEmpty()) builds.add(i.build());
+            String keep = build();
+            filling = true;
+            buildBox.removeAllItems();
+            for (String b : builds) buildBox.addItem(b);
+            if (!builds.isEmpty()) buildBox.setSelectedItem(keep != null && builds.contains(keep) ? keep : pickBuild(builds, detected));
+            buildBox.setVisible(!builds.isEmpty());
+            filling = false;
+            setBusy(false, message);
+            rebuild();
         }
 
         /** The list's order for a Sort choice. */

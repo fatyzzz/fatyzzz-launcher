@@ -156,7 +156,7 @@ final class Sources {
         return out;
     }
 
-    /** The list of sources the launcher's author keeps on GitHub: sources.json in this repository (Polecane). */
+    /** The list of sources the launcher's author keeps on GitHub: sources.json in this repository (Recommended). */
     static final String LIST_REPO = "arius77R/bitwig-mods-list";
 
     /** A repository on GitHub to add as a source: from the author's list or found by its topic. */
@@ -323,6 +323,24 @@ final class Sources {
     /** Devices and themes are files in the repository itself; Patchbay and mods come from releases. */
     static boolean inRepository(String group) { return group.equals(DEVICES) || group.equals(THEMES); }
 
+    /** Authors written in the files of each repository's mods and devices: repository → item → author. */
+    private static final Map<String, Map<String, String>> AUTHORS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A mod's or device's file names its author (item: "mod:<id>" or "device:<path>"). */
+    static void authorSeen(String repo, String item, String author) {
+        if (repo == null || author == null || author.isBlank()) return;
+        AUTHORS.computeIfAbsent(repo, r -> new java.util.concurrent.ConcurrentHashMap<>()).put(item, author.strip());
+    }
+
+    /** The author most of a repository's mods and devices name; null until one of them has been read. */
+    static String authorOf(String repo) {
+        Map<String, String> seen = AUTHORS.get(repo);
+        if (seen == null || seen.isEmpty()) return null;
+        Map<String, Long> count = new java.util.HashMap<>();
+        for (String a : seen.values()) count.merge(a, 1L, Long::sum);
+        return count.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+    }
+
     /** What GitHub says about a repository: who owns it, what it is, when it last changed. */
     record RepoInfo(String owner, String description, String changed, int stars, String license) { }
 
@@ -411,7 +429,7 @@ final class Sources {
         /** Brings back the built-in sources as the launcher ships them; shown while one is removed or changed. */
         private final JButton restoreButton = Theme.button(PatchbayLauncher.t("Restore built-in"), "secondary");
         private int nextId;
-        /** "Lista źródeł" (the user's sources) or "Polecane" (recommended ones to add), switched by the tabs above. */
+        /** "Source list" (the user's sources) or "Recommended" (recommended ones to add), switched by the tabs above. */
         private final CardLayout views = new CardLayout();
         private final JPanel viewCards = new JPanel(views);
         private final JButton activeTab = Theme.button(PatchbayLauncher.t("Active"), "nav");
@@ -424,13 +442,13 @@ final class Sources {
         private JButton refreshOnline;
         /** "active", "found" or "recommended": the tab on view. */
         private String view = "active";
-        /** The author's list of sources (Polecane: the ones not active yet); null until loaded, or when it can't be had (failed). */
+        /** The author's list of sources (Recommended: the ones not active yet); null until loaded, or when it can't be had (failed). */
         private List<Suggestion> listed;
         private boolean listedFailed;
         /** Repositories found on GitHub by topic; null until searched. */
         private List<Suggestion> discovered;
         private boolean discoveredFailed;
-        /** The repository picked in Lista źródeł and in Polecane (group and name), shown in the card beside each. */
+        /** The repository picked in Source list and in Recommended (group and name), shown in the card beside each. */
         private String pickedFound, pickedRecommended;
         private final JPanel foundCard = new Theme.Card(new BorderLayout(), Theme.FRAME);
         private final JPanel recommendedCard = new Theme.Card(new BorderLayout(), Theme.FRAME);
@@ -501,7 +519,7 @@ final class Sources {
             rebuild();
         }
 
-        // ---------- Lista źródeł and Polecane: sources on GitHub to add ----------
+        // ---------- Source list and Recommended: sources on GitHub to add ----------
 
         /** A list on the left and the card for the picked repository on the right, as in Aktywne. */
         private static JComponent withCard(JPanel column, JPanel card) {
@@ -589,7 +607,7 @@ final class Sources {
             return new HashSet<>(List.of(String.valueOf(I18n.setting("sourcesSeen")).split(",")));
         }
 
-        /** The red count on the Polecane tab and on the Sources tab: recommended sources not looked at yet. */
+        /** The red count on the Recommended tab and on the Sources tab: recommended sources not looked at yet. */
         private void countUnseen() {
             Set<String> seen = seen();
             List<Suggestion> fresh = recommendedNow();
@@ -620,7 +638,7 @@ final class Sources {
             return out;
         }
 
-        /** Polecane: the author's list without the sources the user has; null until loaded. */
+        /** Recommended: the author's list without the sources the user has; null until loaded. */
         private List<Suggestion> recommendedNow() {
             if (listed == null) return null;
             Set<String> active = active();
@@ -628,8 +646,8 @@ final class Sources {
         }
 
         /**
-         * Lista źródeł: everything on GitHub, the author's list and the repositories with a topic, the active
-         * ones marked; Polecane: the author's list without the active ones. Each in one framed list like a group
+         * Source list: everything on GitHub, the author's list and the repositories with a topic, the active
+         * ones marked; Recommended: the author's list without the active ones. Each in one framed list like a group
          * of sources, with a line when there are none, and the card for the picked repository beside it.
          */
         private void buildOnline() {
@@ -692,7 +710,7 @@ final class Sources {
             column.repaint();
         }
 
-        /** The repository's name (null: none) with its group and, when they hold, "polecane" and "w aktywnych". */
+        /** The repository's name (null: none) with its group and, when they hold, "recommended" and "active". */
         private static JPanel tags(String repo, String group, boolean picked, boolean active) {
             List<Component> parts = new ArrayList<>();
             if (repo != null) parts.add(Theme.label(repo, Theme.mono(13f), Theme.TEXT));
@@ -772,7 +790,7 @@ final class Sources {
             }, "repo-info").start();
         }
 
-        /** The card beside Lista źródeł and Polecane: who made the picked repository, what it is and holds, and Add to active. */
+        /** The card beside Source list and Recommended: who made the picked repository, what it is and holds, and Add to active. */
         private void fillCard(JPanel card, Suggestion x, Set<String> picked, Set<String> active) {
             card.removeAll();
             JPanel col = new JPanel();
@@ -801,7 +819,9 @@ final class Sources {
                 : held.list() ? PatchbayLauncher.t("a list: ") + count + PatchbayLauncher.t(" theme repositories")
                 : groupName(x.group()) + ": " + count;
             List<String[]> facts = new ArrayList<>();
-            facts.add(new String[] { PatchbayLauncher.t("Author"), info != null ? info.owner() : x.repo().substring(0, x.repo().indexOf('/')) });
+            // the author its mods and devices name, once read; until then the GitHub account that owns it
+            String named = authorOf(x.repo());
+            facts.add(new String[] { PatchbayLauncher.t("Author"), named != null ? named : info != null ? info.owner() : x.repo().substring(0, x.repo().indexOf('/')) });
             facts.add(new String[] { PatchbayLauncher.t("Holds"), holds });
             if (info != null && info.changed() != null) facts.add(new String[] { PatchbayLauncher.t("Last change"), info.changed(), "mono" });
             if (info != null && info.license() != null && !"NOASSERTION".equals(info.license())) facts.add(new String[] { PatchbayLauncher.t("Licence"), info.license() });

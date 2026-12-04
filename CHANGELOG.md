@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased (ux-rework)
+## 0.9.11
+
+This build is fatyzzz's fork of Patchbay Launcher 0.9.11 (github.com/fatyzzz/patchbay-launcher). It updates itself from that repository and takes Patchbay from fatyzzz/Patchbay.
+
+- **Browse shows everything, My gear what you have:** My gear lists installed mods, downloaded devices and installed themes, also while GitHub is offline or at its limit, so they can still be switched on, off or uninstalled.
+- **Patchbay (in Settings):** what's new in the picked Patchbay version in its own frame, which scrolls on its own. After switching to an older Patchbay, the Update key to the newest one is there at once.
+- **Sources:** a source's author comes from its mods' and devices' own files.
+- **Windows: dark title bar:** the window's title bar and frame follow the launcher's colours (dark on Windows 10, the exact colours on Windows 11).
+- **Languages:** English, Deutsch and Français (a launcher set to Polish starts in English). The guide is in English.
+- **Fork:** Bitwig-style look with a tall macOS title bar, My gear / Browse tabs with Mods, Devices and Themes, status in the top bar, Settings as a page, Start Bitwig, a mod check (Doctor) and mods prepared ahead for a faster start.
+
+## 0.9.10
 
 - **Mods tab reworked:** one switch per row (or Install), two-line rows with the description, one Version column with an inline Update, all filters in the left sidebar (Installed, Updates, Problems, Not installed, Favourites, then the categories), a banner for mods that need attention, a fuller details card, batch actions in a bar when two or more mods are selected, Select all (Cmd/Ctrl+A), Cmd/Ctrl+F for search, Space for the switch.
 - **Start button shows pending changes** ("Restart Bitwig · 3 changes" when Bitwig is running).

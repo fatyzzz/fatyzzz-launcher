@@ -31,7 +31,8 @@ final class Mods {
     private static final long MAX_UNPACKED = 2_000_000_000L;
 
     /** published: when this version's file was put in the release (GitHub's ISO time), or "" when unknown. */
-    record Available(String id, String version, String url, String sha256, String repo, String page, String published) { }
+    /** notes: the release's description when that release holds only this mod (a shared release's notes are about many). */
+    record Available(String id, String version, String url, String sha256, String repo, String page, String published, String notes) { }
 
     /** True when every word typed in Search is somewhere in the given fields (name, id or type, author; case ignored); an empty search finds all. */
     static boolean matches(String typed, String... fields) {
@@ -282,7 +283,13 @@ final class Mods {
             Map<String, Object> release = Json.object(r);
             if (Boolean.TRUE.equals(release.get("draft"))) continue;
             String page = Json.text(release, "html_url"), released = Json.text(release, "published_at");
-            readNames(Json.text(release, "body"));
+            String body = Json.text(release, "body");
+            readNames(body);
+            java.util.Set<String> ids = new java.util.HashSet<>(); // one mod in the release: its notes are about that mod
+            for (Object a : Json.array(release.get("assets"))) {
+                Matcher m = ASSET.matcher(String.valueOf(Json.text(Json.object(a), "name")));
+                if (m.matches()) ids.add(m.group(1));
+            }
             for (Object a : Json.array(release.get("assets"))) {
                 Map<String, Object> asset = Json.object(a);
                 String name = Json.text(asset, "name"), url = Json.text(asset, "browser_download_url");
@@ -294,7 +301,7 @@ final class Mods {
                 String sha = digest != null && digest.startsWith("sha256:") ? digest.substring(7).toLowerCase(Locale.ROOT) : null;
                 String at = Json.text(asset, "created_at");
                 if (at == null) at = released;
-                Available found = new Available(m.group(1), m.group(2), url, sha, repo, page, at == null ? "" : at);
+                Available found = new Available(m.group(1), m.group(2), url, sha, repo, page, at == null ? "" : at, ids.size() == 1 ? body : null);
                 merge(out, found);
             }
         }
@@ -1485,6 +1492,7 @@ final class Mods {
                     Info info = local != null ? local : fetchInfo(a);
                     if (info == null) return a;
                     infos.put(a.id(), info);
+                    Sources.authorSeen(a.repo(), "mod:" + a.id(), info.author());
                     SwingUtilities.invokeLater(() -> {
                         for (int r = 0; r < rows.size(); r++) {
                             if (!rows.get(r).id().equals(a.id())) continue;
@@ -1543,6 +1551,11 @@ final class Mods {
         }
 
         /** Rebuilds the list from the catalogue in hand and the mods on disk (after a Patchbay update, say). */
+        /** Installed, but no enabled source offers it; not said while the sources couldn't be read (GitHub offline or at its limit). */
+        private boolean outside(Row row) {
+            return row.available() == null && !catalog.isEmpty() && !partOfPatchbay(row);
+        }
+
         void rebuild() {
             Map<String, Installed> have = installed(modsDir());
             onDisk.clear();
@@ -1831,6 +1844,7 @@ final class Mods {
             status.setText(text == null || text.isEmpty() ? " " : text);
             if (b) leds.run(); else leds.stop();
             refreshButtons();
+            if (!b) showSelected(); // the details' own keys, made while busy, can be used again
         }
 
         /** True when Bitwig and Patchbay are closed; says so otherwise. Patchbay rewrites its mod list and holds the files while it runs. */

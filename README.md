@@ -45,7 +45,7 @@ Windows Security (Defender) may wrongly flag the launcher or Patchbay: neither i
 - **Updates itself:** shows when a new Patchbay Launcher release is out and installs it with one click (from 0.9.3 on).
 - **Connection lamp and progress:** a lamp on the bottom bar shows whether GitHub answers, is offline or holds requests back (with the time they come back); a thin line under it shows loading and how far an install got.
 - **Look:** a dark graphite look with one orange accent, and a light one (sun and moon on the bottom bar).
-- **Languages:** English, Deutsch, Français, Polski. Other system languages use English.
+- **Languages:** English, Deutsch, Français. Other system languages use English.
 - **Guide:** a Guide button on the bottom bar opens the guide in the app, offline. Read it here too: [Guide](docs/GUIDE.md).
 
 | Patchbay | Devices |

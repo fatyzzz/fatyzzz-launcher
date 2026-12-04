@@ -22,12 +22,13 @@ import java.util.zip.ZipEntry;
  * Not affiliated with Patchbay's author or with Bitwig GmbH.
  */
 public final class PatchbayLauncher {
-    static final String VERSION = "0.9.10";
+    static final String VERSION = "0.9.11";
     static final String APP_NAME = "fatyzzz Launcher";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
     static String t(String en) { return I18n.t(en); }
 
-    record Release(String tag, String version, String url) { }
+    /** notes: the release's description on GitHub (Markdown), or null. */
+    record Release(String tag, String version, String url, String notes) { }
 
     // ---------- paths ----------
 
@@ -118,7 +119,7 @@ public final class PatchbayLauncher {
         for (Object r : Mods.Json.array(Mods.Json.parse(json))) {
             Map<String, Object> release = Mods.Json.object(r);
             if (Boolean.TRUE.equals(release.get("draft"))) continue;
-            String tag = Mods.Json.text(release, "tag_name");
+            String tag = Mods.Json.text(release, "tag_name"), notes = Mods.Json.text(release, "body");
             for (Object a : Mods.Json.array(release.get("assets"))) {
                 Map<String, Object> asset = Mods.Json.object(a);
                 String url = Mods.Json.text(asset, "browser_download_url");
@@ -129,7 +130,7 @@ public final class PatchbayLauncher {
                 if (!m.matches()) continue;
                 String version = m.groupCount() > 0 ? m.group(1) : tag;
                 if (version == null) continue;
-                out.add(new Release(tag, version, url));
+                out.add(new Release(tag, version, url, notes));
             }
         }
         out.sort((a, b) -> compareVersions(b.version(), a.version()));
@@ -349,7 +350,8 @@ public final class PatchbayLauncher {
         if (Files.isRegularFile(body) && Files.isRegularFile(tag)) c.setRequestProperty("If-None-Match", Files.readString(tag).trim());
         try {
             int status;
-            try { status = c.getResponseCode(); } catch (IOException none) { Connection.unreachable(); throw none; }
+            Connection.waiting(true);
+            try { status = c.getResponseCode(); } catch (IOException none) { Connection.unreachable(); throw none; } finally { Connection.waiting(false); }
             Connection.answered(c, status);
             if (status == 304) {
                 try { Files.setLastModifiedTime(body, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis())); } catch (IOException ignored) { }
@@ -396,7 +398,8 @@ public final class PatchbayLauncher {
         HttpURLConnection c = open(url);
         try {
             int status;
-            try { status = c.getResponseCode(); } catch (IOException none) { Connection.unreachable(); throw none; }
+            Connection.waiting(true);
+            try { status = c.getResponseCode(); } catch (IOException none) { Connection.unreachable(); throw none; } finally { Connection.waiting(false); }
             Connection.answered(c, status);
             if (status != 200) throw new IOException(t("Download failed: HTTP ") + status);
             long total = c.getContentLengthLong(), done = 0;
@@ -650,7 +653,7 @@ public final class PatchbayLauncher {
         b.repaint();
     }
 
-    /** The red count on the Sources tab: recommended sources the user hasn't looked at in Polecane. */
+    /** The red count on the Sources tab: recommended sources the user hasn't looked at in Recommended. */
     private void newSourcesFound(int count) {
         JButton b = nav.get("sources");
         if (b == null) return;
@@ -1287,6 +1290,13 @@ public final class PatchbayLauncher {
     }
 
     private final Count patchbayCount = new Count();
+    /** Under the version picker: what the picked Patchbay version brings, from its release on GitHub. */
+    /** "What's new" of the picked version, in its own frame under the fixed versions part; only it scrolls. */
+    private final JPanel releaseNotes = new Theme.Column();
+    private final JLabel notesHead = Theme.label(" ", Theme.bold(13f), Theme.TEXT);
+    private final JScrollPane notesScroll = new JScrollPane(releaseNotes, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+    private final JPanel notesCard = section(notesHead, null, notesScroll);
+    private String notesShown;
     private final JLabel carryLabel = Theme.label(" ", Theme.text(13f), Theme.MUTED);
 
     /** Settings, first part: the Patchbay (BML) version to use, with its install and restore keys. */
@@ -1359,7 +1369,7 @@ public final class PatchbayLauncher {
         put(parts.get("appearance"), section(null, null, look));
 
         languageBox.addItem(t("System language"));
-        for (String name : new String[] { "Polski", "English", "Deutsch", "Français" }) languageBox.addItem(name);
+        for (String name : new String[] { "English", "Deutsch", "Français" }) languageBox.addItem(name);
         languageBox.setSelectedIndex(I18n.CODES.indexOf(I18n.choice()) + 1);
         languageBox.addActionListener(e -> languageChosen()); // only after the list is filled: filling it fires events
         languageBox.setPreferredSize(new Dimension(190, 32));
@@ -1617,6 +1627,7 @@ public final class PatchbayLauncher {
         String base = tab.split(":")[0]; // browse:devices opens Browse on Devices
         select(nav.containsKey(base) || List.of("settings", "guide", "mods", "devices", "themes").contains(base) ? tab : "patchbay");
         frame.setVisible(true);
+        WindowsTitleBar.paint(frame, !Theme.lightChosen(), Theme.TITLE, Theme.TEXT, Theme.LINE); // Windows: no white frame around the launcher
         prepareSoon(); // Bitwig may have been updated since the last preparation
         new Thread(Platform::keepBitwigJar, "keep-bitwig-jar").start();
         if (TALL_TITLE) {
@@ -1840,8 +1851,9 @@ public final class PatchbayLauncher {
         }, "install").start();
     }
 
+    /** After an install: the head again and, when a newer version still waits, the picker on it, so its Update key is there. */
     private void releasesLoadedKeepStatus() {
-        if (!releases.isEmpty()) showUpdate();
+        if (!releases.isEmpty() && showUpdate()) versionBox.setSelectedItem(releases.get(0).version());
     }
 
     /** The head of the versions part, the red count beside it and on the Patchbay tab; true when an update is waiting. */
@@ -2450,6 +2462,10 @@ public final class PatchbayLauncher {
             Object parsed = Mods.Json.parse("{\"a\":[1,2,{\"b\":\"x\\n\\u0041\\\"\"}],\"t\":true,\"n\":null,\"e\":{},\"l\":[]}");
             check("x\nA\"".equals(Mods.Json.text(Mods.Json.object(Mods.Json.array(Mods.Json.object(parsed).get("a")).get(2)), "b")), "JSON parser reads nesting and escapes");
             check(Mods.ASSET.matcher("pre-5-style-side-browser-0.2.0-dev.1.zip").matches(), "asset pattern: id with a digit");
+            String one = "[{\"body\":\"- fixed\",\"assets\":[{\"name\":\"scale-fold-0.1.0.zip\",\"browser_download_url\":\"https://x/scale-fold-0.1.0.zip\"}]}]";
+            String two = one.replace("}]}]", "},{\"name\":\"step-sequencer-0.1.0.zip\",\"browser_download_url\":\"https://x/step-sequencer-0.1.0.zip\"}]}]");
+            check("- fixed".equals(Mods.parseCatalog(one, "t").get("scale-fold").notes()) && Mods.parseCatalog(two, "t").get("scale-fold").notes() == null,
+                "a release's notes go to its mod only when it holds that mod alone");
             check(!Mods.ASSET.matcher("all-mods-2026-11-15.zip").matches() && !Mods.ASSET.matcher("SHA256SUMS.txt").matches(), "asset pattern: bundles and sums skipped");
             check(Platform.dockEntry(Path.of("/Applications/Patchbay Launcher.app")).contains("<string>/Applications/Patchbay Launcher.app</string>"), "Dock entry holds the app's path");
             check(Platform.inApplications(Path.of("/Applications/Patchbay Launcher.app")) && !Platform.inApplications(Path.of("/Volumes/External/x/Patchbay Launcher.app")), "Dock offered only from Applications");
@@ -2462,7 +2478,13 @@ public final class PatchbayLauncher {
                 check(entry.contains("Exec=\"/home/a b/x\\\\$y/patchbay-launcher\"") && entry.contains("StartupWMClass=PatchbayLauncher"),
                     "Linux: menu entry quotes the script's path");
             }
-            check(I18n.CODES.size() == 4 && I18n.needs("A", "b", "1.0", null).contains("b"), "four languages, requirement note built");
+            Sources.authorSeen("t/a", "mod:x", "MariusR");
+            Sources.authorSeen("t/a", "mod:y", "MariusR");
+            Sources.authorSeen("t/a", "device:z", "Someone");
+            Sources.authorSeen("t/a", "mod:x", "MariusR"); // the same mod read again counts once
+            check("MariusR".equals(Sources.authorOf("t/a")) && Sources.authorOf("t/none") == null,
+                "a source's author: the one most of its mods and devices name; none until one is read");
+            check(I18n.CODES.equals(java.util.List.of("en", "de", "fr")) && I18n.needs("A", "b", "1.0", null).contains("b"), "three languages, requirement note built");
             Path trees = Files.createTempDirectory("trees");
             Files.writeString(trees.resolve("a_folders.tree.json"), "{\"tree\":[{\"path\":\"one/mod.json\"},{\"path\":\"src/two/mod.json\"}]}");
             Files.writeString(trees.resolve("a_elsewhere.tree.json"), "{\"tree\":[{\"path\":\"src/two/mod.json\"},{\"path\":\"README.md\"}]}");
@@ -2658,8 +2680,8 @@ public final class PatchbayLauncher {
                 && Categories.of("Browser (side): Hide Parts").equals("Browser") && Categories.of("Helper: X").equals("Framework")
                 && Categories.of("Superpowers: Y").equals("Other") && Categories.of("Scale Fold").equals("Other"),
                 "categories: the fixed list first, earlier names put in their place, anything else Other");
-            check(Categories.ALL.size() == 15 && Categories.ALL.stream().allMatch(c -> Categories.class.getResource("/icons/" + c.icon() + ".png") != null)
-                && Categories.class.getResource("/icons/favorites.png") != null && Categories.class.getResource("/icons/all.png") != null, "every category has its icon in the jar");
+            check(Categories.ALL.size() == 15 && Categories.class.getResource("/icons/favorites.png") != null
+                && Categories.class.getResource("/icons/favorites-filled.png") != null, "fifteen categories; the favourites star in the jar");
             check(Mods.category("Arranger: Add Automation Points").equals("Arranger") && Mods.category("Scale Fold").isEmpty() && Mods.category(null).isEmpty(), "a mod's category is what stands before the colon in its name");
             Mods.Available dated = Mods.parseCatalog("[{\"html_url\":\"https://x\",\"published_at\":\"2026-01-02T00:00:00Z\",\"assets\":[{\"name\":\"a-mod-1.0.0.zip\",\"browser_download_url\":\"https://x/a-mod-1.0.0.zip\",\"created_at\":\"2026-03-04T05:06:07Z\"},"
                 + "{\"name\":\"b-mod-1.0.0.zip\",\"browser_download_url\":\"https://x/b-mod-1.0.0.zip\"}]}]", "o/r").get("a-mod");
@@ -2901,7 +2923,7 @@ public final class PatchbayLauncher {
             Mods.installAll(List.of(catalog.get("scale-fold")), catalog, mods, downloads, local, s -> { });
             check(!Files.exists(mods.resolve("scale-fold/MARK")), "reinstall replaces the old copy");
 
-            Mods.Available wrong = new Mods.Available("scale-fold", "0.1.0-dev.4", "https://x", "0".repeat(64), "t", null, "");
+            Mods.Available wrong = new Mods.Available("scale-fold", "0.1.0-dev.4", "https://x", "0".repeat(64), "t", null, "", null);
             boolean refused = false;
             try { Mods.installAll(List.of(wrong), catalog, mods, downloads, local, s -> { }); } catch (IOException e) { refused = true; }
             check(refused && Files.isRegularFile(mods.resolve("scale-fold/mod.json")), "wrong SHA-256 refused, installed copy untouched");

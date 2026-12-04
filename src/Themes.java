@@ -657,7 +657,8 @@ final class Themes {
                     List<Item> found = fetch(failed);
                     SwingUtilities.invokeLater(() -> { items = found; setBusy(false, failedNote(failed)); rebuild(); });
                 } catch (IOException | RuntimeException ex) {
-                    SwingUtilities.invokeLater(() -> setBusy(false, String.valueOf(ex.getMessage())));
+                    // GitHub couldn't be read: the installed themes are still listed (rebuild adds the ones on disk)
+                    SwingUtilities.invokeLater(() -> { items = List.of(); setBusy(false, String.valueOf(ex.getMessage())); rebuild(); });
                 }
             }, "themes-list").start();
         }

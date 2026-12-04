@@ -14,6 +14,8 @@ final class Connection {
     /** From GitHub's last answer: requests left this hour, of how many, and when the count starts again (epoch seconds); -1 unknown. */
     private static volatile long remaining = -1, limit = -1, reset = -1;
     private static final List<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
+    /** Requests waiting for GitHub's answer right now. */
+    private static final java.util.concurrent.atomic.AtomicInteger WAITING = new java.util.concurrent.atomic.AtomicInteger();
 
     private Connection() { }
 
@@ -21,6 +23,15 @@ final class Connection {
     static long remaining() { return remaining; }
     static long limit() { return limit; }
     static long reset() { return reset; }
+
+    /** Whether a request is waiting for GitHub's answer (the bottom bar shows a running line beside the key). */
+    static boolean connecting() { return WAITING.get() > 0; }
+
+    /** A request starts (true) or stops (false) waiting for GitHub's answer. */
+    static void waiting(boolean start) {
+        if (start) WAITING.incrementAndGet(); else WAITING.updateAndGet(n -> Math.max(0, n - 1));
+        for (Runnable r : LISTENERS) r.run();
+    }
 
     /** Runs on every change, on any thread. */
     static void onChange(Runnable r) { LISTENERS.add(r); }
@@ -52,7 +63,8 @@ final class Connection {
             HttpURLConnection c = PatchbayLauncher.open("https://api.github.com/rate_limit");
             try {
                 int status;
-                try { status = c.getResponseCode(); } catch (IOException none) { unreachable(); return; }
+                waiting(true);
+                try { status = c.getResponseCode(); } catch (IOException none) { unreachable(); return; } finally { waiting(false); }
                 answered(c, status);
             } finally { c.disconnect(); }
         } catch (IOException none) {

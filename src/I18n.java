@@ -10,21 +10,21 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * Interface languages: Polish, English, German, French. The language follows the system unless
+ * Interface languages: English, German, French. The language follows the system unless
  * the user picks one; the pick is kept in settings.properties in the launcher's folder.
- * Polish and English texts are written at the call site (PatchbayLauncher.t); German and French
+ * English texts are written at the call site (PatchbayLauncher.t); German and French
  * are looked up here by the English text, and fall back to English when a text is missing.
  */
 final class I18n {
     private I18n() { }
 
-    static final List<String> CODES = List.of("pl", "en", "de", "fr");
+    static final List<String> CODES = List.of("en", "de", "fr");
     static final String AUTO = "auto";
     private static String lang;
 
     static Path settingsFile() { return PatchbayLauncher.data().resolve("settings.properties"); }
 
-    /** The user's pick: auto, pl, en, de or fr. */
+    /** The user's pick: auto, en, de or fr. */
     static String choice() {
         Properties p = new Properties();
         try (InputStream in = Files.newInputStream(settingsFile())) {
@@ -337,8 +337,6 @@ final class I18n {
         add("Category", "Kategorie", "Catégorie");
         add("Categories", "Kategorien", "Catégories");
         add("Favourites", "Favoriten", "Favoris");
-        add("Open the panel", "Leiste öffnen", "Ouvrir le panneau");
-        add("Fold the panel to icons", "Leiste auf Symbole einklappen", "Réduire le panneau aux icônes");
         add("Add to favourites", "Zu Favoriten hinzufügen", "Ajouter aux favoris");
         add("Remove from favourites", "Aus Favoriten entfernen", "Retirer des favoris");
         add("The files are deleted from Patchbay. To bring a theme back, install it again.", "Die Dateien werden aus Patchbay gelöscht. Um ein Theme zurückzuholen, installiere es erneut.", "Les fichiers sont supprimés de Patchbay. Pour récupérer un thème, réinstallez-le.");
@@ -362,7 +360,6 @@ final class I18n {
         add("Updates", "Updates", "Mises à jour");
         add("Incompatible", "Inkompatibel", "Incompatibles");
         add("incompatible", "inkompatibel", "incompatible");
-        add("compatible: {n} of {all}", "kompatibel: {n} von {all}", "compatibles : {n} sur {all}");
         add("Compatible with your Bitwig", "Kompatibel mit deinem Bitwig", "Compatible avec votre Bitwig");
         add("Not compatible with your Bitwig", "Nicht kompatibel mit deinem Bitwig", "Incompatible avec votre Bitwig");
         add("Your Bitwig:", "Dein Bitwig:", "Votre Bitwig :");
@@ -399,14 +396,7 @@ final class I18n {
         add("missing", "fehlt", "manquant");
         add("too old", "zu alt", "trop ancien");
         add("Install Patchbay in the Patchbay section first.", "Installiere zuerst Patchbay im Bereich Patchbay.", "Installez d'abord Patchbay dans la section Patchbay.");
-        add("In the catalogue: ", "Im Katalog: ", "Au catalogue : ");
-        add("installed: ", "installiert: ", "installés : ");
-        add("updates: ", "Updates: ", "mises à jour : ");
         add("Build", "Dateiversion", "Version des fichiers");
-        add("Listed: ", "Gelistet: ", "Listés : ");
-        add("downloaded: ", "geladen: ", "téléchargés : ");
-        add("Bitwig not detected", "Bitwig nicht erkannt", "Bitwig non détecté");
-        add("detected Bitwig ", "erkanntes Bitwig ", "Bitwig détecté ");
         add("Click a device in the list to see its panel and description.", "Klicke auf ein Gerät in der Liste, um sein Panel und seine Beschreibung zu sehen.", "Cliquez sur un périphérique de la liste pour voir son panneau et sa description.");
         add("Panel preview: ", "Panel-Vorschau: ", "Aperçu du panneau : ");
         add("Size", "Größe", "Taille");
@@ -474,6 +464,7 @@ final class I18n {
         add("update", "Update", "mise à jour");
         add("installed", "installiert", "installé");
         add("new", "neu", "nouveau");
+        add("Kind", "Art", "Type");
         add("Refresh", "Neu laden", "Actualiser");
         add("Loading the mod list…", "Mod-Liste wird geladen…", "Chargement de la liste des mods…");
         add("Update all (", "Alle aktualisieren (", "Tout mettre à jour (");
@@ -492,8 +483,6 @@ final class I18n {
         add("active", "aktiv", "actif");
         add("Loading the theme list…", "Theme-Liste wird geladen…", "Chargement de la liste des thèmes…");
         add("Install Patchbay first.", "Installiere zuerst Patchbay.", "Installez d'abord Patchbay.");
-        add("no active theme", "kein aktives Theme", "aucun thème actif");
-        add("active: ", "aktiv: ", "actif : ");
         add("A theme changes Bitwig's colours. Click a theme in the list to see a preview.",
             "Ein Theme ändert die Farben von Bitwig. Klicke auf ein Theme in der Liste, um eine Vorschau zu sehen.",
             "Un thème change les couleurs de Bitwig. Cliquez sur un thème de la liste pour voir un aperçu.");
@@ -529,7 +518,6 @@ final class I18n {
         add("Sections", "Bereiche", "Sections");
         add("Version", "Version", "Version");
         add("The launcher's channel on the Bitwig Discord", "Kanal des Launchers auf dem Bitwig-Discord", "Le canal du lanceur sur le Discord de Bitwig");
-        add("Open the launcher's Discord channel", "Discord-Kanal des Launchers öffnen", "Ouvrir le canal Discord du lanceur");
         add("Light appearance", "Helles Erscheinungsbild", "Apparence claire");
         add("Dark appearance", "Dunkles Erscheinungsbild", "Apparence sombre");
         add("Couldn't read the source ", "Quelle konnte nicht gelesen werden: ", "Impossible de lire la source ");
@@ -652,8 +640,6 @@ final class I18n {
     static String needs(String mod, String id, String minVersion, String installedVersion) {
         boolean min = minVersion != null, absent = installedVersion == null;
         return switch (lang()) {
-            case "pl" -> mod + " wymaga „" + id + "”" + (min ? " w wersji co najmniej " + minVersion : "")
-                + (absent ? ", którego nie ma w tej instalacji." : "; zainstalowana jest " + installedVersion + ". Zaktualizuj Patchbay.");
             case "de" -> mod + " benötigt „" + id + "“" + (min ? " in Version " + minVersion + " oder neuer" : "")
                 + (absent ? ", das in dieser Installation fehlt." : "; installiert ist " + installedVersion + ". Aktualisiere Patchbay.");
             case "fr" -> mod + " nécessite « " + id + " »" + (min ? " en version " + minVersion + " ou plus récente" : "")
