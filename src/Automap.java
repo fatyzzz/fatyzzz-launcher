@@ -303,6 +303,116 @@ final class Automap {
      * For the map release and tests: --automap-index JAR KEY OUT (index of a build's jar);
      * --automap-step SOURCE(jar|index) SOURCE_PACK TARGET_KEY TARGET_JAR OUT_ROOT [MOD_DIR...] (one step, as the launcher does it).
      */
+    // ---- in the launcher --------------------------------------------------------------------------------------------
+    /** Our maps release: auto packs <key>-auto1.zip, indexes index-<key>.bin.gz of the builds official packs target, SHA256SUMS. */
+    static final String RELEASE = "https://github.com/fatyzzz/fatyzzz-tools/releases/download/maps/";
+
+    /**
+     * The pack a map for this jar is built from: on its platform, the newest build at or below it (an official map
+     * before ours), else the oldest above it. Null when Patchbay has no pack for that platform.
+     */
+    static Path sourcePack(Path root, Compat.JarId jar) {
+        Path best = null;
+        Compat.Target bt = null;
+        try (Stream<Path> s = Files.list(root.resolve("maps"))) {
+            for (Path dir : s.filter(Files::isDirectory).sorted().toList()) {
+                Compat.Target t = Compat.readPack(dir);
+                if (t == null || !t.platform().equalsIgnoreCase(jar.platform()) || jar.sha256().equalsIgnoreCase(t.jarSha())) continue;
+                if (bt == null || better(t, bt, jar.version())) { best = dir; bt = t; }
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        return best;
+    }
+
+    private static boolean better(Compat.Target t, Compat.Target than, String version) {
+        boolean below = PatchbayLauncher.compareVersions(t.bitwig(), version) <= 0, thanBelow = PatchbayLauncher.compareVersions(than.bitwig(), version) <= 0;
+        if (below != thanBelow) return below;
+        int c = PatchbayLauncher.compareVersions(t.bitwig(), than.bitwig());
+        if (c != 0) return below ? c > 0 : c < 0;
+        return !t.packId().matches(".*-auto\\d+") && than.packId().matches(".*-auto\\d+");
+    }
+
+    /**
+     * The source build's code for a pack: the kept jar of that build (Platform.keepBitwigJar), else its index from the
+     * cache or the maps release, checked against the pack's target jar hash. Throws when there is none.
+     */
+    static Path sourceCode(Compat.Target t, Consumer<String> log) throws IOException, InterruptedException {
+        Path kept = Platform.keptJars().resolve(t.bitwig()).resolve("bitwig.jar");
+        if (Files.isRegularFile(kept) && Mods.sha256(kept).equalsIgnoreCase(t.jarSha())) return kept;
+        String name = "index-" + t.build().key() + ".bin.gz";
+        Path cache = Platform.data().resolve("automap"), file = cache.resolve(name);
+        if (Files.isRegularFile(file) && t.jarSha().equalsIgnoreCase(indexSha(file))) return file;
+        Files.createDirectories(cache);
+        Path sums = cache.resolve("SHA256SUMS.part"), part = cache.resolve(name + ".part");
+        try {
+            PatchbayLauncher.download(RELEASE + "SHA256SUMS", sums, null);
+            String want = sumOf(sums, name);
+            if (want == null) throw new IOException(PatchbayLauncher.t("There is no index of Bitwig ") + t.bitwig() + PatchbayLauncher.t(" to build the map from."));
+            log.accept(PatchbayLauncher.t("Downloading the index of Bitwig ") + t.bitwig() + "…");
+            PatchbayLauncher.download(RELEASE + name, part, null);
+            if (!want.equalsIgnoreCase(Mods.sha256(part))) throw new IOException(PatchbayLauncher.t("The downloaded map is damaged (SHA-256 differs)."));
+            if (!t.jarSha().equalsIgnoreCase(indexSha(part))) throw new IOException("index " + name + " is of another bitwig.jar");
+            Files.move(part, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return file;
+        } finally {
+            Files.deleteIfExists(sums);
+            Files.deleteIfExists(part);
+        }
+    }
+
+    /** The SHA-256 a SHA256SUMS file lists for a name, or null. */
+    static String sumOf(Path sums, String name) throws IOException {
+        for (String line : Files.readAllLines(sums)) {
+            String[] f = line.trim().split("\\s+\\*?");
+            if (f.length == 2 && f[1].equals(name)) return f[0];
+        }
+        return null;
+    }
+
+    private static String indexSha(Path index) {
+        Map<String, String> header = new LinkedHashMap<>();
+        try (InputStream in = Files.newInputStream(index)) { AutomapModel.readIndexHeader(in, header); }
+        catch (IOException | RuntimeException e) { return null; }
+        return header.get("bitwig_jar_sha256");
+    }
+
+    /**
+     * Builds the map for the installed jar into root/maps/&lt;key&gt;-auto1, in a separate Java process (it needs up to
+     * 3 GB of memory for a few minutes), reporting its lines to log. Returns the pack folder.
+     */
+    static Path buildFor(Path root, Path jarPath, Compat.JarId jar, Consumer<String> log) throws IOException, InterruptedException {
+        Path src = sourcePack(root, jar);
+        if (src == null) throw new IOException(PatchbayLauncher.t("Patchbay has no map for ") + Compat.platformName(jar.platform()) + PatchbayLauncher.t(" to build from."));
+        Compat.Target t = Compat.readPack(src);
+        Path code = sourceCode(t, log);
+        Path out = Files.createTempDirectory(root.resolve("maps"), ".build-");
+        try {
+            String java = Path.of(System.getProperty("java.home"), "bin", Platform.WINDOWS ? "java.exe" : "java").toString();
+            List<String> cmd = new ArrayList<>(List.of(java, "-Xmx3g", "-cp", System.getProperty("java.class.path"), "PatchbayLauncher",
+                "--automap-step", code.toString(), src.toString(), jar.key(), jarPath.toString(), out.toString(), root.resolve("mods").toString()));
+            Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            List<String> tail = new ArrayList<>();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                for (String line; (line = r.readLine()) != null; ) {
+                    log.accept(line);
+                    tail.add(line);
+                    if (tail.size() > 20) tail.remove(0);
+                }
+            } finally {
+                if (p.isAlive()) p.destroy();
+            }
+            if (p.waitFor() != 0) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + String.join("\n", tail));
+            Path made = out.resolve(jar.key() + "-auto1"), dest = root.resolve("maps").resolve(made.getFileName().toString());
+            PatchbayLauncher.deleteTree(dest);
+            Files.move(made, dest);
+            return dest;
+        } finally {
+            PatchbayLauncher.deleteTree(out);
+        }
+    }
+
     static void cli(String[] a) throws IOException {
         switch (a[0]) {
             case "--automap-index" -> writeIndex(Path.of(a[1]), a[2], Path.of(a[3]));

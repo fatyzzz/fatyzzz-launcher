@@ -343,7 +343,8 @@ final class AutomapModel {
     }
 
     /** Reads an index (gzip or plain); header entries go into header. */
-    static Map<String, ClassInfo> readIndex(InputStream raw, Map<String, String> header) throws IOException {
+    /** Reads an index's header (build key, jar SHA-256, revision) into header; returns the stream positioned at its body. */
+    static DataInputStream readIndexHeader(InputStream raw, Map<String, String> header) throws IOException {
         java.io.BufferedInputStream bin = new java.io.BufferedInputStream(raw, 1 << 16);
         bin.mark(2);
         boolean gz = bin.read() == 0x1f && bin.read() == 0x8b;
@@ -352,6 +353,11 @@ final class AutomapModel {
         if (d.readInt() != INDEX_MAGIC) throw new IOException("not a map index");
         int nh = d.readUnsignedShort();
         for (int i = 0; i < nh; i++) header.put(d.readUTF(), d.readUTF());
+        return d;
+    }
+
+    static Map<String, ClassInfo> readIndex(InputStream raw, Map<String, String> header) throws IOException {
+        DataInputStream d = readIndexHeader(raw, header);
         int ns = d.readInt();
         String[] s = new String[ns + 1];
         for (int i = 1; i <= ns; i++) { byte[] u = new byte[d.readInt()]; d.readFully(u); s[i] = new String(u, StandardCharsets.UTF_8).intern(); }

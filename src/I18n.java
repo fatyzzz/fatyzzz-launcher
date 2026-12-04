@@ -298,6 +298,15 @@ final class I18n {
             "Mit diesem Bitwig startet Patchbay nicht (es endet mit „exit code 1“). Sieh im Bereich Patchbay nach einer neueren Version oder installiere eine unterstützte Bitwig-Version.",
             "Patchbay ne démarrera pas avec ce Bitwig (il s'arrête avec « exit code 1 »). Cherchez une version plus récente dans la section Patchbay, ou installez une version de Bitwig prise en charge.");
         add("Start anyway", "Trotzdem starten", "Démarrer quand même");
+        add("Get a map", "Map besorgen", "Obtenir une map");
+        add("Build a map for this Bitwig", "Map für dieses Bitwig erstellen", "Créer une map pour ce Bitwig");
+        add("Map", "Map", "Map");
+        add("map", "Map", "map");
+        add("revision", "Revision", "révision");
+        add("no map in this Patchbay", "keine Map in diesem Patchbay", "aucune map dans ce Patchbay");
+        add("Getting a map for your Bitwig…", "Map für dein Bitwig wird besorgt…", "Obtention d'une map pour ton Bitwig…");
+        add("Building the map: ", "Map wird erstellt: ", "Création de la map : ");
+        add("Downloading the map…", "Map wird geladen…", "Téléchargement de la map…");
         add("Cancel", "Abbrechen", "Annuler");
         // switching off and uninstalling mods and devices
         add("on", "an", "activé");

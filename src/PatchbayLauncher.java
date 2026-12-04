@@ -528,6 +528,9 @@ public final class PatchbayLauncher {
 
     private final JFrame frame = new JFrame("fatyzzz Launcher");
     private final JLabel installedLabel = Theme.label(" ", Theme.text(14f), Theme.MUTED);
+    private final JLabel mapLabel = Theme.label(" ", Theme.text(13f), Theme.MUTED);
+    private final JButton mapButton = Theme.button(t("Build a map for this Bitwig"), "secondary");
+    private String mapNote = "";
     private final JLabel latestLabel = Theme.label(" ", Theme.bold(16f), Theme.TEXT);
     private final JLabel activeLabel = Theme.label(" ", Theme.mono(12f), Theme.MUTED);
     private String activeText = "", bitwigText = "";
@@ -646,9 +649,10 @@ public final class PatchbayLauncher {
         String changes = pendingChanges == 1 ? t("1 change") : t("{n} changes").replace("{n}", String.valueOf(pendingChanges));
         startButton.setText((bitwigSeen ? t("Restart Bitwig") : t("Start Bitwig"))
             + (pendingChanges == 0 ? "" : " · " + changes));
-        startButton.setToolTipText(bitwigSeen
+        String tip = bitwigSeen
             ? t("Quits Bitwig (it asks to save), then starts it with the mods switched on.")
-            : t("Starts Bitwig with the mods switched on, without Patchbay's window."));
+            : t("Starts Bitwig with the mods switched on, without Patchbay's window.");
+        startButton.setToolTipText(mapNote.isEmpty() ? tip : "<html>" + esc(tip) + "<br>" + esc(mapNote) + "</html>");
     }
 
     private void lookForBitwig() {
@@ -1369,6 +1373,17 @@ public final class PatchbayLauncher {
         bundledRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         v.add(Box.createVerticalStrut(12));
         v.add(bundledRow);
+        // which map Patchbay loads for the installed Bitwig, and a way to build one here from its jar
+        mapButton.setToolTipText(t("Builds a Patchbay map from your Bitwig's own bitwig.jar, checks the mods with it and keeps it in Patchbay's maps folder. Takes a few minutes and up to 3 GB of memory."));
+        mapButton.setVisible(false);
+        mapButton.addActionListener(e -> {
+            String cur = currentVersion();
+            if (cur != null && !busy) getMap(folderOf(cur), true, null);
+        });
+        JPanel mapRow = Theme.row(10, Theme.label(t("Map"), Theme.text(13f), Theme.MUTED), mapLabel, mapButton);
+        mapRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        v.add(Box.createVerticalStrut(12));
+        v.add(mapRow);
         latestLabel.setFont(Theme.text(13f));
         col.add(section(latestLabel, patchbayCount, v));
 
@@ -1731,12 +1746,14 @@ public final class PatchbayLauncher {
         activeText = cur == null ? "" : "BML " + cur;
         showActive();
         refreshButtons();
+        showMap();
     }
 
     private void refreshButtons() {
         String cur = currentVersion();
         String sel = (String) versionBox.getSelectedItem();
         startButton.setEnabled(!busy && cur != null);
+        mapButton.setEnabled(!busy && cur != null);
         installButton.setEnabled(!busy && sel != null && !sel.equals(cur));
         restoreButton.setVisible(cur != null && !missingBundled(folderOf(cur)).isEmpty());
         restoreButton.setEnabled(!busy);
@@ -2185,13 +2202,15 @@ public final class PatchbayLauncher {
             String bitwig = Platform.bitwigVersion(), cur = currentVersion();
             Path root = cur == null ? null : folderOf(cur);
             List<String> covered = Compat.versions(root, Platform.suffix());
-            boolean unsupported = bitwig != null && !covered.isEmpty() && Compat.target(root, bitwig, Platform.suffix()) == null;
+            Compat.JarId jar = Compat.installed();
+            boolean unsupported = bitwig != null && !covered.isEmpty() && Compat.forInstalled(root, bitwig) == null;
             boolean running = bitwigRunning();
             SwingUtilities.invokeLater(() -> {
                 setBusy(false, "");
+                showMap();
                 if (unsupported) {
-                    int pick = startAnyway(bitwig, cur, covered);
-                    if (pick == 0) { downloadMap(root, bitwig); return; }
+                    int pick = startAnyway(jar != null ? jar.version() : bitwig, cur, covered, jar != null);
+                    if (pick == 0 && jar != null) { getMap(root, false, this::start); return; }
                     if (pick != 1) return;
                 }
                 if (running && JOptionPane.showConfirmDialog(frame,
@@ -2204,66 +2223,116 @@ public final class PatchbayLauncher {
 
     /**
      * Patchbay has no map for the installed Bitwig, so it would stop with "exit code 1": says so in words,
-     * with the Bitwig versions this Patchbay covers. 0: get our generated map, 1: start all the same, else cancel.
+     * with the Bitwig versions this Patchbay covers. 0: get a map (ours, else built here), 1: start all the same, else cancel.
      */
-    private int startAnyway(String bitwig, String patchbay, List<String> covered) {
+    private int startAnyway(String bitwig, String patchbay, List<String> covered, boolean canMap) {
         String list = covered.size() <= 6 ? String.join(", ", covered) : String.join(", ", covered.subList(0, 5)) + " … " + covered.get(covered.size() - 1);
         String message = "<html><body style='width:420px'><p><b>Patchbay " + patchbay + t(" doesn't support your Bitwig ") + bitwig + ".</b></p><br>"
             + "<p>" + t("Supported Bitwig versions (") + Compat.platformName(Platform.suffix()) + "): " + list + "</p><br><p>"
-            + t("Without a map Patchbay won't start (it stops with \"exit code 1\"). The launcher can download a map generated by automap: every name a mod uses is checked and unsure ones are left out, so such a mod shows as unavailable instead of loading the wrong code.")
+            + t("Without a map Patchbay won't start (it stops with \"exit code 1\"). The launcher can get a map made by automap: ours if we have one for your Bitwig, else it builds one here from your Bitwig in a few minutes. Every name a mod uses is checked and unsure ones are left out, so such a mod shows as unavailable instead of loading the wrong code.")
             + "</p></body></html>";
-        String cancel = t("Cancel"), anyway = t("Start anyway"), map = t("Download a map");
-        return JOptionPane.showOptionDialog(frame, message, APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
-            null, new String[] { map, anyway, cancel }, map);
+        String cancel = t("Cancel"), anyway = t("Start anyway"), map = t("Get a map");
+        String[] options = canMap ? new String[] { map, anyway, cancel } : new String[] { anyway, cancel };
+        int pick = JOptionPane.showOptionDialog(frame, message, APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+            null, options, options[0]);
+        return canMap || pick < 0 ? pick : pick + 1;
     }
 
     /** Our automap packs: one ZIP per Bitwig build, named like the pack folder, plus SHA256SUMS. */
-    static final String MAPS_URL = "https://github.com/fatyzzz/fatyzzz-tools/releases/download/maps/";
+    static final String MAPS_URL = Automap.RELEASE;
 
-    /** Downloads, checks and unpacks the automap pack for this Bitwig into maps/, then starts as usual. */
-    private void downloadMap(Path root, String bitwig) {
-        String name = Platform.suffix() + "-" + bitwig + "-auto1";
-        setBusy(true, t("Downloading the map…"));
+    /**
+     * Gets a map for the installed Bitwig: ours from the maps release (unless build), else one built here from its jar.
+     * Patchbay then prepares the switched-on mods with it in a throwaway folder; a map it can't use is removed. then runs after.
+     */
+    private void getMap(Path root, boolean build, Runnable then) {
+        Path jarPath = Platform.bitwigJar();
+        Compat.JarId jar = Compat.installed();
+        if (root == null || jarPath == null || jar == null) { error(t("Couldn't read Bitwig's bitwig.jar.")); return; }
+        setBusy(true, t("Getting a map for your Bitwig…"));
+        bar.setIndeterminate(true);
         new Thread(() -> {
-            String problem = null;
-            Path tmp = null;
+            String problem = null, note = null;
+            Path pack = null;
             try {
-                tmp = Files.createTempDirectory(root.resolve("maps"), ".download-");
-                Path zip = tmp.resolve(name + ".zip");
-                Path sums = tmp.resolve("SHA256SUMS");
-                try { download(MAPS_URL + "SHA256SUMS", sums, null); }
-                catch (IOException e) { throw new IOException(t("Couldn't get the list of maps: ") + e.getMessage()); }
-                String want = null;
-                for (String line : Files.readAllLines(sums)) {
-                    String[] f = line.trim().split("\\s+\\*?");
-                    if (f.length == 2 && f[1].equals(name + ".zip")) want = f[0];
+                if (!build) pack = downloadMap(root, jar);
+                if (pack == null) {
+                    long t0 = System.nanoTime();
+                    pack = Automap.buildFor(root, jarPath, jar, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(t("Building the map: ") + line)));
+                    note = t("The map was built in {n} s.").replace("{n}", String.valueOf((System.nanoTime() - t0) / 1_000_000_000));
                 }
-                if (want == null) throw new IOException(t("We have no map for Bitwig ") + bitwig + " (" + Compat.platformName(Platform.suffix()) + t(") yet."));
-                download(MAPS_URL + name + ".zip", zip, (done, total) -> SwingUtilities.invokeLater(() ->
-                    setBusy(true, t("Downloading the map… ") + (total > 0 ? done * 100 / total + " %" : done / 1_000_000 + " MB"))));
-                if (!want.equalsIgnoreCase(Mods.sha256(zip))) throw new IOException(t("The downloaded map is damaged (SHA-256 differs)."));
-                Path unpacked = tmp.resolve("pack");
-                Files.createDirectories(unpacked);
-                Platform.unzip(zip, unpacked);
-                Path pack = Files.isRegularFile(unpacked.resolve("map.json")) ? unpacked : unpacked.resolve(name);
-                Compat.Target t = Compat.readPack(pack);
-                if (t == null || !t.platform().equalsIgnoreCase(Platform.suffix()) || !Objects.equals(Compat.norm(t.bitwig()), Compat.norm(bitwig)))
-                    throw new IOException(t("The downloaded map doesn't fit your Bitwig."));
-                Path dest = root.resolve("maps").resolve(name);
-                deleteTree(dest);
-                Files.move(pack, dest);
+                Compat.Selected chosen = Compat.select(root, jar);
+                if (chosen == null || !chosen.target().packId().equals(pack.getFileName().toString()))
+                    throw new IOException(t("Patchbay wouldn't pick the new map for your Bitwig."));
+                SwingUtilities.invokeLater(() -> statusLabel.setText(t("Checking the mods with your Bitwig…")));
+                Doctor.Check c = Doctor.check(root, switchedOnMods(root));
+                if (!c.ok() && c.failing().isEmpty() && !Platform.WINDOWS) throw new IOException(tail(c.otherError(), 1500));
+                if (!c.failing().isEmpty()) note = (note == null ? "" : note + " ") + t("These mods can't load with your Bitwig:") + " " + String.join(", ", c.failing().keySet());
             } catch (IOException | InterruptedException e) {
                 problem = String.valueOf(e.getMessage());
-            } finally {
-                if (tmp != null) try { deleteTree(tmp); } catch (IOException ignored) { }
+                if (pack != null) try { deleteTree(pack); } catch (IOException ignored) { }
             }
-            String failed = problem;
+            String failed = problem, said = note;
             SwingUtilities.invokeLater(() -> {
                 setBusy(false, "");
+                showMap();
+                modsPanel.patchbayChanged();
                 if (failed != null) { error(failed); return; }
-                start();
+                if (said != null) JOptionPane.showMessageDialog(frame, said, APP_NAME, JOptionPane.INFORMATION_MESSAGE);
+                if (then != null) then.run();
             });
-        }, "map-download").start();
+        }, "map-get").start();
+    }
+
+    /**
+     * Downloads, checks and unpacks our automap pack for this jar's build into maps/. Null when the release has none
+     * that Patchbay would pick for this jar (an early-access build with a release's version, say).
+     */
+    private Path downloadMap(Path root, Compat.JarId jar) throws IOException, InterruptedException {
+        String name = jar.platform() + "-" + jar.version() + "-auto1";
+        Path tmp = Files.createTempDirectory(root.resolve("maps"), ".download-");
+        try {
+            Path zip = tmp.resolve(name + ".zip");
+            Path sums = tmp.resolve("SHA256SUMS");
+            try { download(MAPS_URL + "SHA256SUMS", sums, null); }
+            catch (IOException e) { return null; } // offline or no release: build it here
+            String want = Automap.sumOf(sums, name + ".zip");
+            if (want == null) return null;
+            SwingUtilities.invokeLater(() -> statusLabel.setText(t("Downloading the map…")));
+            download(MAPS_URL + name + ".zip", zip, (done, total) -> SwingUtilities.invokeLater(() ->
+                statusLabel.setText(t("Downloading the map… ") + (total > 0 ? done * 100 / total + " %" : done / 1_000_000 + " MB"))));
+            if (!want.equalsIgnoreCase(Mods.sha256(zip))) throw new IOException(t("The downloaded map is damaged (SHA-256 differs)."));
+            Path unpacked = tmp.resolve("pack");
+            Files.createDirectories(unpacked);
+            Platform.unzip(zip, unpacked);
+            Path pack = Files.isRegularFile(unpacked.resolve("map.json")) ? unpacked : unpacked.resolve(name);
+            Compat.Target t = Compat.readPack(pack);
+            // the pack must name this jar: its hash, or its revision on this platform (what Patchbay checks)
+            if (t == null || !t.platform().equalsIgnoreCase(jar.platform())
+                    || !(jar.sha256().equalsIgnoreCase(t.jarSha()) || jar.revision().equalsIgnoreCase(t.build().revision()))) return null;
+            Path dest = root.resolve("maps").resolve(name);
+            deleteTree(dest);
+            Files.move(pack, dest);
+            return dest;
+        } finally {
+            try { deleteTree(tmp); } catch (IOException ignored) { }
+        }
+    }
+
+    /** What Patchbay will load for the installed Bitwig, in words, under the Patchbay version and on the start button. */
+    private void showMap() {
+        String cur = currentVersion();
+        Path root = cur == null ? null : folderOf(cur);
+        new Thread(() -> {
+            Compat.JarId jar = Compat.installed();
+            String text = jar == null || root == null ? "" : Compat.describe(jar, Compat.select(root, jar));
+            SwingUtilities.invokeLater(() -> {
+                mapLabel.setText(text.isEmpty() ? " " : text);
+                mapButton.setVisible(jar != null && root != null);
+                mapNote = text;
+                showPending();
+            });
+        }, "map-look").start();
     }
 
     /** Quits Bitwig if it runs, then starts it through BML with the mods switched on in the launcher. */
@@ -2522,6 +2591,55 @@ public final class PatchbayLauncher {
     /** Offline checks (the 4th argument is a folder of fixtures: two release lists and two mod ZIPs): java -Dlauncher.data=<empty temp folder> -jar launcher.jar --selftest <BML zip> <its version>. */
     static final class SelfTest {
         /** The lists kept between runs, in a temporary data folder (the real one is left alone). */
+        /** A pack in maps/ with just what Compat and Patchbay's selection read. */
+        static void fakePack(Path maps, String id, String key, String sha, String revision) throws IOException {
+            Path d = Files.createDirectories(maps.resolve(id));
+            Files.writeString(d.resolve("map.json"), "{\"id\":\"" + id + "\",\"target_build_key\":\"" + key + "\",\"target_jar_sha256\":\"" + sha + "\"}");
+            String[] k = key.split("-", 2);
+            Files.writeString(d.resolve("builds.json"), "{\"builds\":[{\"build_key\":\"" + key + "\",\"bitwig_version\":\"" + k[1] + "\",\"platform\":\"" + k[0] + "\""
+                + (revision == null ? "" : ",\"bitwig_revision\":\"" + revision + "\"") + "}]}");
+        }
+
+        /** Patchbay's map choice (MapPackCatalog in 0.36.0-dev.17-fz.2): hash, then revision, then a unique patch version, else none. */
+        static void compatSelectTest() throws IOException {
+            Path root = Files.createTempDirectory("compat-select"), maps = root.resolve("maps");
+            String r1 = "1".repeat(40), r2 = "2".repeat(40), r3 = "3".repeat(40);
+            try {
+                fakePack(maps, "macos-6.1.7-map1", "macos-6.1.7", "aa".repeat(32), null);
+                fakePack(maps, "macos-6.1.8-auto1", "macos-6.1.8", "bb".repeat(32), r1);
+                fakePack(maps, "macos-6.1-map1", "macos-6.1", "cc".repeat(32), null);
+                fakePack(maps, "windows-6.1.9-auto1", "windows-6.1.9", "dd".repeat(32), r2);
+                Compat.Selected s = Compat.select(root, new Compat.JarId("6.1.7", r3, "macos", "aa".repeat(32)));
+                check(s != null && s.target().packId().equals("macos-6.1.7-map1") && s.chosenBy().equals("SHA-256"), "1. the pack for the jar's exact hash");
+                s = Compat.select(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32)));
+                check(s != null && s.target().packId().equals("macos-6.1.8-auto1") && s.chosenBy().equals("revision"), "2. a re-packed jar: the pack naming its revision");
+                check(Compat.select(root, new Compat.JarId("6.1.9", r2, "macos", "ee".repeat(32))) == null, "2. a revision on another platform doesn't count");
+                s = Compat.select(root, new Compat.JarId("6.1.7", r3, "macos", "ee".repeat(32)));
+                check(s != null && s.target().packId().equals("macos-6.1.7-map1") && s.chosenBy().equals("version"), "3. no revision anywhere: the one pack for exact version 6.1.7");
+                check(Compat.select(root, new Compat.JarId("6.1", r3, "macos", "ee".repeat(32))) == null, "3. version 6.1 (early access too) alone picks nothing: fail-closed");
+                check(Compat.select(root, new Compat.JarId("6.1.8", r3, "macos", "ee".repeat(32))) == null, "3. a pack naming another revision isn't picked by version");
+                fakePack(maps, "macos-6.1.7-other", "macos-6.1.7", "ff".repeat(32), null);
+                check(Compat.select(root, new Compat.JarId("6.1.7", r3, "macos", "ee".repeat(32))) == null, "3. two packs for version 6.1.7: none");
+                fakePack(maps, "macos-6.1.8-auto2", "macos-6.1.8", "ab".repeat(32), r1);
+                check(Compat.select(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32))) == null, "2. two packs for one revision: none");
+                check(new Compat.JarId("6.1.8", r1, "linux", "").key().equals("linux-6.1.8") && new Compat.JarId("6.1", r1, "macos", "").key().equals("macos-6.1-11111111"),
+                    "a generated map is named after the jar: the revision joins a version without a patch number");
+                // a map is built from the newest pack at or below the jar's version, an official one before ours
+                Path src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)));
+                check(src != null && src.getFileName().toString().startsWith("macos-6.1.8-auto"), "built from the newest pack below: " + src);
+                fakePack(maps, "macos-6.1.8-map1", "macos-6.1.8", "ac".repeat(32), null);
+                src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)));
+                check(src != null && src.getFileName().toString().equals("macos-6.1.8-map1"), "an official map before ours for the same build: " + src);
+                src = Automap.sourcePack(root, new Compat.JarId("6.0.5", r3, "macos", "ee".repeat(32)));
+                check(src != null && src.getFileName().toString().equals("macos-6.1-map1"), "a jar older than every pack: the oldest above: " + src);
+                Path sums = root.resolve("SHA256SUMS");
+                Files.writeString(sums, "ab".repeat(32) + "  linux-6.1.8-auto1.zip\n" + "cd".repeat(32) + " *index-linux-6.1.7.bin.gz\n");
+                check(("cd".repeat(32)).equals(Automap.sumOf(sums, "index-linux-6.1.7.bin.gz")) && Automap.sumOf(sums, "linux-6.1.9-auto1.zip") == null, "SHA256SUMS lines read");
+            } finally {
+                try (Stream<Path> w = Files.walk(root)) { for (Path f : w.sorted(Comparator.reverseOrder()).toList()) Files.delete(f); }
+            }
+        }
+
         static void listCacheTest() throws IOException {
             String before = System.getProperty("launcher.data");
             Path tmp = Files.createTempDirectory("launcher-cache-test");
@@ -2723,6 +2841,7 @@ public final class PatchbayLauncher {
                 && fz.get("fatyzzz-trim").version().equals("0.1.9") && fz.get("fatyzzz-trim").sha256().equals("cd".repeat(32))
                 && fz.get("fatyzzz-default-track").version().equals("0.1.2"), "each mod at its newest version across all releases, sums files skipped");
             listCacheTest();
+            compatSelectTest();
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);
