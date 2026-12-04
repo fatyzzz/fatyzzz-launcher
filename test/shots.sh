@@ -19,6 +19,6 @@ JAVA="/Applications/Bitwig Studio.app/Contents/PlugIns/JavaVM-arm64.bundle/Conte
 TABS=(gear:mods gear:devices gear:themes browse:mods browse:devices browse:themes sources guide
       settings/patchbay settings/general settings/appearance settings/github settings/backup settings/advanced)
 for look in ${LOOKS:-dark light}; do
-  LAUNCHER_DEMO=shot "$JAVA" --enable-native-access=ALL-UNNAMED -cp build/classes:build/test -Dlauncher.data="$D/data" -Dlauncher.bmlsettings="$D/bml" \
+  LAUNCHER_DEMO=shot "$JAVA" --enable-native-access=ALL-UNNAMED -cp build/classes:build/test -Dlauncher.data="$D/data" -Dlauncher.bmlsettings="$D/bml" -Dlauncher.logo=true ${SHOT_JAVA_OPTS:-} \
     ${FIXTURES:+-Dlauncher.fixtures=$FIXTURES} Shot build/shots "$look" ${ONLY:-"${TABS[@]}"}
 done

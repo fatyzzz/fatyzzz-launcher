@@ -821,7 +821,7 @@ public final class PatchbayLauncher {
         JPanel bar = new JPanel(new BorderLayout(16, 0));
         bar.setBackground(Theme.TITLE);
         // on a Mac the bar is as tall as the system's title bar (52 pt with the toolbar), so its keys sit level with the three window buttons (their middle 26 pt down)
-        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), TALL_TITLE ? new EmptyBorder(9, 88, 8, 14) : new EmptyBorder(Platform.MAC ? 0 : 8, Platform.MAC ? 84 : 14, Platform.MAC ? 1 : 8, 10)));
+        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), TALL_TITLE ? new EmptyBorder(9, SHOW_MARK ? 14 : 88, 8, 14) : new EmptyBorder(Platform.MAC ? 0 : 8, SHOW_MARK ? 10 : 84, Platform.MAC ? 1 : 8, 10)));
         if (Platform.MAC) { // the bar is the window's title bar: the system's three buttons sit at its left, and it moves the window
             java.awt.event.MouseAdapter move = new java.awt.event.MouseAdapter() {
                 private Point from;
@@ -840,10 +840,19 @@ public final class PatchbayLauncher {
             bar.addMouseMotionListener(move);
         }
 
-        // no logo or name here (the window and the Dock say it); only "New version" while a newer launcher is out
+        // on a Mac no logo or name here (the three window buttons sit there, the Dock says it); elsewhere the app's mark;
+        // and "New version" while a newer launcher is out
         Side brand = new Side();
         brand.setOpaque(false);
-        brand.add(launcherLink);
+        if (SHOW_MARK) {
+            JComponent mark = appIcon(TALL_TITLE ? 24 : 22);
+            mark.setToolTipText("fatyzzz Launcher " + VERSION);
+            brand.add(mark, gap(10));
+            brand.add(launcherLink);
+            GridBagConstraints rest = new GridBagConstraints(); // takes the room kept level with the right side, so the mark sits at the far left
+            rest.weightx = 1;
+            brand.add(Box.createHorizontalGlue(), rest);
+        } else brand.add(launcherLink);
         bar.add(brand, BorderLayout.WEST);
 
         JPanel tabs = Theme.tabStrip(t("Sections"));
@@ -888,6 +897,9 @@ public final class PatchbayLauncher {
      */
     static final boolean TALL_TITLE = Platform.MAC && Runtime.version().feature() >= 22
         && PatchbayLauncher.class.getResource("/MacTitleBar.class") != null && System.getProperty("launcher.thinTitle") == null;
+
+    /** The app's mark at the left of the top bar: where the system draws no window buttons there (not on a Mac), and in screenshots (-Dlauncher.logo). */
+    static final boolean SHOW_MARK = !Platform.MAC || Boolean.getBoolean("launcher.logo");
 
     private static GridBagConstraints gapLeft(int left) {
         GridBagConstraints g = new GridBagConstraints();
