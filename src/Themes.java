@@ -522,7 +522,6 @@ final class Themes {
         private final JTable table = new JTable(model);
         /** Author: the account the theme's repository belongs to. */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("themesAuthor", this::refilter);
-        private final Store.SortBox sortBox = new Store.SortBox("themesStoreOrder", this::refilter);
         private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Search"));
         /** "N themes need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(Rows.PROBLEMS));
@@ -548,7 +547,6 @@ final class Themes {
 
         void browseMode(boolean on) {
             addFileButton.setVisible(!on);
-            sortBox.setVisible(on);
             store.browse(on);
             if (on == browse) return;
             browse = on;
@@ -619,8 +617,9 @@ final class Themes {
 
             searchField.setPreferredSize(new Dimension(220, 32));
             Rows.onTyping(searchField, this::refilter);
-            JPanel tools = Theme.toolbar(8, authorBox, sortBox, searchField, addFileButton); // after every part has its size
-            store = new Store(table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
+            JPanel tools = Theme.toolbar(8, authorBox, searchField, addFileButton); // after every part has its size
+            store = new Store("themes", table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
+            store.filters(authorBox, false);
             Store.askRecommended(this::refilter);
             JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, store, problemRow, batchRow)),
                 refreshButton, details, status, leds);
@@ -729,9 +728,9 @@ final class Themes {
                 list -> (int) found.stream().filter(r -> inList(list, r)).count()), List.of());
             String list = side.selected();
             rows.clear();
-            for (Row r : found) if (inList(list, r)) rows.add(r);
-            // the sources give themes no download counts, dates or categories: those orders go by name
-            if (browse) rows.sort(Store.order(sortBox.chosen(false), r -> -1, r -> "", r -> r.item().name(), r -> ""));
+            for (Row r : found) if (inList(list, r) && (!browse || store.accepts(storeState(r), true))) rows.add(r);
+            // the sources give themes no download counts or dates: every order but name falls back to it
+            if (browse) rows.sort(Store.order(store.sortBox.chosen(), r -> -1, r -> "", r -> "", r -> r.item().name()));
             model.fireTableDataChanged();
             store.recommend(browse ? recommended(list) : List.of());
             int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();
@@ -922,7 +921,7 @@ final class Themes {
 
         /** The Recommended strip: themes not installed yet from the sources on the author's list; only over the whole list. */
         private List<Integer> recommended(String list) {
-            if (!list.equals(SidePanel.ALL) || !searchField.getText().isBlank()) return List.of();
+            if (!list.equals(SidePanel.ALL) || !searchField.getText().isBlank() || store.filtered()) return List.of();
             List<Integer> out = new ArrayList<>();
             for (int i = 0; i < rows.size() && out.size() < 8; i++)
                 if (rows.get(i).rank() == 2 && Store.recommended(Sources.THEMES, rows.get(i).item().repo())) out.add(i);
@@ -930,6 +929,8 @@ final class Themes {
         }
 
         /** A theme as a card in Browse: its screenshot, or a picture of its own colours when it is on this computer. */
+        private static int storeState(Row r) { return r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED; }
+
         private Store.Card card(int index) {
             Row r = rows.get(index);
             Item it = r.item();
@@ -938,7 +939,7 @@ final class Themes {
                 try { return drawnPreview(Files.readString(file, StandardCharsets.ISO_8859_1)); }
                 catch (IOException e) { return null; }
             };
-            int state = r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED;
+            int state = storeState(r);
             String about = r.fault() != null ? r.fault() : r.active() ? PatchbayLauncher.t("In use") : ""; // its folder says nothing here: the made line instead
             return new Store.Card(it.name(), "", null, "interface", it.isLocal() ? it.source() : authorOf(it), about, -1, state,
                 picture == null ? null : key(it) + "|" + it.preview(), picture, null, PatchbayLauncher.t("Colour theme for Bitwig"), "");

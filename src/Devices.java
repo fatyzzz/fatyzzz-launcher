@@ -437,7 +437,6 @@ final class Devices {
         private int sort;
         /** Author: the device's maker from its file, else the account its source belongs to. */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("devicesAuthor", this::refilter);
-        private final Store.SortBox sortBox = new Store.SortBox("devicesStoreOrder", this::refilter);
         private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Search"));
         /** "N devices need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(Rows.PROBLEMS));
@@ -462,7 +461,6 @@ final class Devices {
         private boolean browse;
 
         void browseMode(boolean on) {
-            sortBox.setVisible(on);
             store.browse(on);
             if (on == browse) return;
             browse = on;
@@ -555,8 +553,9 @@ final class Devices {
             buildBox.setToolTipText(PatchbayLauncher.t("Build"));
             searchField.setPreferredSize(new Dimension(220, 32));
             Rows.onTyping(searchField, this::refilter);
-            JPanel tools = Theme.toolbar(8, buildBox, authorBox, sortBox, searchField); // after every part has its size
-            store = new Store(table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
+            JPanel tools = Theme.toolbar(8, buildBox, authorBox, searchField); // after every part has its size
+            store = new Store("devices", table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
+            store.filters(authorBox, false);
             Store.askRecommended(this::refilter);
             JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, store, problemRow, batchRow)),
                 refreshButton, details, status, leds);
@@ -712,9 +711,9 @@ final class Devices {
             rows.clear();
             if (browse) store.tags(found.stream().filter(r -> inList(list, r)).map(r -> r.item().type()).filter(t -> t != null && !t.isBlank())
                 .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList());
-            for (Row r : found) if (inList(list, r) && (!browse || store.accepts(r.item().type()))) rows.add(r);
-            // the sources give devices no download counts or dates: Popular and Recently updated go by name
-            rows.sort(browse ? Store.order(sortBox.chosen(false), r -> -1, r -> "", r -> r.item().name(), r -> r.item().type()) : order(sort));
+            for (Row r : found) if (inList(list, r) && (!browse || store.accepts(r.item().type()) && store.accepts(storeState(r), true))) rows.add(r);
+            // the sources give devices no download counts or dates: every order but name falls back to it
+            rows.sort(browse ? Store.order(store.sortBox.chosen(), r -> -1, r -> "", r -> "", r -> r.item().name()) : order(sort));
             model.fireTableDataChanged();
             store.recommend(browse ? recommended(list) : List.of());
             int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();
@@ -755,7 +754,7 @@ final class Devices {
 
         /** The Recommended strip: devices not downloaded yet from the sources on the author's list; only over the whole list. */
         private List<Integer> recommended(String list) {
-            if (!list.equals(SidePanel.ALL) || !searchField.getText().isBlank() || !store.tag().isEmpty()) return List.of();
+            if (!list.equals(SidePanel.ALL) || !searchField.getText().isBlank() || store.filtered()) return List.of();
             List<Integer> out = new ArrayList<>();
             for (int i = 0; i < rows.size() && out.size() < 8; i++)
                 if (rows.get(i).rank() == 2 && Store.recommended(Sources.DEVICES, rows.get(i).item().repo())) out.add(i);
@@ -763,12 +762,14 @@ final class Devices {
         }
 
         /** A device as a card in Browse: its panel's picture when the source has one. */
+        private static int storeState(Row r) { return r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED; }
+
         private Store.Card card(int index) {
             Row r = rows.get(index);
             Item it = r.item();
             String type = it.type() == null ? "" : it.type();
             Problem problem = problemOf(r);
-            int state = r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED;
+            int state = storeState(r);
             return new Store.Card(it.name(), type, type.isEmpty() ? null : categories.colour(type), Categories.deviceIcon(type), authorOf(it),
                 problem != null ? problem.text() : it.description(), -1, state, it.repo() + "/" + it.previewPath(), () -> loadPreview(it), null,
                 (type.isEmpty() ? PatchbayLauncher.t("Device") : type) + " \u00b7 " + PatchbayLauncher.t("Built for") + " "

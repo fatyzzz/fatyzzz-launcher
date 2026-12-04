@@ -10,6 +10,8 @@ import javax.swing.*;
  * java -cp build/classes:build/test -Dlauncher.data=... -Dlauncher.fixtures=test/fixtures Shot <outDir> <dark|light> <tab[:part]>...
  * Each tab is shot at the start size and at the smallest window size. The macOS window buttons are
  * drawn by the system and are not in the picture. Run it on Java 22+ (shots.sh does) for the tall Mac title bar.
+ * A tab ending in "+filtered" ticks the first category and Not installed in Browse first. The tab "stress"
+ * switches the tabs fast many times and fails (exit 1) on any exception on the event thread.
  */
 public class Shot {
     static final int OFF = -6000;
@@ -44,11 +46,13 @@ public class Shot {
         String[] names = { "default", "small" };
         for (int a = 2; a < args.length; a++) {
             String tab = args[a];
+            if (tab.equals("stress")) { stress(app[0], frame); continue; }
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    String[] p = tab.split("/");
+                    String[] p = tab.replace("+filtered", "").split("/");
                     call(app[0], "select", p[0]);
                     if (p.length > 1) call(app[0], "showPart", p[1]);
+                    if (tab.endsWith("+filtered")) filter(frame.getContentPane());
                 } catch (Exception e) { throw new RuntimeException(e); }
             });
             for (int s = 0; s < sizes.length; s++) {
@@ -69,6 +73,43 @@ public class Shot {
             }
         }
         System.exit(0);
+    }
+
+    /** Ticks the first category and Not installed in the Browse store that is showing. */
+    static void filter(Container c) throws Exception {
+        for (Component k : c.getComponents()) {
+            if (k instanceof Store s && s.isShowing()) {
+                @SuppressWarnings("unchecked") java.util.List<String> tags = (java.util.List<String>) field(s, "tags");
+                if (!tags.isEmpty()) call(s, "pick", tags.get(0), true);
+                ((JComboBox<?>) field(s, "statusBox")).setSelectedIndex(1);
+                return;
+            }
+            if (k instanceof Container in) filter(in);
+        }
+    }
+
+    /** Clicks through every tab and sub-tab many times, fast, and fails on any exception on the event thread. */
+    static void stress(Object app, JFrame frame) throws Exception {
+        java.util.List<Throwable> thrown = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> thrown.add(e));
+        SwingUtilities.invokeAndWait(() -> Thread.currentThread().setUncaughtExceptionHandler((t, e) -> thrown.add(e)));
+        String[] tabs = { "gear:mods", "browse:mods", "gear:devices", "browse:devices", "browse:themes", "gear:themes", "sources", "browse:mods" };
+        for (int i = 0; i < 400; i++) {
+            String tab = tabs[i % tabs.length];
+            SwingUtilities.invokeLater(() -> {
+                try { call(app, "select", tab); }
+                catch (Exception e) { thrown.add(e); }
+            });
+            if (i % 7 == 0) Thread.sleep(i % 3 == 0 ? 40 : 5); // some at once, some mid-animation
+        }
+        Thread.sleep(2500); // the refreshes and animations it set off
+        SwingUtilities.invokeAndWait(() -> { });
+        if (!thrown.isEmpty()) {
+            thrown.get(0).printStackTrace();
+            System.out.println("STRESS_FAILED " + thrown.size());
+            System.exit(1);
+        }
+        System.out.println("STRESS_OK");
     }
 
     static Object field(Object o, String name) throws Exception {

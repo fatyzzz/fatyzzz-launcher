@@ -537,6 +537,18 @@ final class I18n {
         add("Added. Click \"Use this theme\" to turn it on.", "Hinzugefügt. Klicke auf „Dieses Theme verwenden“, um es einzuschalten.", "Ajouté. Cliquez sur « Utiliser ce thème » pour l'activer.");
         add("Newest", "Neueste", "Plus récents");
         add("Sort", "Sortieren", "Trier");
+        add("Sort by", "Sortieren nach", "Trier par");
+        add("Date added", "Hinzugefügt", "Date d'ajout");
+        add("Any status", "Jeder Status", "Tous les états");
+        add("Works on my Bitwig", "Läuft auf meinem Bitwig", "Compatible avec mon Bitwig");
+        add("Remove filter", "Filter entfernen", "Retirer le filtre");
+        add("Clear all", "Alle entfernen", "Tout effacer");
+        add("1 mod", "1 Mod", "1 mod");
+        add("{n} mods", "{n} Mods", "{n} mods");
+        add("1 device", "1 Gerät", "1 appareil");
+        add("{n} devices", "{n} Geräte", "{n} appareils");
+        add("1 theme", "1 Theme", "1 thème");
+        add("{n} themes", "{n} Themes", "{n} thèmes");
         add("Released", "Veröffentlicht", "Publié");
         add("Name", "Name", "Nom");
         add("Search", "Suchen", "Rechercher");

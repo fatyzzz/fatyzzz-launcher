@@ -713,6 +713,7 @@ public final class Theme {
             putClientProperty("kind", "switch");
             setPreferredSize(new Dimension(40, 24));
             setMinimumSize(new Dimension(40, 24));
+            setMaximumSize(new Dimension(40, 24));
             setToolTipText(label);
             getAccessibleContext().setAccessibleName(label);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));

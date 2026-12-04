@@ -78,49 +78,45 @@ final class Store extends JPanel {
         return String.format(Locale.ROOT, "%.1fM", n / 1_000_000.0).replace(".0M", "M");
     }
 
-    /** Browse's order, a box on the toolbar kept per kind (settingsKey): Popular, Recently updated, Name A–Z, Category. */
+    /** Browse's "Sort by" box, kept per kind (settingsKey): Date added (the default), Recently updated, Popular, Name A–Z. */
     static final class SortBox extends JComboBox<String> {
-        private static final List<String> KEYS = List.of("popular", "recent", "name", "category");
+        static final List<String> KEYS = List.of("added", "updated", "popular", "name");
         private final String key;
         private boolean filling;
 
         SortBox(String settingsKey, Runnable changed) {
             key = settingsKey;
-            for (String s : new String[] { "Popular", "Recently updated", "Name A–Z", "Category" }) addItem(PatchbayLauncher.t(s));
-            setPreferredSize(new Dimension(160, 32));
-            getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Sort"));
-            setToolTipText(PatchbayLauncher.t("Sort"));
-            setVisible(false); // Browse only: My gear sorts by the table's heads
+            for (String s : new String[] { "Date added", "Recently updated", "Popular", "Name A–Z" }) addItem(PatchbayLauncher.t(s));
+            setPreferredSize(new Dimension(170, 30));
+            getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Sort by"));
+            setToolTipText(PatchbayLauncher.t("Sort by"));
             addActionListener(e -> {
                 if (filling || getSelectedIndex() < 0) return;
                 I18n.remember(key, KEYS.get(getSelectedIndex()));
                 changed.run();
             });
+            chosen();
         }
 
-        /** The order chosen; before any choice, Popular when the list knows download counts, else Recently updated. */
-        String chosen(boolean countsKnown) {
+        /** The order chosen: the remembered one, else Date added. */
+        String chosen() {
             String saved = I18n.setting(key);
-            String s = KEYS.contains(saved) ? saved : countsKnown ? "popular" : "recent";
-            filling = true;
-            setSelectedIndex(KEYS.indexOf(s));
-            filling = false;
+            String s = saved != null && KEYS.contains(saved) ? saved : "added";
+            if (getSelectedIndex() != KEYS.indexOf(s)) { filling = true; setSelectedIndex(KEYS.indexOf(s)); filling = false; }
             return s;
         }
     }
 
     /**
-     * A SortBox order over any kind of row: popular (most downloads first, rows without a count after those with one),
-     * recent (newest ISO time first, unknown last), name, or category (none last); ties go by name.
+     * A SortBox order over any kind of row, newest or most first: added (first release's ISO time), updated (latest
+     * release's), popular (downloads, below 0 for unknown) or name; rows the source says nothing about come last, ties go by name.
      */
-    static <R> Comparator<R> order(String sort, java.util.function.ToLongFunction<R> downloads, java.util.function.Function<R, String> updated,
-                                   java.util.function.Function<R, String> name, java.util.function.Function<R, String> category) {
-        java.util.function.Function<R, String> when = r -> Objects.requireNonNullElse(updated.apply(r), "");
-        java.util.function.Function<R, String> kind = r -> Objects.requireNonNullElse(category.apply(r), "");
+    static <R> Comparator<R> order(String sort, java.util.function.ToLongFunction<R> downloads, java.util.function.Function<R, String> added,
+                                   java.util.function.Function<R, String> updated, java.util.function.Function<R, String> name) {
+        java.util.function.Function<R, String> when = r -> Objects.requireNonNullElse((sort.equals("added") ? added : updated).apply(r), "");
         Comparator<R> by = switch (sort) {
             case "popular" -> Comparator.comparing((R r) -> downloads.applyAsLong(r) < 0).thenComparing(Comparator.comparingLong(downloads).reversed());
-            case "recent" -> Comparator.comparing((R r) -> when.apply(r).isEmpty()).thenComparing(when, Comparator.reverseOrder());
-            case "category" -> Comparator.comparing((R r) -> kind.apply(r).isEmpty()).thenComparing(kind, String.CASE_INSENSITIVE_ORDER);
+            case "added", "updated" -> Comparator.comparing((R r) -> when.apply(r).isEmpty()).thenComparing(when, Comparator.reverseOrder());
             default -> (a, b) -> 0;
         };
         return by.thenComparing(name, String.CASE_INSENSITIVE_ORDER);
@@ -130,14 +126,25 @@ final class Store extends JPanel {
     private final IntFunction<Card> cardOf;
     private final IntConsumer act;
     private final Supplier<JPopupMenu> menu;
-    private final Runnable chipChosen;
+    private final Runnable changed;
+    /** The bar over the grid: Sort by, Category, Status and (mods) Works on my Bitwig; under it the filters in force as pills. */
+    final SortBox sortBox;
+    private final JButton categoryKey = Theme.button(" ", "secondary");
+    private final JComboBox<String> statusBox = new JComboBox<>();
+    private final Theme.Switch worksKey;
+    private final JPanel worksPart, pills = new Lines(new Wrap(this)), pillsRow = new Lines(new BorderLayout());
+    private Theme.AuthorBox authorBox;
+    private List<String> pillsShown = List.of();
+    /** "mods", "devices" or "themes": the count's word and the keys the choices are kept under. */
+    private final String kind;
     private final Grid grid, strip;
     private final JLabel stripHead = Theme.label(PatchbayLauncher.t("Recommended"), Theme.bold(15f), Theme.STRONG);
     private final JLabel gridHead = Theme.label(" ", Theme.bold(15f), Theme.STRONG);
     private final JLabel empty = Theme.label(" ", Theme.text(14f), Theme.MUTED);
-    private final JPanel chips = new JPanel(new Wrap());
+    private final JPanel chips = new JPanel(new Wrap(null));
     private List<String> tags = List.of();
-    private String tag = "";
+    /** The categories ticked (chips or the Category menu); none: all. */
+    private final Set<String> picked = new LinkedHashSet<>();
     private final Map<String, BufferedImage> pictures = new ConcurrentHashMap<>();
     private final Set<String> asked = ConcurrentHashMap.newKeySet();
     private static final BufferedImage NO_PICTURE = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
@@ -145,19 +152,65 @@ final class Store extends JPanel {
 
     /**
      * table: the section's list (its rows and selection); cardOf: the card for a row; act: the card's key
-     * (Install or Update) on a row; menu: the right-click menu for the selection; chipChosen: a chip was clicked.
+     * (Install or Update) on a row; menu: the right-click menu for the selection; changed: a sort or filter was changed.
      */
-    Store(JTable table, IntFunction<Card> cardOf, IntConsumer act, Supplier<JPopupMenu> menu, Runnable chipChosen) {
+    Store(String kind, JTable table, IntFunction<Card> cardOf, IntConsumer act, Supplier<JPopupMenu> menu, Runnable changed) {
         super(new BorderLayout());
+        this.kind = kind;
         this.table = table;
         this.cardOf = cardOf;
         this.act = act;
         this.menu = menu;
-        this.chipChosen = chipChosen;
+        this.changed = changed;
         grid = new Grid(false);
         strip = new Grid(true);
         setOpaque(false);
         chips.setOpaque(false);
+
+        sortBox = new SortBox(kind + "StoreOrder", changed);
+        categoryKey.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Category"));
+        categoryKey.addActionListener(e -> categoryMenu());
+        categoryKey.setHorizontalTextPosition(SwingConstants.LEFT);
+        categoryKey.setIconTextGap(12);
+        categoryKey.setIcon(new Icon() { // the drop-downs' chevron
+            @Override public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(Theme.MUTED);
+                g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawPolyline(new int[] { x + 1, x + 5, x + 9 }, new int[] { y + 3, y + 7, y + 3 }, 3);
+                g2.dispose();
+            }
+            @Override public int getIconWidth() { return 10; }
+            @Override public int getIconHeight() { return 10; }
+        });
+        for (String s : new String[] { "Any status", "Not installed", "Installed", "Update available" }) statusBox.addItem(PatchbayLauncher.t(s));
+        statusBox.setPreferredSize(new Dimension(160, 32));
+        statusBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Status"));
+        statusBox.setToolTipText(PatchbayLauncher.t("Status"));
+        statusBox.addActionListener(e -> changed.run());
+        String works = PatchbayLauncher.t("Works on my Bitwig");
+        worksKey = new Theme.Switch(false, works, on -> changed.run());
+        JLabel worksWords = Theme.label(works, Theme.text(13f), Theme.SOFT);
+        worksWords.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        worksWords.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) { worksKey.doClick(); }
+        });
+        worksPart = part(worksKey, worksWords);
+        worksPart.setVisible(false);
+        JPanel controls = new Lines(new Wrap(this));
+        controls.add(part(Theme.label(PatchbayLauncher.t("Sort by"), Theme.text(13f), Theme.MUTED), sortBox));
+        controls.add(categoryKey);
+        controls.add(statusBox);
+        controls.add(worksPart);
+        pillsRow.setBorder(new EmptyBorder(10, 0, 0, 0));
+        pillsRow.add(pills);
+        pillsRow.setVisible(false);
+        JPanel bar = new Lines(new BorderLayout());
+        bar.setBorder(new EmptyBorder(0, 2, 14, 2));
+        bar.add(controls, BorderLayout.CENTER);
+        bar.add(pillsRow, BorderLayout.SOUTH);
+        add(bar, BorderLayout.NORTH);
         JPanel content = new Content();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
         content.setOpaque(false);
@@ -221,15 +274,33 @@ final class Store extends JPanel {
 
     private static JComponent gap(int h) { return (JComponent) Box.createRigidArea(new Dimension(0, h)); }
 
-    /** The chosen category chip, "" for All. */
-    String tag() { return tag; }
+    /** Author (the toolbar's box) shows as a pill too; works: mods can say whether they run on this Bitwig (the switch shows). */
+    void filters(Theme.AuthorBox author, boolean works) {
+        authorBox = author;
+        worksPart.setVisible(works);
+    }
 
-    /** The chosen category chip ("" for all) lets this row's tag through. */
-    boolean accepts(String rowTag) { return tag.isEmpty() || tag.equals(rowTag); }
+    /** A sort or filter of Browse's is on (not Author or Search): the Recommended strip makes way. */
+    boolean filtered() { return !picked.isEmpty() || statusBox.getSelectedIndex() > 0 || worksKey.isSelected() && worksPart.isVisible(); }
 
-    /** The chips over the grid: All, then these tags (in this order). A chosen tag that is gone goes back to All. */
+    /** The ticked categories (none: all) let this row's tag through. */
+    boolean accepts(String rowTag) { return picked.isEmpty() || picked.contains(rowTag); }
+
+    /** Status and Works on my Bitwig let this row through: state as a Card's, works whether it runs on this Bitwig. */
+    boolean accepts(int state, boolean works) {
+        boolean status = switch (statusBox.getSelectedIndex()) {
+            case 1 -> state == INSTALL || state == NONE;
+            case 2 -> state == INSTALLED || state == UPDATE;
+            case 3 -> state == UPDATE;
+            default -> true;
+        };
+        return status && (works || !worksKey.isSelected() || !worksPart.isVisible());
+    }
+
+    /** The chips over the grid: All, then these tags (in this order). Ticked tags that are gone are let go. */
     void tags(List<String> found) {
-        if (!found.contains(tag)) tag = "";
+        picked.retainAll(found);
+        categoryKey.setVisible(found.size() > 1);
         if (found.equals(tags) && chips.getComponentCount() > 0) { showChips(); return; }
         tags = List.copyOf(found);
         chips.removeAll();
@@ -240,7 +311,7 @@ final class Store extends JPanel {
             JButton b = Theme.button(t.isEmpty() ? PatchbayLauncher.t("All") : t, "nav");
             b.putClientProperty("tag", t);
             b.getAccessibleContext().setAccessibleDescription(PatchbayLauncher.t("Category"));
-            b.addActionListener(e -> { tag = t; showChips(); chipChosen.run(); });
+            b.addActionListener(e -> pick(t, t.isEmpty() || !picked.contains(t)));
             chips.add(b);
         }
         chips.setVisible(tags.size() > 1);
@@ -249,9 +320,87 @@ final class Store extends JPanel {
         chips.revalidate();
     }
 
+    /** Ticks a category on or off ("" on: all of them, none ticked). */
+    private void pick(String tag, boolean on) {
+        if (tag.isEmpty()) picked.clear();
+        else if (on) picked.add(tag);
+        else picked.remove(tag);
+        showChips();
+        changed.run();
+    }
+
+    /** The Category key's menu: a tick for each category, several at once. */
+    private void categoryMenu() {
+        JPopupMenu m = new JPopupMenu();
+        for (String t : tags) m.add(Theme.tick(t, picked.contains(t), on -> pick(t, on)));
+        if (!picked.isEmpty()) {
+            m.addSeparator();
+            JMenuItem all = new JMenuItem(PatchbayLauncher.t("All"));
+            all.addActionListener(e -> pick("", true));
+            m.add(all);
+        }
+        m.show(categoryKey, 0, categoryKey.getHeight() + 4);
+    }
+
     private void showChips() {
         for (Component c : chips.getComponents())
-            if (c instanceof JButton b) { b.putClientProperty("current", tag.equals(b.getClientProperty("tag"))); b.repaint(); }
+            if (c instanceof JButton b) {
+                String t = (String) b.getClientProperty("tag");
+                b.putClientProperty("current", t.isEmpty() ? picked.isEmpty() : picked.contains(t));
+                b.repaint();
+            }
+        String words = picked.isEmpty() ? PatchbayLauncher.t("Category") : picked.size() == 1 ? picked.iterator().next()
+            : PatchbayLauncher.t("Category") + " \u00b7 " + picked.size();
+        categoryKey.setText(words);
+    }
+
+    /** The filters in force as pills that take themselves off, then Clear all; rebuilt only when they change. */
+    private void showPills() {
+        Map<String, Runnable> off = new LinkedHashMap<>();
+        for (String t : picked) off.put(t, () -> pick(t, false));
+        if (statusBox.getSelectedIndex() > 0) off.put((String) statusBox.getSelectedItem(), () -> statusBox.setSelectedIndex(0));
+        if (worksKey.isSelected() && worksPart.isVisible()) off.put(PatchbayLauncher.t("Works on my Bitwig"), worksKey::doClick);
+        if (authorBox != null && authorBox.getSelectedIndex() > 0) off.put((String) authorBox.getSelectedItem(), () -> authorBox.setSelectedIndex(0));
+        List<String> now = List.copyOf(off.keySet());
+        if (now.equals(pillsShown)) return;
+        pillsShown = now;
+        pills.removeAll();
+        off.forEach((words, remove) -> {
+            JButton b = Theme.button(words + "  \u00d7", "nav");
+            b.putClientProperty("current", true);
+            b.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Remove filter") + " " + words);
+            b.addActionListener(e -> remove.run());
+            pills.add(b);
+        });
+        if (!off.isEmpty()) {
+            JButton clear = Theme.button(PatchbayLauncher.t("Clear all"), "link");
+            clear.addActionListener(e -> {
+                picked.clear();
+                statusBox.setSelectedIndex(0); // each of these refilters; a few at once is still quick
+                if (worksKey.isSelected()) worksKey.doClick();
+                if (authorBox != null && authorBox.getSelectedIndex() > 0) authorBox.setSelectedIndex(0);
+                showChips();
+                changed.run();
+            });
+            pills.add(clear);
+        }
+        pillsRow.setVisible(!off.isEmpty());
+        pills.revalidate();
+        pills.repaint();
+    }
+
+    /** Lays parts side by side, centred on one line. */
+    private static JPanel part(JComponent... parts) {
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.X_AXIS));
+        p.setOpaque(false);
+        for (JComponent c : parts) {
+            if (p.getComponentCount() > 0) p.add(Box.createHorizontalStrut(8));
+            c.setAlignmentY(CENTER_ALIGNMENT);
+            p.add(c);
+        }
+        p.add(Box.createVerticalStrut(32)); // as tall as the boxes beside it, so the parts sit centred on one line
+        return p;
     }
 
     /** The rows (by index in the list) for the Recommended strip; empty hides it. */
@@ -266,7 +415,8 @@ final class Store extends JPanel {
         stripHead.setVisible(any);
         strip.setVisible(any);
         stripGap.setVisible(any);
-        gridHead.setText(tag.isEmpty() ? PatchbayLauncher.t("All") + "  ·  " + n : tag + "  ·  " + n);
+        gridHead.setText(PatchbayLauncher.t(n == 1 ? "1 " + kind.replaceAll("s$", "") : "{n} " + kind).replace("{n}", String.valueOf(n)));
+        showPills();
         gridHead.setVisible(n > 0);
         empty.setText(PatchbayLauncher.t("Nothing here. Try another category, list or search."));
         empty.setVisible(n == 0);
@@ -333,6 +483,12 @@ final class Store extends JPanel {
         }
     }
 
+    /** A see-through panel whose size is worked out each time it is asked (never a cached one): its lines wrap to the width it is in now. */
+    private static final class Lines extends JPanel {
+        Lines(LayoutManager layout) { super(layout); setOpaque(false); }
+        @Override public Dimension getPreferredSize() { return getLayout().preferredLayoutSize(this); }
+    }
+
     /** The chips in lines, as many on each as fit. */
     private static final class Wrap implements LayoutManager {
         private static final int H = 6, V = 6;
@@ -341,8 +497,12 @@ final class Store extends JPanel {
         @Override public Dimension minimumLayoutSize(Container p) { return new Dimension(0, 0); }
         @Override public Dimension preferredLayoutSize(Container p) { return new Dimension(1, place(p, false)); }
         @Override public void layoutContainer(Container p) { place(p, true); }
+        /** The component whose width the lines fit (null: the parent): the bar over the scroll pane is laid out before it has its own. */
+        private final Component measure;
+        Wrap(Component measure) { this.measure = measure; }
         private int place(Container p, boolean move) {
-            int width = p.getParent() != null && p.getParent().getWidth() > 0 ? p.getParent().getWidth() - 4 : 600, x = 0, y = 0, line = 0;
+            Component m = measure != null ? measure : p.getParent();
+            int width = m != null && m.getWidth() > 0 ? m.getWidth() - 4 : 600, x = 0, y = 0, line = 0;
             for (Component c : p.getComponents()) {
                 if (!c.isVisible()) continue;
                 Dimension d = c.getPreferredSize();

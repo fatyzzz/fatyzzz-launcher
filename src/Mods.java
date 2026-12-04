@@ -33,9 +33,10 @@ final class Mods {
     /** published: when this version's file was put in the release (GitHub's ISO time), or "" when unknown. */
     /** notes: the release's description when that release holds only this mod (a shared release's notes are about many). */
     /** downloads: of every version of the mod in the release list read, below 0 when the source doesn't say (GitHub's release pages don't). */
-    record Available(String id, String version, String url, String sha256, String repo, String page, String published, String notes, long downloads) {
+    /** added: when the mod's first file in the release list read was put there (Browse's Date added), "" when unknown. */
+    record Available(String id, String version, String url, String sha256, String repo, String page, String published, String notes, long downloads, String added) {
         Available(String id, String version, String url, String sha256, String repo, String page, String published, String notes) {
-            this(id, version, url, sha256, repo, page, published, notes, -1);
+            this(id, version, url, sha256, repo, page, published, notes, -1, "");
         }
     }
 
@@ -291,6 +292,7 @@ final class Mods {
         Map<String, Available> out = new TreeMap<>();
         // shortcut: counts add up within one page of releases only (100 on the API), enough for a store's "popular"
         Map<String, Long> downloads = new HashMap<>();
+        Map<String, String> first = new HashMap<>(); // the oldest file's time of each mod
         for (Object r : Json.array(Json.parse(json))) {
             Map<String, Object> release = Json.object(r);
             if (Boolean.TRUE.equals(release.get("draft"))) continue;
@@ -315,10 +317,12 @@ final class Mods {
                 if (at == null) at = released;
                 Available found = new Available(m.group(1), m.group(2), url, sha, repo, page, at == null ? "" : at, ids.size() == 1 ? body : null);
                 downloads.merge(found.id(), downloadCount(asset), (x, y) -> x < 0 || y < 0 ? -1 : x + y);
+                if (!found.published().isEmpty()) first.merge(found.id(), found.published(), (x, y) -> x.compareTo(y) <= 0 ? x : y);
                 merge(out, found);
             }
         }
-        out.replaceAll((id, a) -> new Available(a.id(), a.version(), a.url(), a.sha256(), a.repo(), a.page(), a.published(), a.notes(), downloads.getOrDefault(id, -1L)));
+        out.replaceAll((id, a) -> new Available(a.id(), a.version(), a.url(), a.sha256(), a.repo(), a.page(), a.published(), a.notes(), downloads.getOrDefault(id, -1L),
+            first.getOrDefault(id, a.published())));
         return out;
     }
 
@@ -706,7 +710,6 @@ final class Mods {
         private final Consumer<String> bitwigShown;
         /** Author: the account a mod's source belongs to (issue #6). */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("modsAuthor", this::refilter);
-        private final Store.SortBox sortBox = new Store.SortBox("modsStoreOrder", this::refilter);
         private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Search"));
         /** "N mods need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(PROBLEMS));
@@ -1206,10 +1209,11 @@ final class Mods {
                 @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
                 @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
             });
-            JPanel tools = Theme.toolbar(8, authorBox, sortBox, searchField, addZipButton);
+            JPanel tools = Theme.toolbar(8, authorBox, searchField, addZipButton);
             addZipButton.setToolTipText(PatchbayLauncher.t("Install mods from ZIP files on this computer, like Add Mod in Patchbay"));
             addZipButton.addActionListener(e -> addZips());
-            store = new Store(table, this::card, r -> { if (!busy && modsDir() != null) installRows(List.of(rows.get(r))); }, this::rowMenu, this::refilter);
+            store = new Store("mods", table, this::card, r -> { if (!busy && modsDir() != null) installRows(List.of(rows.get(r))); }, this::rowMenu, this::refilter);
+            store.filters(authorBox, true);
             Store.askRecommended(this::refilter);
             JComponent list = Rows.listWith(table, store, problemRow, batchRow);
             JComponent body = Theme.split(tools, Theme.row(8, selectLink, updateAllButton), SidePanel.beside(side, list), Theme.row(8, bitwigLabel, bitwigBox), refreshButton, details,
@@ -1743,11 +1747,11 @@ final class Mods {
                 for (Row r : shown) if (inList(list, r)) present.add(Categories.of(nameOf(r)));
                 store.tags(Categories.ALL.stream().map(Categories.Category::name).filter(present::contains).toList());
             }
-            for (Row r : shown) if (inList(list, r) && (!browse || store.accepts(Categories.of(nameOf(r))))) rows.add(r);
-            rows.sort(browse ? Comparator.comparing(this::unavailable).thenComparing(Store.order(
-                sortBox.chosen(rows.stream().anyMatch(r -> r.available() != null && r.available().downloads() >= 0)),
-                r -> r.available() == null ? -1 : r.available().downloads(), r -> r.available() == null ? "" : r.available().published(),
-                r -> withoutCategory(nameOf(r)), r -> Categories.of(nameOf(r)))) : order());
+            for (Row r : shown)
+                if (inList(list, r) && (!browse || store.accepts(Categories.of(nameOf(r))) && store.accepts(storeState(r), verdict(r).state() != Compat.State.UNAVAILABLE))) rows.add(r);
+            rows.sort(browse ? Comparator.comparing(this::unavailable).thenComparing(Store.order(store.sortBox.chosen(),
+                r -> r.available() == null ? -1 : r.available().downloads(), r -> r.available() == null ? "" : r.available().added(),
+                r -> r.available() == null ? "" : r.available().published(), r -> withoutCategory(nameOf(r)))) : order());
             model.fireTableDataChanged();
             store.recommend(browse ? recommended(list) : List.of());
             showSort();
@@ -1796,12 +1800,17 @@ final class Mods {
          * downloaded and then the newest first; only over the whole list (no search, chip or other list).
          */
         private List<Integer> recommended(String list) {
-            if (!list.equals(SidePanel.ALL) || !searchField.getText().isBlank() || !store.tag().isEmpty()) return List.of();
+            if (!list.equals(SidePanel.ALL) || !searchField.getText().isBlank() || store.filtered()) return List.of();
             List<Integer> out = new ArrayList<>();
             for (int i = 0; i < rows.size(); i++)
                 if (rows.get(i).rank() == 2 && installable(rows.get(i)) && Store.recommended(Sources.MODS, rows.get(i).available().repo())) out.add(i);
             out.sort(Comparator.comparingLong((Integer i) -> -rows.get(i).available().downloads()).thenComparing(i -> rows.get(i).available().published(), Comparator.reverseOrder()));
             return out.subList(0, Math.min(8, out.size()));
+        }
+
+        /** What a mod's card key does: Update, Installed, Install or nothing. */
+        private int storeState(Row r) {
+            return hasUpdate(r) ? Store.UPDATE : r.installed() != null ? Store.INSTALLED : installable(r) ? Store.INSTALL : Store.NONE;
         }
 
         /** A mod as a card in Browse. */
@@ -1818,9 +1827,8 @@ final class Mods {
             Compat.Verdict v = verdict(r);
             if (v.state() != Compat.State.UNKNOWN && bitwig() != null)
                 made.add(PatchbayLauncher.t(v.state() == Compat.State.UNAVAILABLE ? "not for your Bitwig {v}" : "works on your Bitwig {v}").replace("{v}", bitwig()));
-            int state = hasUpdate(r) ? Store.UPDATE : r.installed() != null ? Store.INSTALLED : installable(r) ? Store.INSTALL : Store.NONE;
             return new Store.Card(withoutCategory(nameOf(r)), part, Categories.colour(part), c == null ? null : c.icon(), authorOrOwner(r), about,
-                r.available() == null ? -1 : r.available().downloads(), state, null, null, r.available() == null ? null : r.available().notes(),
+                r.available() == null ? -1 : r.available().downloads(), storeState(r), null, null, r.available() == null ? null : r.available().notes(),
                 String.join(" \u00b7 ", made), r.available() == null ? "" : r.available().published());
         }
 
@@ -1891,7 +1899,6 @@ final class Mods {
         /** My gear (false) or Browse (true). */
         void browseMode(boolean on) {
             addZipButton.setVisible(!on);
-            sortBox.setVisible(on);
             store.browse(on);
             if (on == browse) return;
             browse = on;
