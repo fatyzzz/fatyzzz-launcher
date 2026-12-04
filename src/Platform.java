@@ -108,7 +108,7 @@ final class Platform {
      * Starts Bitwig with the given mods the way Patchbay's own Start does, without Patchbay's window: the list goes to
      * state/launch-enabled-mods.txt and the BML_* variables, then launch-bitwig prepares the mods and starts Bitwig.
      */
-    static void startBitwig(Path root, List<String> modIds, Path log) throws IOException {
+    static Process startBitwig(Path root, List<String> modIds, Path log) throws IOException {
         Path list = root.resolve("state").resolve("launch-enabled-mods.txt");
         Files.createDirectories(list.getParent());
         Files.writeString(list, String.join("\n", modIds) + (modIds.isEmpty() ? "" : "\n"), StandardCharsets.UTF_8);
@@ -124,7 +124,7 @@ final class Platform {
         env.put("BML_ENABLED_MOD_IDS", String.join(",", modIds));
         env.put("BML_TRACE_ENABLED", "0");
         env.put("BML_DEBUG_VERBOSE", "0");
-        pb.directory(root.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log.toFile())).start();
+        return pb.directory(root.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log.toFile())).start();
     }
 
     /** Bitwig on its own, no mods: the app itself. */

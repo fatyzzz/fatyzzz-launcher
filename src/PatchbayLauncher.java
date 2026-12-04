@@ -842,8 +842,15 @@ public final class PatchbayLauncher {
         plain.addActionListener(e -> {
             try { Platform.startPlainBitwig(); } catch (IOException ex) { error(ex.getMessage()); }
         });
+        JMenuItem check = new JMenuItem(t("Sprawdź mody z tym Bitwigiem", "Check mods with this Bitwig"));
+        check.addActionListener(e -> checkMods());
+        JMenuItem find = new JMenuItem(t("Znajdź winny mod…", "Find the faulty mod…"));
+        find.addActionListener(e -> bisect());
         startMenu.add(patchbay);
         startMenu.add(plain);
+        startMenu.addSeparator();
+        startMenu.add(check);
+        startMenu.add(find);
         return startMenu;
     }
 
@@ -2075,30 +2082,161 @@ public final class PatchbayLauncher {
     }
 
     /** Quits Bitwig if it runs, then starts it through BML with the mods switched on in the launcher. */
-    private void launch(Path root, boolean quitFirst) {
+    private void launch(Path root, boolean quitFirst) { launch(root, quitFirst, switchedOnMods(root), null); }
+
+    /**
+     * Quits Bitwig if it runs, then starts it through BML with these mods; then watches the start: mods BML refuses,
+     * or Bitwig closing within a minute, end in a dialog naming the mod. started (if any) runs once Bitwig is up.
+     */
+    private void launch(Path root, boolean quitFirst, List<String> ids, Runnable started) {
         setBusy(true, quitFirst ? t("Zamykanie Bitwiga…", "Quitting Bitwig…") : t("Uruchamianie Bitwiga…", "Starting Bitwig…"));
         new Thread(() -> {
             String problem = null;
+            Process prep = null;
             try {
                 if (quitFirst && !Platform.quitBitwig(120)) problem = t("Bitwig wciąż działa (okno zapisu?). Zamknij go i spróbuj ponownie.", "Bitwig is still running (a save dialog?). Quit it and try again.");
                 else {
                     SwingUtilities.invokeLater(() -> setBusy(true, t("Przygotowywanie modów i uruchamianie Bitwiga…", "Preparing the mods and starting Bitwig…")));
                     Files.createDirectories(logFile().getParent());
-                    Platform.startBitwig(root, switchedOnMods(root), launchLog());
+                    prep = Platform.startBitwig(root, ids, launchLog());
                 }
             } catch (IOException | InterruptedException ex) { problem = String.valueOf(ex.getMessage()); }
-            String failed = problem;
+            if (problem != null) { String failed = problem; SwingUtilities.invokeLater(() -> { setBusy(false, ""); error(failed); }); return; }
+            watchStart(root, ids, prep, started);
+        }, "bitwig-start").start();
+    }
+
+    /** After a start, on its own thread: what BML refused, or which mod's exception closed Bitwig right away. */
+    private void watchStart(Path root, List<String> ids, Process prep, Runnable started) {
+        try {
+            prep.waitFor();
+            String out = Files.exists(launchLog()) ? Files.readString(launchLog()) : "";
+            Map<String, String> refused = Doctor.failures(out);
+            if (prep.exitValue() != 0) {
+                SwingUtilities.invokeLater(() -> {
+                    setBusy(false, "");
+                    if (!refused.isEmpty()) offerSwitchOff(root, refused, t("Te mody nie załadują się z Twoim Bitwigiem:", "These mods can't load with your Bitwig:"));
+                    else error(t("Bitwig nie wystartował. Szczegóły: ", "Bitwig didn't start. Details: ") + launchLog() + "\n\n" + tail(out, 1500));
+                });
+                return;
+            }
             SwingUtilities.invokeLater(() -> {
-                if (failed != null) { setBusy(false, ""); error(failed); return; }
                 pendingChanges = 0;
                 bitwigSeen = true;
                 showPending();
-                // the busy line stays a while: preparing the mods takes some seconds before Bitwig's window shows
-                javax.swing.Timer done = new javax.swing.Timer(6000, e -> setBusy(false, ""));
-                done.setRepeats(false);
-                done.start();
+                setBusy(true, t("Bitwig się uruchamia…", "Bitwig is starting…"));
             });
-        }, "bitwig-start").start();
+            // Bitwig up within 30 s, then still there a minute later: a good start
+            boolean up = false;
+            for (int i = 0; i < 60 && !up; i++) { up = bitwigRunning(); if (!up) Thread.sleep(500); }
+            boolean stayed = up;
+            for (int i = 0; i < 60 && stayed; i++) { Thread.sleep(1000); stayed = bitwigRunning(); }
+            boolean ok = stayed;
+            Map<String, String> suspects = ok ? Map.of() : Doctor.suspects(Files.exists(Doctor.bitwigLog()) ? Files.readString(Doctor.bitwigLog()) : "", root.resolve("mods"), ids);
+            SwingUtilities.invokeLater(() -> {
+                setBusy(false, "");
+                if (ok) { if (started != null) started.run(); return; }
+                if (!suspects.isEmpty()) offerSwitchOff(root, suspects, t("Bitwig zamknął się zaraz po starcie. Błąd pochodzi z:", "Bitwig closed right after starting. The error comes from:"));
+                else if (JOptionPane.showConfirmDialog(frame, t("Bitwig zamknął się zaraz po starcie, a jego log nie wskazuje moda. Znaleźć winny mod (kilka uruchomień)?",
+                        "Bitwig closed right after starting and its log names no mod. Find the faulty mod (a few starts)?"), APP_NAME, JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
+                    bisect();
+            });
+        } catch (IOException | InterruptedException ex) {
+            SwingUtilities.invokeLater(() -> setBusy(false, ""));
+        }
+    }
+
+    private static String tail(String text, int chars) { return text.length() <= chars ? text : "…" + text.substring(text.length() - chars); }
+
+    /** Names the mods and why; offers to switch them off and start Bitwig again. */
+    private void offerSwitchOff(Path root, Map<String, String> mods, String intro) {
+        StringBuilder b = new StringBuilder("<html><body style='width:460px'><p>" + esc(intro) + "</p><ul>");
+        Map<String, Mods.Installed> have = Mods.installed(root.resolve("mods"));
+        for (Map.Entry<String, String> e : mods.entrySet()) {
+            Mods.Installed m = have.get(e.getKey());
+            b.append("<li><b>").append(esc(m == null ? e.getKey() : m.name())).append("</b><br>").append(esc(e.getValue())).append("</li>");
+        }
+        b.append("</ul></body></html>");
+        Object[] keys = { t("Wyłącz i uruchom", "Switch off and start"), t("Zostaw", "Leave them") };
+        if (JOptionPane.showOptionDialog(frame, b.toString(), APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, keys, keys[0]) != 0) return;
+        try {
+            for (String id : mods.keySet()) Mods.setEnabled(id, false);
+        } catch (IOException ex) { error(ex.getMessage()); return; }
+        modsPanel.reload();
+        launch(root, bitwigRunning());
+    }
+
+    private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
+
+    /** Checks every switched-on mod against the installed Bitwig with BML's own preparation, without starting it. */
+    private void checkMods() {
+        String cur = currentVersion();
+        if (cur == null) return;
+        Path root = folderOf(cur);
+        setBusy(true, t("Sprawdzanie modów z Twoim Bitwigiem…", "Checking the mods with your Bitwig…"));
+        new Thread(() -> {
+            Doctor.Check c;
+            try { c = Doctor.check(root, switchedOnMods(root)); }
+            catch (IOException | InterruptedException ex) { c = new Doctor.Check(Map.of(), String.valueOf(ex.getMessage())); }
+            Doctor.Check result = c;
+            SwingUtilities.invokeLater(() -> {
+                setBusy(false, "");
+                if (result.ok()) JOptionPane.showMessageDialog(frame, t("Wszystkie włączone mody załadują się z Twoim Bitwigiem.", "Every switched-on mod loads with your Bitwig."), APP_NAME, JOptionPane.INFORMATION_MESSAGE);
+                else if (!result.failing().isEmpty()) offerSwitchOff(root, result.failing(), t("Te mody nie załadują się z Twoim Bitwigiem:", "These mods can't load with your Bitwig:"));
+                else error(tail(result.otherError(), 1500));
+            });
+        }, "mods-check").start();
+    }
+
+    /**
+     * Finds the mod behind a problem by halving: Bitwig starts with half of the suspects (and what they need), the user
+     * says whether the problem is there, and the half that has it goes on. Patchbay's list of switched-on mods stays as it was.
+     */
+    private void bisect() {
+        String cur = currentVersion();
+        if (cur == null) return;
+        Path root = folderOf(cur);
+        List<String> on = switchedOnMods(root);
+        // the suspects: mods no other switched-on mod needs (frameworks come in with the mods that need them)
+        Set<String> needed = new HashSet<>();
+        for (String id : on) {
+            Map<String, Object> m = Mods.readManifest(root.resolve("mods").resolve(id).resolve("mod.json"));
+            if (m != null) for (Mods.Requirement r : Mods.requirements(m)) needed.add(r.id());
+        }
+        List<String> suspects = new ArrayList<>(on.stream().filter(id -> !needed.contains(id)).toList());
+        if (suspects.size() < 2) { error(t("Za mało modów, żeby szukać.", "Too few mods to search.")); return; }
+        int steps = 32 - Integer.numberOfLeadingZeros(suspects.size() - 1);
+        if (JOptionPane.showConfirmDialog(frame, "<html><body style='width:440px'>"
+                + t("Bitwig uruchomi się kilka razy (około {n}), za każdym razem z połową podejrzanych modów. Po każdym starcie powiesz, czy problem jest. Twoja lista modów się nie zmienia.",
+                    "Bitwig starts a few times (about {n}), each time with half of the suspected mods. After each start you say whether the problem is there. Your mod list stays as it is.").replace("{n}", String.valueOf(steps))
+                + "</body></html>", APP_NAME, JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        bisectStep(root, suspects, 1, steps);
+    }
+
+    private void bisectStep(Path root, List<String> suspects, int step, int steps) {
+        Map<String, Mods.Installed> have = Mods.installed(root.resolve("mods"));
+        if (suspects.size() == 1) {
+            String id = suspects.get(0);
+            Mods.Installed m = have.get(id);
+            String name = m == null ? id : m.name();
+            Object[] keys = { t("Wyłącz go", "Switch it off"), t("Zostaw", "Leave it") };
+            int choice = JOptionPane.showOptionDialog(frame, "<html><body style='width:440px'><p>" + t("Problem jest w: ", "The problem is in: ") + "<b>" + esc(name) + "</b></p><br><p>"
+                + t("(Albo w modzie, którego potrzebuje.)", "(Or in a mod it needs.)") + "</p></body></html>", APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, keys, keys[0]);
+            try { if (choice == 0) { Mods.setEnabled(id, false); modsPanel.reload(); } } catch (IOException ex) { error(ex.getMessage()); }
+            launch(root, bitwigRunning());
+            return;
+        }
+        List<String> half = suspects.subList(0, suspects.size() / 2), rest = suspects.subList(suspects.size() / 2, suspects.size());
+        List<String> ids = Doctor.withRequirements(root.resolve("mods"), half);
+        launch(root, bitwigRunning(), ids, () -> {
+            Object[] keys = { t("Problem jest", "The problem is there"), t("Problemu nie ma", "The problem is gone"), t("Przerwij", "Stop") };
+            int a = JOptionPane.showOptionDialog(frame, "<html><body style='width:440px'><p><b>" + t("Krok ", "Step ") + step + " / " + steps + "</b></p><br><p>"
+                + t("Bitwig działa z {n} z podejrzanych modów. Sprawdź, czy problem jest, i wróć tutaj.", "Bitwig runs with {n} of the suspected mods. See whether the problem is there, then come back here.")
+                    .replace("{n}", String.valueOf(half.size())) + "</p></body></html>", APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, keys, keys[0]);
+            if (a == 0) bisectStep(root, new ArrayList<>(half), step + 1, steps);
+            else if (a == 1) bisectStep(root, new ArrayList<>(rest), step + 1, steps);
+            else launch(root, true);
+        });
     }
 
     /** The mods to start with: switched on in the launcher (Patchbay's list) and present in this Patchbay's mods folder. */
