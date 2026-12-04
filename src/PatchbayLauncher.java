@@ -2195,6 +2195,7 @@ public final class PatchbayLauncher {
     static final class SelfTest {
         /** ⌘V and friends paste in text fields on macOS (Swing's own look only knows Ctrl). */
         static void editKeysTest() {
+            Doctor.selfTest();
             UIDefaults d = new UIDefaults();
             InputMap im = new InputMap();
             d.put("TextField.focusInputMap", im);
