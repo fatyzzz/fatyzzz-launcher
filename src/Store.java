@@ -114,7 +114,7 @@ final class Store extends JPanel {
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
         content.setOpaque(false);
         content.setBorder(new EmptyBorder(2, 2, 12, 2));
-        for (JComponent c : new JComponent[] { chips, gap(14), stripHead, gap(10), strip, gap(20), gridHead, gap(10), grid, empty }) {
+        for (JComponent c : new JComponent[] { chips, chipsGap, stripHead, gap(10), strip, stripGap, gridHead, gap(10), grid, empty }) {
             c.setAlignmentX(LEFT_ALIGNMENT);
             content.add(c);
         }
@@ -168,6 +168,9 @@ final class Store extends JPanel {
     /** Browse is on: only then are pictures fetched. */
     private boolean shown;
 
+    /** The room under the chips and under the strip, hidden with them. */
+    private final JComponent chipsGap = gap(14), stripGap = gap(20);
+
     private static JComponent gap(int h) { return (JComponent) Box.createRigidArea(new Dimension(0, h)); }
 
     /** The chosen category chip, "" for All. */
@@ -193,6 +196,7 @@ final class Store extends JPanel {
             chips.add(b);
         }
         chips.setVisible(tags.size() > 1);
+        chipsGap.setVisible(tags.size() > 1);
         showChips();
         chips.revalidate();
     }
@@ -213,6 +217,7 @@ final class Store extends JPanel {
         boolean any = !strip.only.isEmpty() && n > 2 * strip.cols(); // a short list is all in view anyway
         stripHead.setVisible(any);
         strip.setVisible(any);
+        stripGap.setVisible(any);
         gridHead.setText(tag.isEmpty() ? PatchbayLauncher.t("All") + "  ·  " + n : tag + "  ·  " + n);
         gridHead.setVisible(n > 0);
         empty.setText(PatchbayLauncher.t("Nothing here. Try another category, list or search."));

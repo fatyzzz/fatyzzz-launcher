@@ -935,7 +935,7 @@ final class Themes {
                 catch (IOException e) { return null; }
             };
             int state = r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED;
-            String about = r.fault() != null ? r.fault() : r.active() ? PatchbayLauncher.t("In use") : placeOf(it);
+            String about = r.fault() != null ? r.fault() : r.active() ? PatchbayLauncher.t("In use") : ""; // its folder says nothing here: the made line instead
             return new Store.Card(it.name(), "", null, "interface", it.isLocal() ? it.source() : authorOf(it), about, -1, state,
                 picture == null ? null : key(it) + "|" + it.preview(), picture, null, PatchbayLauncher.t("Colour theme for Bitwig"), "");
         }
