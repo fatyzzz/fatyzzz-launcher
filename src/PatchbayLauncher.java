@@ -2452,6 +2452,7 @@ public final class PatchbayLauncher {
 
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("--selftest")) { SelfTest.run(args); return; }
+        if (args.length > 0 && args[0].startsWith("--automap-")) { Automap.cli(args); return; }
         if (args.length > 1 && args[0].equals("--compare-releases")) { compareReleases(args); return; }
         if (Platform.MAC) {
             System.setProperty("apple.awt.application.name", "fatyzzz Launcher");
