@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+- **Lists from the last run at once:** Browse and My gear show the mods, devices and themes fetched last time right away and refresh them from GitHub in the background, keeping the selection, scroll, filters and sort. Offline, the kept list stays with a note saying when it is from. A kept list is dropped when the sources change.
+- **App mark in the top bar** on Windows and Linux, where the system draws its own window buttons, and in the README screenshots.
+- **Messages point at Settings → Patchbay (BML)** instead of the old Patchbay tab.
+
 ## 1.0.1
 
 - **fatyzzz tools built in as a mod source:** mods from github.com/fatyzzz/fatyzzz-tools show in Browse without adding the source by hand, also for existing installs. Each mod is taken at its newest version across all of a source's releases, not only the latest one, with its SHA-256 from the release's SHA256SUMS file.
