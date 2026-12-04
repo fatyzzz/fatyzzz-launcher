@@ -596,8 +596,12 @@ public final class PatchbayLauncher {
      * BML's first preparation after the mods or Bitwig change takes half a minute; done in the background a few seconds
      * after the last change, Start then finds it ready. Not while Bitwig runs: it uses the prepared runtime.
      */
+    /** LAUNCHER_DEMO=stock|fast: for recording a cold start, no preparing ahead; stock also keeps Patchbay's own jars. */
+    static final String DEMO = System.getenv("LAUNCHER_DEMO");
+
     void prepareSoon() {
         if (Platform.WINDOWS) return; // shortcut: no prepare-only call for launch-bitwig.cmd yet, Windows prepares at Start
+        if (DEMO != null) return; // a recorded start must prepare from cold
         if (prepTimer == null) {
             prepTimer = new javax.swing.Timer(3000, e -> prepareNow());
             prepTimer.setRepeats(false);
@@ -2192,7 +2196,7 @@ public final class PatchbayLauncher {
                 else {
                     SwingUtilities.invokeLater(() -> setBusy(true, t("Przygotowywanie modów i uruchamianie Bitwiga…", "Preparing the mods and starting Bitwig…")));
                     Files.createDirectories(logFile().getParent());
-                    if (!patchbayRunning()) FastPrepare.apply(root, currentVersion());
+                    if (!patchbayRunning() && !"stock".equals(DEMO)) FastPrepare.apply(root, currentVersion());
                     prep = Platform.startBitwig(root, ids, launchLog());
                 }
             } catch (IOException | InterruptedException ex) { problem = String.valueOf(ex.getMessage()); }
