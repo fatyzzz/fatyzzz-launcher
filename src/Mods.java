@@ -734,7 +734,7 @@ final class Mods {
         private final JTable table = new JTable(model);
         /** Browse: the list's rows as cards. */
         private final Store store;
-        private final JPanel details = new Theme.Card(new BorderLayout(), Theme.FRAME);
+        private final Theme.Card details = new Theme.Card(new BorderLayout(), Theme.FRAME);
         /** Shown over the list while two or more rows are selected. */
         private final JPanel batchBar = new Theme.Card(new FlowLayout(FlowLayout.LEFT, 8, 6), Theme.FRAME);
         private final JComponent batchRow = spaced(batchBar), problemRow = spaced(problemBar);
@@ -1371,6 +1371,7 @@ final class Mods {
             JPanel col = new Theme.Column();
             int r = table.getSelectionModel().getLeadSelectionIndex();
             if (r < 0 || !table.isRowSelected(r)) r = table.getSelectedRow();
+            details.fadeInFor(r < 0 || r >= rows.size() ? "" : rows.get(r).id()); // a new pick fades in, a refresh does not
             if (r < 0 || r >= rows.size()) {
                 col.add(left(Theme.wrapped(PatchbayLauncher.t("Click a mod in the list to see what it does and needs."), 190, Theme.MUTED, 13f)));
                 details.add(col, BorderLayout.NORTH);

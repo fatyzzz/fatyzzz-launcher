@@ -161,13 +161,13 @@ final class Store extends JPanel {
         this.cardOf = cardOf;
         this.act = act;
         this.menu = menu;
-        this.changed = changed;
         grid = new Grid(false);
         strip = new Grid(true);
+        this.changed = () -> { grid.fadeIn(); changed.run(); }; // a new sort or filter: the cards fade in
         setOpaque(false);
         chips.setOpaque(false);
 
-        sortBox = new SortBox(kind + "StoreOrder", changed);
+        sortBox = new SortBox(kind + "StoreOrder", this.changed);
         categoryKey.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Category"));
         categoryKey.addActionListener(e -> categoryMenu());
         categoryKey.setVisible(false); // until there are categories to choose from (themes have none)
@@ -189,9 +189,9 @@ final class Store extends JPanel {
         statusBox.setPreferredSize(new Dimension(160, 32));
         statusBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Status"));
         statusBox.setToolTipText(PatchbayLauncher.t("Status"));
-        statusBox.addActionListener(e -> changed.run());
+        statusBox.addActionListener(e -> this.changed.run());
         String works = PatchbayLauncher.t("Works on my Bitwig");
-        worksKey = new Theme.Switch(false, works, on -> changed.run());
+        worksKey = new Theme.Switch(false, works, on -> this.changed.run());
         JLabel worksWords = Theme.label(works, Theme.text(13f), Theme.SOFT);
         worksWords.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         worksWords.addMouseListener(new java.awt.event.MouseAdapter() {
@@ -522,6 +522,25 @@ final class Store extends JPanel {
         List<Integer> only = List.of();
         boolean pictures;
         private int hover = -1, anchor = -1;
+        private int left = -1; // the card the pointer just left, fading back
+        private double hoverIn = 1, shown = 1;
+        private javax.swing.Timer hovering, fading;
+
+        /** The pointer is over card i now (-1: none): its lift fades in while the last one's fades out. */
+        private void hover(int i) {
+            left = hover;
+            hover = i;
+            hoverIn = 0;
+            hovering = Theme.animate(hovering, 140, p -> { hoverIn = p; repaintCard(left); repaintCard(hover); });
+        }
+
+        private void repaintCard(int i) { if (i >= 0 && i < count()) repaint(bounds(i)); }
+
+        /** The cards fade in (a new sort or filter). */
+        void fadeIn() {
+            shown = 0.15;
+            fading = Theme.animate(fading, 180, p -> { shown = 0.15 + 0.85 * p; repaint(); });
+        }
 
         Grid(boolean stripOnly) {
             this.stripOnly = stripOnly;
@@ -544,9 +563,9 @@ final class Store extends JPanel {
                 @Override public void mouseMoved(MouseEvent e) {
                     int i = at(e.getPoint());
                     setCursor(Cursor.getPredefinedCursor(i >= 0 && onKey(i, e.getPoint()) ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
-                    if (i != hover) { hover = i; repaint(); }
+                    if (i != hover) hover(i);
                 }
-                @Override public void mouseExited(MouseEvent e) { if (hover != -1) { hover = -1; repaint(); } }
+                @Override public void mouseExited(MouseEvent e) { if (hover != -1) hover(-1); }
             };
             addMouseListener(mouse);
             addMouseMotionListener(mouse);
@@ -728,6 +747,7 @@ final class Store extends JPanel {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            if (shown < 1) g2.setComposite(AlphaComposite.SrcOver.derive((float) shown));
             Rectangle clip = g.getClipBounds();
             int lead = isFocusOwner() ? lead() : -1;
             for (int i = 0; i < count(); i++) {
@@ -741,8 +761,13 @@ final class Store extends JPanel {
         private void paintCard(Graphics2D g, int i, Rectangle b, Card c, boolean selected, boolean focused) {
             int arc = 12, ph = pictureH();
             Shape card = new java.awt.geom.RoundRectangle2D.Float(b.x, b.y, b.width, b.height, arc, arc);
-            g.setColor(selected ? Theme.ACCENT_SEL : i == hover ? Theme.CONTROL : Theme.FRAME);
+            double lift = i == hover ? hoverIn : i == left ? 1 - hoverIn : 0;
+            g.setColor(selected ? Theme.ACCENT_SEL : Theme.blend(Theme.FRAME, Theme.CONTROL, lift));
             g.fill(card);
+            if (lift > 0 && !selected) { // under the pointer the card lifts: its edge lights up
+                g.setColor(tint(Theme.LINE, (int) (255 * lift)));
+                g.draw(new java.awt.geom.RoundRectangle2D.Float(b.x + 0.5f, b.y + 0.5f, b.width - 1, b.height - 1, arc, arc));
+            }
             Color tc = c.tagColour() == null ? Theme.ACCENT : c.tagColour();
             if (ph > 0) {
                 // the picture over the card's top; a card here without one gets a quiet well with its icon

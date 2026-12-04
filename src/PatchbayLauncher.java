@@ -576,7 +576,7 @@ public final class PatchbayLauncher {
     private final JButton settingsButton = Theme.button(t("Settings"), "nav");
     private final JButton guideButton = Theme.button(t("Guide"), "nav");
     private final CardLayout cards = new CardLayout();
-    private final JPanel content = new JPanel(cards);
+    private final Theme.Fade content = new Theme.Fade(cards);
     private final Map<String, JButton> nav = new LinkedHashMap<>();
     private final Mods.Panel modsPanel = new Mods.Panel(this::modUpdatesFound, this::modsChanged, this::bitwigShown);
     private final Devices.Panel devicesPanel = new Devices.Panel();
@@ -584,7 +584,7 @@ public final class PatchbayLauncher {
     private final Sources.Panel sourcesPanel = new Sources.Panel(this::sourcesChanged, this::newSourcesFound);
     private final Map<String, JButton> kindKeys = new LinkedHashMap<>();
     private final CardLayout kinds = new CardLayout();
-    private final JPanel kindCards = new JPanel(kinds);
+    private final Theme.Fade kindCards = new Theme.Fade(kinds);
     private List<Release> releases = List.of();
     private boolean busy;
 
@@ -692,6 +692,7 @@ public final class PatchbayLauncher {
         // Patchbay's page is the first part of Settings now
         String key = asked.equals("patchbay") ? "settings" : asked;
         if (asked.equals("patchbay")) showPart("patchbay");
+        if (shownTab != null && !shownTab.equals(key)) content.fadeIn();
         shownTab = key;
         boolean library = key.equals("gear") || key.equals("browse");
         cards.show(content, library ? "library" : key);
@@ -742,6 +743,7 @@ public final class PatchbayLauncher {
     }
 
     private void showLibraryKind(String kind) {
+        if (kindKeys.containsKey(kind) && !Boolean.TRUE.equals(kindKeys.get(kind).getClientProperty("current"))) kindCards.fadeIn();
         kinds.show(kindCards, kind);
         for (Map.Entry<String, JButton> e : kindKeys.entrySet()) {
             e.getValue().putClientProperty("current", e.getKey().equals(kind));

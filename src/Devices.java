@@ -441,7 +441,7 @@ final class Devices {
         /** "N devices need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(Rows.PROBLEMS));
         private final JLabel subtitle = Theme.label(" ", Theme.text(14f), Theme.MUTED);
-        private final JPanel details = new Theme.Card(new BorderLayout(), Theme.FRAME);
+        private final Theme.Card details = new Theme.Card(new BorderLayout(), Theme.FRAME);
         /** Shown over the list while two or more rows are selected. */
         private final JPanel batchBar = new Theme.Card(new FlowLayout(FlowLayout.LEFT, 8, 6), Theme.FRAME);
         private final JComponent batchRow = Rows.spaced(batchBar), problemRow = Rows.spaced(problemBar);
@@ -862,6 +862,7 @@ final class Devices {
             details.removeAll();
             int r = table.getSelectionModel().getLeadSelectionIndex();
             if (r < 0 || !table.isRowSelected(r)) r = table.getSelectedRow();
+            details.fadeInFor(r < 0 || r >= rows.size() ? "" : rows.get(r).item().repo() + "/" + rows.get(r).item().name()); // a new pick fades in, a refresh does not
             JPanel col = new JPanel();
             col.setOpaque(false);
             col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));

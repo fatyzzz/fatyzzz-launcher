@@ -37,6 +37,67 @@ public final class Theme {
 
     static { palette(false); }
 
+    /** macOS "Reduce motion": read once in the background; until it is known, and off the Mac, things move. */
+    private static volatile boolean still;
+    static {
+        if (System.getProperty("os.name", "").startsWith("Mac")) {
+            Thread t = new Thread(() -> {
+                try {
+                    Process p = new ProcessBuilder("defaults", "read", "com.apple.universalaccess", "reduceMotion").redirectErrorStream(true).start();
+                    still = new String(p.getInputStream().readAllBytes()).trim().equals("1");
+                } catch (Exception ignored) { } // unreadable: keep the motion
+            }, "reduce-motion");
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    /**
+     * Runs step on the event thread with a progress from 0 to 1, eased out (quick start, soft stop), over ms; its timer
+     * stops at 1, so nothing runs when idle. old (the last run of the same thing) is stopped first. With Reduce motion
+     * the step gets 1 at once and null comes back.
+     */
+    static javax.swing.Timer animate(javax.swing.Timer old, int ms, java.util.function.DoubleConsumer step) {
+        if (old != null) old.stop();
+        if (still) { step.accept(1); return null; }
+        long start = System.nanoTime();
+        javax.swing.Timer t = new javax.swing.Timer(15, null);
+        t.addActionListener(e -> {
+            double p = Math.min(1, (System.nanoTime() - start) / 1e6 / ms);
+            if (p >= 1) t.stop();
+            step.accept(1 - Math.pow(1 - p, 3));
+        });
+        t.start();
+        return t;
+    }
+
+    /** a, turning into b as t goes from 0 to 1. */
+    static Color blend(Color a, Color b, double t) {
+        if (t <= 0) return a;
+        if (t >= 1) return b;
+        return new Color((int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * t), (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t),
+            (int) Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t), (int) Math.round(a.getAlpha() + (b.getAlpha() - a.getAlpha()) * t));
+    }
+
+    /** A panel whose content can fade in (a page, a details card, after a switch); it paints as any panel otherwise. */
+    static class Fade extends JPanel {
+        private double shown = 1;
+        private javax.swing.Timer fading;
+        Fade(LayoutManager layout) { super(layout); }
+        /** Its content fades in from faint over 160 ms. */
+        void fadeIn() {
+            shown = 0.15;
+            fading = animate(fading, 160, p -> { shown = 0.15 + 0.85 * p; repaint(); });
+        }
+        @Override protected void paintChildren(Graphics g) {
+            if (shown >= 1) { super.paintChildren(g); return; }
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setComposite(AlphaComposite.SrcOver.derive((float) shown));
+            super.paintChildren(g2);
+            g2.dispose();
+        }
+    }
+
     static boolean light() { return light; }
 
     /**
@@ -362,7 +423,7 @@ public final class Theme {
             Color bg = switch (k) {
                 case "primary" -> !b.isEnabled() ? CONTROL : m.isPressed() ? ACCENT.darker() : m.isRollover() ? ACCENT.brighter() : ACCENT;
                 case "start" -> !b.isEnabled() ? CONTROL : m.isPressed() ? START.darker() : m.isRollover() ? START.brighter() : START;
-                case "nav" -> on ? NAV_ON : m.isRollover() ? FRAME : null;
+                case "nav" -> on ? (c.getParent() instanceof TabStrip ? null : NAV_ON) : m.isRollover() ? FRAME : null; // a strip draws its own sliding pill
                 case "link" -> null; // words alone, brighter under the pointer
                 case "danger" -> !b.isEnabled() ? DISABLED : m.isRollover() ? DANGER_HOVER : CONTROL;
                 default -> !b.isEnabled() ? DISABLED : m.isPressed() ? LINE : m.isRollover() ? CONTROL_HOVER : CONTROL;
@@ -689,8 +750,9 @@ public final class Theme {
     }
 
     /** A panel with a rounded fill and a hairline, for cards. */
-    static class Card extends JPanel {
+    static class Card extends Fade {
         private final Color fill;
+        private Object fadedFor;
         Card(LayoutManager layout, Color fill) {
             super(layout);
             this.fill = fill;
@@ -703,6 +765,11 @@ public final class Theme {
             int arc = 28; // radius 14
             g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
             g2.dispose();
+        }
+        /** Fades the content in when it is about something else than last time (a details card's selection), not on a refresh. */
+        void fadeInFor(Object what) {
+            if (fadedFor != null && !fadedFor.equals(what)) fadeIn();
+            fadedFor = what;
         }
     }
 
@@ -723,14 +790,20 @@ public final class Theme {
             setBorderPainted(false);
             setFocusPainted(false);
             setOpaque(false);
+            knob = on ? 1 : 0;
+            addItemListener(e -> { // the knob slides over
+                double from = knob, to = isSelected() ? 1 : 0;
+                slide = animate(slide, 140, p -> { knob = from + (to - from) * p; repaint(); });
+            });
             addActionListener(e -> changed.accept(isSelected()));
         }
+        private double knob;
+        private javax.swing.Timer slide;
         @Override protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            boolean on = isSelected();
             int x = (getWidth() - 36) / 2, y = (getHeight() - 20) / 2;
-            paintSwitch(g2, x, y, on, isEnabled());
+            paintSwitch(g2, x, y, knob, isEnabled());
             if (isFocusOwner()) {
                 g2.setColor(ACCENT);
                 g2.setStroke(new BasicStroke(1.5f));
@@ -741,11 +814,14 @@ public final class Theme {
     }
 
     /** The 36 by 20 on/off switch, as Switch draws it; list rows paint it too. */
-    static void paintSwitch(Graphics2D g2, int x, int y, boolean on, boolean enabled) {
-        g2.setColor(!enabled ? DISABLED : on ? ACCENT : LINE);
+    static void paintSwitch(Graphics2D g2, int x, int y, boolean on, boolean enabled) { paintSwitch(g2, x, y, on ? 1 : 0, enabled); }
+
+    /** The switch part way: on from 0 (off) to 1 (on), as its knob slides. */
+    static void paintSwitch(Graphics2D g2, int x, int y, double on, boolean enabled) {
+        g2.setColor(!enabled ? DISABLED : blend(LINE, ACCENT, on));
         g2.fillRoundRect(x, y, 36, 20, 20, 20);
-        g2.setColor(!enabled ? DIM : on ? ACCENT_INK : MUTED);
-        g2.fillOval(x + (on ? 18 : 2), y + 2, 16, 16);
+        g2.setColor(!enabled ? DIM : blend(MUTED, ACCENT_INK, on));
+        g2.fillOval(x + 2 + (int) Math.round(16 * on), y + 2, 16, 16);
     }
 
     /** Cmd+F (Ctrl+F elsewhere) anywhere in the section puts the cursor in its search field. */
@@ -1201,21 +1277,67 @@ public final class Theme {
 
     /** A row of tabs in a rounded well, like the sections in the top bar; the tabs are buttons of kind "nav". */
     static JPanel tabStrip(String name) {
-        JPanel tabs = new JPanel(new FlowLayout(FlowLayout.CENTER, rack() ? 6 : 2, 0)) {
-            @Override protected void paintComponent(Graphics gr) {
-                if (rack()) return; // on the rack the tabs are a row of keys
-                Graphics2D g2 = (Graphics2D) gr.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(WELL);
-                int arc = getHeight();
-                g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
-                g2.dispose();
-            }
-        };
+        JPanel tabs = new TabStrip();
         tabs.setOpaque(false);
         tabs.setBorder(new EmptyBorder(3, 3, 3, 3));
         tabs.getAccessibleContext().setAccessibleName(name);
         return tabs;
+    }
+
+    /** The well of tabStrip; the chosen tab's pill slides over to a newly chosen tab. */
+    private static final class TabStrip extends JPanel {
+        private Component chosen; // the tab the pill belongs to
+        private Rectangle pill; // where the pill is while it slides
+        private javax.swing.Timer slide;
+
+        TabStrip() {
+            super(new FlowLayout(FlowLayout.CENTER, rack() ? 6 : 2, 0));
+            // a tab turns current (the callers set the "current" property): the pill slides over from the last one
+            addContainerListener(new java.awt.event.ContainerAdapter() {
+                @Override public void componentAdded(java.awt.event.ContainerEvent e) {
+                    if (e.getChild() instanceof JComponent tab) tab.addPropertyChangeListener("current", ev -> {
+                        if (Boolean.TRUE.equals(ev.getNewValue())) chose(tab);
+                        else SwingUtilities.invokeLater(() -> { if (current() == null) chosen = null; }); // none: the next one shows at once
+                    });
+                }
+            });
+        }
+
+        private boolean sliding() { return slide != null && slide.isRunning() && pill != null; }
+
+        private Component current() {
+            for (Component c : getComponents())
+                if (c.isVisible() && c instanceof JComponent j && Boolean.TRUE.equals(j.getClientProperty("current"))) return c;
+            return null;
+        }
+
+        private void chose(Component to) {
+            if (to == chosen) return;
+            Rectangle from = sliding() ? pill : chosen != null && chosen.getParent() == this && chosen.isVisible() ? chosen.getBounds() : null;
+            chosen = to;
+            if (slide != null) slide.stop();
+            if (from == null || !isShowing()) { repaint(); return; }
+            slide = animate(slide, 180, p -> {
+                Rectangle b = to.getBounds();
+                pill = new Rectangle((int) Math.round(from.x + (b.x - from.x) * p), b.y, (int) Math.round(from.width + (b.width - from.width) * p), b.height);
+                repaint();
+            });
+        }
+
+        @Override protected void paintComponent(Graphics gr) {
+            if (rack()) return; // on the rack the tabs are a row of keys
+            Graphics2D g2 = (Graphics2D) gr.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(WELL);
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), getHeight(), getHeight());
+            Component now = current();
+            Rectangle r = now == null ? null : sliding() ? pill : now.getBounds(); // still: under the current tab, wherever the layout put it
+            if (r != null) {
+                g2.setColor(NAV_ON);
+                g2.fillRoundRect(r.x, r.y, r.width, r.height, r.height, r.height);
+            }
+            g2.dispose();
+        }
     }
 
     /**

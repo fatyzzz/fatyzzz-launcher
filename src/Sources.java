@@ -431,7 +431,7 @@ final class Sources {
         private int nextId;
         /** "Source list" (the user's sources) or "Recommended" (recommended ones to add), switched by the tabs above. */
         private final CardLayout views = new CardLayout();
-        private final JPanel viewCards = new JPanel(views);
+        private final Theme.Fade viewCards = new Theme.Fade(views);
         private final JButton activeTab = Theme.button(PatchbayLauncher.t("Active"), "nav");
         private final JButton foundTab = Theme.button(PatchbayLauncher.t("Source list"), "nav");
         private final JButton recommendedTab = Theme.button(PatchbayLauncher.t("Recommended"), "nav");
@@ -591,6 +591,7 @@ final class Sources {
         }
 
         private void showView(String which) {
+            if (view != null && !view.equals(which)) viewCards.fadeIn();
             view = which;
             activeTab.putClientProperty("current", which.equals("active"));
             foundTab.putClientProperty("current", which.equals("found"));
