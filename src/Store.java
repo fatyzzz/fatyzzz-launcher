@@ -170,6 +170,7 @@ final class Store extends JPanel {
         sortBox = new SortBox(kind + "StoreOrder", changed);
         categoryKey.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Category"));
         categoryKey.addActionListener(e -> categoryMenu());
+        categoryKey.setVisible(false); // until there are categories to choose from (themes have none)
         categoryKey.setHorizontalTextPosition(SwingConstants.LEFT);
         categoryKey.setIconTextGap(12);
         categoryKey.setIcon(new Icon() { // the drop-downs' chevron
