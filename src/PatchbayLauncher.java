@@ -1374,7 +1374,7 @@ public final class PatchbayLauncher {
         v.add(Box.createVerticalStrut(12));
         v.add(bundledRow);
         // which map Patchbay loads for the installed Bitwig, and a way to build one here from its jar
-        mapButton.setToolTipText(t("Builds a Patchbay map from your Bitwig's own bitwig.jar, checks the mods with it and keeps it in Patchbay's maps folder. Takes a few minutes and up to 3 GB of memory."));
+        mapButton.setToolTipText(t("Builds a Patchbay map from your Bitwig's own bitwig.jar, checks the mods with it and keeps it in Patchbay's maps folder. Takes about half a minute."));
         mapButton.setVisible(false);
         mapButton.addActionListener(e -> {
             String cur = currentVersion();
@@ -2229,7 +2229,7 @@ public final class PatchbayLauncher {
         String list = covered.size() <= 6 ? String.join(", ", covered) : String.join(", ", covered.subList(0, 5)) + " … " + covered.get(covered.size() - 1);
         String message = "<html><body style='width:420px'><p><b>Patchbay " + patchbay + t(" doesn't support your Bitwig ") + bitwig + ".</b></p><br>"
             + "<p>" + t("Supported Bitwig versions (") + Compat.platformName(Platform.suffix()) + "): " + list + "</p><br><p>"
-            + t("Without a map Patchbay won't start (it stops with \"exit code 1\"). The launcher can get a map made by automap: ours if we have one for your Bitwig, else it builds one here from your Bitwig in a few minutes. Every name a mod uses is checked and unsure ones are left out, so such a mod shows as unavailable instead of loading the wrong code.")
+            + t("Without a map Patchbay won't start (it stops with \"exit code 1\"). The launcher can get a map made by automap: ours if we have one for your Bitwig, else it builds one here from your Bitwig in about half a minute. Every name a mod uses is checked and unsure ones are left out, so such a mod shows as unavailable instead of loading the wrong code.")
             + "</p></body></html>";
         String cancel = t("Cancel"), anyway = t("Start anyway"), map = t("Get a map");
         String[] options = canMap ? new String[] { map, anyway, cancel } : new String[] { anyway, cancel };
@@ -2635,8 +2635,8 @@ public final class PatchbayLauncher {
                 src = Automap.sourcePack(root, new Compat.JarId("6.0.5", r3, "macos", "ee".repeat(32)));
                 check(src != null && src.getFileName().toString().equals("macos-6.1-map1"), "a jar older than every pack: the oldest above: " + src);
                 Path sums = root.resolve("SHA256SUMS");
-                Files.writeString(sums, "ab".repeat(32) + "  linux-6.1.8-auto1.zip\n" + "cd".repeat(32) + " *index-linux-6.1.7.bin.gz\n");
-                check(("cd".repeat(32)).equals(Automap.sumOf(sums, "index-linux-6.1.7.bin.gz")) && Automap.sumOf(sums, "linux-6.1.9-auto1.zip") == null, "SHA256SUMS lines read");
+                Files.writeString(sums, "ab".repeat(32) + "  linux-6.1.8-auto1_map.zip\n" + "cd".repeat(32) + " *linux-6.1.7-auto1_map.zip\n");
+                check(("cd".repeat(32)).equals(Automap.sumOf(sums, "linux-6.1.7-auto1_map.zip")) && Automap.sumOf(sums, "linux-6.1.9-auto1_map.zip") == null, "SHA256SUMS lines read");
             } finally {
                 try (Stream<Path> w = Files.walk(root)) { for (Path f : w.sorted(Comparator.reverseOrder()).toList()) Files.delete(f); }
             }

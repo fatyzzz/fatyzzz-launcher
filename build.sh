@@ -16,6 +16,10 @@ mkdir -p "$OUT/classes"
 
 echo "fatyzzz Launcher $VERSION"
 
+# automap (fatyzzz-tools/automap-rs, built with its cargo targets) goes next to launcher.jar in every package
+AUTOMAP=${AUTOMAP_TARGET:-../fatyzzz-tools/automap-rs/target}
+automap_bin() { [ -f "$AUTOMAP/$1" ] && echo "$AUTOMAP/$1" || { echo "  missing $AUTOMAP/$1 (build fatyzzz-tools/automap-rs first)" >&2; exit 1; }; }
+
 # 1. launcher.jar
 javac --release 21 -d "$OUT/classes" $(ls src/*.java | grep -v -e MacTitleBar.java -e MacStart.java)
 # the Mac title bar and MacStart (the Mac app's entry point on Java 22+, for its Dock icon) use Java's foreign function
@@ -41,6 +45,7 @@ APP="$OUT/mac/fatyzzz Launcher.app"
 mkdir -p "$OUT/mac"
 cp -R "macos/app/fatyzzz Launcher.app" "$OUT/mac/"
 cp "$OUT/launcher.jar" "$APP/Contents/Resources/launcher.jar"
+lipo -create "$(automap_bin release/automap)" "$(automap_bin x86_64-apple-darwin/release/automap)" -output "$APP/Contents/Resources/automap"
 chmod +x "$APP/Contents/MacOS/fatyzzz-launcher"
 (cd "$OUT/mac" && zip -qry -X "../fatyzzz-Launcher-$VERSION-macos.zip" "fatyzzz Launcher.app")
 echo "  fatyzzz-Launcher-$VERSION-macos.zip"
@@ -52,6 +57,8 @@ cp linux/fatyzzz-launcher linux/README.txt "$LIN/"
 cp res/icon-256.png "$LIN/fatyzzz-launcher.png"
 cp -R icon/linux/hicolor "$LIN/icons/"
 cp "$OUT/launcher.jar" "$LIN/app/launcher.jar"
+cp "$(automap_bin x86_64-unknown-linux-musl/release/automap)" "$LIN/app/automap"
+chmod 755 "$LIN/app/automap"
 chmod 755 "$LIN/fatyzzz-launcher"
 tar -C "$OUT/linux" --owner=0 --group=0 -czf "$OUT/fatyzzz-Launcher-$VERSION-linux.tar.gz" fatyzzz-Launcher 2>/dev/null \
   || tar -C "$OUT/linux" -czf "$OUT/fatyzzz-Launcher-$VERSION-linux.tar.gz" fatyzzz-Launcher
@@ -64,6 +71,7 @@ if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
   (cd windows && x86_64-w64-mingw32-windres resources.rc -O coff -o "../$OUT/win/resources.o")
   x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s windows/launcher.c "$OUT/win/resources.o" -o "$WIN/fatyzzz Launcher.exe"
   cp "$OUT/launcher.jar" "$WIN/app/launcher.jar"
+  cp "$(automap_bin x86_64-pc-windows-gnu/release/automap.exe)" "$WIN/app/automap.exe"
   cp windows/README.txt windows/PRZECZYTAJ.txt "$WIN/"
   (cd "$OUT/win" && zip -qr -X "../fatyzzz-Launcher-$VERSION-windows.zip" "fatyzzz Launcher")
   echo "  fatyzzz-Launcher-$VERSION-windows.zip"
