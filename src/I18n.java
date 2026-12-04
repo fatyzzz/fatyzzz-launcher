@@ -307,6 +307,26 @@ final class I18n {
         add("Getting a map for your Bitwig…", "Map für dein Bitwig wird besorgt…", "Obtention d'une map pour ton Bitwig…");
         add("Building the map: ", "Map wird erstellt: ", "Création de la map : ");
         add("Downloading the map…", "Map wird geladen…", "Téléchargement de la map…");
+        add("Downloading the map… ", "Map wird geladen… ", "Téléchargement de la map… ");
+        add("Without a map Patchbay won't start (it stops with \"exit code 1\"). The launcher can get a map made by automap: ours if we have one for your Bitwig, else it builds one here from your Bitwig in about half a minute. Every name a mod uses is checked and unsure ones are left out, so such a mod shows as unavailable instead of loading the wrong code.",
+            "Ohne Map startet Patchbay nicht (es endet mit „exit code 1“). Der Launcher kann eine mit automap erstellte Map besorgen: unsere, falls es eine für dein Bitwig gibt, sonst erstellt er sie hier aus deinem Bitwig in etwa einer halben Minute. Jeder Name, den ein Mod benutzt, wird geprüft, unsichere werden weggelassen: so ein Mod erscheint dann als nicht verfügbar, statt falschen Code zu laden.",
+            "Sans map, Patchbay ne démarre pas (il s'arrête avec « exit code 1 »). Le launcher peut obtenir une map faite par automap : la nôtre s'il en existe une pour ton Bitwig, sinon il la crée ici à partir de ton Bitwig en une demi-minute environ. Chaque nom utilisé par un mod est vérifié et les noms incertains sont laissés de côté : un tel mod apparaît alors indisponible au lieu de charger le mauvais code.");
+        add("Builds a Patchbay map from your Bitwig's own bitwig.jar, checks the mods with it and keeps it in Patchbay's maps folder. Takes about half a minute.",
+            "Erstellt eine Patchbay-Map aus dem bitwig.jar deines Bitwig, prüft die Mods damit und legt sie in Patchbays maps-Ordner. Dauert etwa eine halbe Minute.",
+            "Crée une map Patchbay à partir du bitwig.jar de ton Bitwig, vérifie les mods avec elle et la range dans le dossier maps de Patchbay. Prend une demi-minute environ.");
+        add("Checking the mods with your Bitwig…", "Mods werden mit deinem Bitwig geprüft…", "Vérification des mods avec ton Bitwig…");
+        add("Couldn't read Bitwig's bitwig.jar.", "Bitwigs bitwig.jar lässt sich nicht lesen.", "Impossible de lire le bitwig.jar de Bitwig.");
+        add("Patchbay has no map for ", "Patchbay hat keine Map für ", "Patchbay n'a pas de map pour ");
+        add(" to build from.", ", aus der sich eine erstellen ließe.", " à partir de laquelle en créer une.");
+        add("Building the map failed: ", "Erstellen der Map fehlgeschlagen: ", "Échec de la création de la map : ");
+        add("Patchbay wouldn't pick the new map for your Bitwig.", "Patchbay würde die neue Map für dein Bitwig nicht wählen.", "Patchbay ne choisirait pas la nouvelle map pour ton Bitwig.");
+        add("The automap program is missing from the launcher. Please reinstall the launcher.",
+            "Das Programm automap fehlt im Launcher. Bitte installiere den Launcher neu.", "Le programme automap manque dans le launcher. Réinstalle le launcher.");
+        add("The downloaded map is damaged (SHA-256 differs).", "Die geladene Map ist beschädigt (SHA-256 weicht ab).", "La map téléchargée est endommagée (SHA-256 différent).");
+        add("The map was built in {n} s.", "Die Map wurde in {n} s erstellt.", "La map a été créée en {n} s.");
+        add("These mods can't load with your Bitwig:", "Diese Mods können mit deinem Bitwig nicht laden:", "Ces mods ne peuvent pas se charger avec ton Bitwig :");
+        add("Starts Bitwig with the mods switched on, without Patchbay's window.", "Startet Bitwig mit den eingeschalteten Mods, ohne Patchbays Fenster.",
+            "Démarre Bitwig avec les mods activés, sans la fenêtre de Patchbay.");
         add("Cancel", "Abbrechen", "Annuler");
         // switching off and uninstalling mods and devices
         add("on", "an", "activé");
