@@ -127,6 +127,29 @@ final class Platform {
         return pb.directory(root.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log.toFile())).start();
     }
 
+    /**
+     * Only BML's preparation of these mods for the chosen Bitwig, as launch-bitwig runs it before starting Bitwig, so that
+     * the next start finds the prepared runtime up to date and reuses it. macOS and Linux.
+     */
+    static Process prepareMods(Path root, List<String> modIds, Path log) throws IOException {
+        Path list = root.resolve("state").resolve("launch-enabled-mods.txt");
+        Files.createDirectories(list.getParent());
+        Files.writeString(list, String.join("\n", modIds) + (modIds.isEmpty() ? "" : "\n"), StandardCharsets.UTF_8);
+        Path bitwig = chosenBitwig();
+        // launch-bitwig's own way to Bitwig's jar folder, so the cache key is the one the start computes
+        ProcessBuilder pb = new ProcessBuilder("/bin/sh", "-c",
+            "ROOT=$(CDPATH= cd -- \"$1\" && pwd); . \"$ROOT/loader/platform.sh\"; E=$(bml_real_path \"$(bml_bitwig_exe \"$2\")\"); "
+                + "exec sh \"$ROOT/loader/prepare-mod.sh\" \"$(bml_bitwig_bin \"$E\")\" \"$ROOT/mods\"",
+            "prepare", root.toString(), bitwig == null ? "" : bitwig.toString());
+        Map<String, String> env = pb.environment();
+        env.put("BML_MOD_SELECTION_ACTIVE", "1");
+        env.put("BML_ENABLED_MODS_FILE", list.toString());
+        env.put("BML_ENABLED_MOD_IDS", String.join(",", modIds));
+        env.put("BML_TRACE_ENABLED", "0");
+        env.put("BML_DEBUG_VERBOSE", "0");
+        return pb.directory(root.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log.toFile())).start();
+    }
+
     /** Bitwig on its own, no mods: the app itself. */
     static void startPlainBitwig() throws IOException {
         Path chosen = chosenBitwig();

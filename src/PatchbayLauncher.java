@@ -581,6 +581,43 @@ public final class PatchbayLauncher {
         pendingChanges += count;
         showPending();
         lookForBitwig();
+        prepareSoon();
+    }
+
+    // ---------- preparing ahead ----------
+
+    /** Held while a background preparation runs; a start takes it first, so two preparations never share the runtime. */
+    private final Object prepLock = new Object();
+    /** From the moment Start is pressed until BML's start script is done: no background preparation then. */
+    private volatile boolean launching;
+    private javax.swing.Timer prepTimer;
+
+    /**
+     * BML's first preparation after the mods or Bitwig change takes half a minute; done in the background a few seconds
+     * after the last change, Start then finds it ready. Not while Bitwig runs: it uses the prepared runtime.
+     */
+    void prepareSoon() {
+        if (Platform.WINDOWS) return; // shortcut: no prepare-only call for launch-bitwig.cmd yet, Windows prepares at Start
+        if (prepTimer == null) {
+            prepTimer = new javax.swing.Timer(3000, e -> prepareNow());
+            prepTimer.setRepeats(false);
+        }
+        prepTimer.restart();
+    }
+
+    private void prepareNow() {
+        String cur = currentVersion();
+        if (cur == null) return;
+        Path root = folderOf(cur);
+        new Thread(() -> {
+            synchronized (prepLock) {
+                if (launching || bitwigRunning() || patchbayRunning()) return;
+                try {
+                    Files.createDirectories(launchLog().getParent());
+                    Platform.prepareMods(root, switchedOnMods(root), launchLog().resolveSibling("prepare.log")).waitFor();
+                } catch (IOException | InterruptedException ignored) { /* Start prepares again and reports any problem */ }
+            }
+        }, "mods-prepare").start();
     }
 
     /** "Start Bitwig"; "Restart Bitwig" while it runs, with the changes it hasn't taken up yet. */
@@ -1585,6 +1622,7 @@ public final class PatchbayLauncher {
         String base = tab.split(":")[0]; // browse:devices opens Browse on Devices
         select(nav.containsKey(base) || List.of("settings", "guide", "mods", "devices", "themes").contains(base) ? tab : "patchbay");
         frame.setVisible(true);
+        prepareSoon(); // Bitwig may have been updated since the last preparation
         if (TALL_TITLE) {
             try { Class.forName("MacTitleBar").getDeclaredMethod("apply", String.class).invoke(null, frame.getTitle()); }
             catch (ReflectiveOperationException | LinkageError none) { /* the window buttons stay at the top */ }
@@ -2142,7 +2180,9 @@ public final class PatchbayLauncher {
      */
     private void launch(Path root, boolean quitFirst, List<String> ids, Runnable started) {
         setBusy(true, quitFirst ? t("Zamykanie Bitwiga…", "Quitting Bitwig…") : t("Uruchamianie Bitwiga…", "Starting Bitwig…"));
+        if (prepTimer != null) prepTimer.stop();
         new Thread(() -> {
+            synchronized (prepLock) { launching = true; } // waits for a background preparation to finish
             String problem = null;
             Process prep = null;
             try {
@@ -2153,7 +2193,7 @@ public final class PatchbayLauncher {
                     prep = Platform.startBitwig(root, ids, launchLog());
                 }
             } catch (IOException | InterruptedException ex) { problem = String.valueOf(ex.getMessage()); }
-            if (problem != null) { String failed = problem; SwingUtilities.invokeLater(() -> { setBusy(false, ""); error(failed); }); return; }
+            if (problem != null) { launching = false; String failed = problem; SwingUtilities.invokeLater(() -> { setBusy(false, ""); error(failed); }); return; }
             watchStart(root, ids, prep, started);
         }, "bitwig-start").start();
     }
@@ -2161,7 +2201,7 @@ public final class PatchbayLauncher {
     /** After a start, on its own thread: what BML refused, or which mod's exception closed Bitwig right away. */
     private void watchStart(Path root, List<String> ids, Process prep, Runnable started) {
         try {
-            prep.waitFor();
+            try { prep.waitFor(); } finally { launching = false; }
             String out = Files.exists(launchLog()) ? Files.readString(launchLog()) : "";
             Map<String, String> refused = Doctor.failures(out);
             if (prep.exitValue() != 0) {
