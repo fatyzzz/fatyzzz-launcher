@@ -767,7 +767,9 @@ final class Devices {
             Problem problem = problemOf(r);
             int state = r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED;
             return new Store.Card(it.name(), type, type.isEmpty() ? null : categories.colour(type), Categories.deviceIcon(type), authorOf(it),
-                problem != null ? problem.text() : Store.firstLine(it.description()), -1, state, it.repo() + "/" + it.previewPath(), () -> loadPreview(it));
+                problem != null ? problem.text() : it.description(), -1, state, it.repo() + "/" + it.previewPath(), () -> loadPreview(it), null,
+                (type.isEmpty() ? PatchbayLauncher.t("Device") : type) + " \u00b7 " + PatchbayLauncher.t("Built for") + " "
+                    + (it.build().isEmpty() ? PatchbayLauncher.t("all") : it.build().replace("Bitwig-", "Bitwig ")), "");
         }
 
         /** The side panel: the smart lists with their counts for the rows Author and Search let through, then the device types (by name). */

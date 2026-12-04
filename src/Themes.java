@@ -937,7 +937,7 @@ final class Themes {
             int state = r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED;
             String about = r.fault() != null ? r.fault() : r.active() ? PatchbayLauncher.t("In use") : placeOf(it);
             return new Store.Card(it.name(), "", null, "interface", it.isLocal() ? it.source() : authorOf(it), about, -1, state,
-                picture == null ? null : key(it) + "|" + it.preview(), picture);
+                picture == null ? null : key(it) + "|" + it.preview(), picture, null, PatchbayLauncher.t("Colour theme for Bitwig"), "");
         }
 
         private BufferedImage loadPreview(Item item) {

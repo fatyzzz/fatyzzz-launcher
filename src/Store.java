@@ -24,14 +24,38 @@ final class Store extends JPanel {
     /**
      * One card. tag: the category ("" for none) in tagColour; glyph: the icon in res/icons for the drawn tile;
      * downloads: below 0 when the source can't say; state: what the card's key does; picture: loaded in the
-     * background, once per pictureKey (null: the drawn tile).
+     * background, once per pictureKey (null: the drawn tile); notes: release notes or README text already in hand
+     * (null for none); made: a line made from what is known (kind, version, compatibility) for when nothing else
+     * says anything; updated: the latest release's ISO time, "" when unknown.
      */
     record Card(String name, String tag, Color tagColour, String glyph, String by, String about, long downloads, int state,
-                String pictureKey, Supplier<BufferedImage> picture) { }
+                String pictureKey, Supplier<BufferedImage> picture, String notes, String made, String updated) { }
     static final int NONE = 0, INSTALL = 1, INSTALLED = 2, UPDATE = 3;
     /** The narrowest a card gets before a column goes, and the gap between cards. */
     static final int MIN_W = 220, GAP = 14;
-    private static final int TEXT_H = 168, KEY_H = 26, BADGE = 36;
+    /** A card's text part without a description, and what two lines of description add. */
+    private static final int TEXT_H = 130, ABOUT_H = 40, KEY_H = 26, BADGE = 36;
+
+    /**
+     * What a card shows under its tag, never nothing: its description; else the first line of its notes; else its
+     * full name when the title had to be cut; else the line made from what is known.
+     */
+    static String aboutShown(String about, String notes, String name, boolean nameCut, String made) {
+        String a = firstLine(about), n = firstLine(notes);
+        return !a.isEmpty() ? a : !n.isEmpty() ? n : nameCut ? name : made == null ? "" : made;
+    }
+
+    /** How long ago an ISO time was, short: "today", "3 d", "2 w", "5 mo", "2 y"; "" when unknown or unreadable. */
+    static String ago(String iso, java.time.Instant now) {
+        if (iso == null || iso.isBlank()) return "";
+        long days;
+        try { days = java.time.Duration.between(java.time.Instant.parse(iso), now).toDays(); }
+        catch (java.time.format.DateTimeParseException e) { return ""; }
+        if (days < 1) return PatchbayLauncher.t("today");
+        String[] unit = days < 14 ? new String[] { "{n} d", String.valueOf(days) } : days < 60 ? new String[] { "{n} w", String.valueOf(days / 7) }
+            : days < 365 ? new String[] { "{n} mo", String.valueOf(days / 30) } : new String[] { "{n} y", String.valueOf(days / 365) };
+        return PatchbayLauncher.t(unit[0]).replace("{n}", unit[1]);
+    }
 
     /** How many cards fit side by side in this width. */
     static int columns(int width) { return Math.max(1, (width + GAP) / (MIN_W + GAP)); }
@@ -198,6 +222,8 @@ final class Store extends JPanel {
             // shortcut: every card's picture is asked for at once (2 at a time); fine for a few hundred items
             if (shown) for (int i = 0; i < g.count(); i++) g.pictures |= picture(cardOf.apply(g.rowOf(i))) != null;
         }
+        grid.again();
+        strip.again();
         grid.revalidate();
         strip.revalidate();
         revalidate();
@@ -366,11 +392,42 @@ final class Store extends JPanel {
         int cardW() { int c = cols(); return (width() - (c - 1) * GAP) / c; }
         /** The picture area's height: none unless a card here has a picture (themes' screenshots, devices' panels). */
         int pictureH() { return pictures ? Math.max(96, Math.min(170, cardW() * 9 / 20)) : 0; }
-        int cardH() { return pictureH() + TEXT_H; }
+        /** Where each line of cards starts (one more entry: the end), for the width and cards it was worked out for. */
+        private int[] tops = new int[] { 0 };
+        private int topsW = -1, topsN = -1;
+
+        /** Room for the name beside the badge. */
+        int titleRoom() { return cardW() - 28 - BADGE - 10; }
+
+        String about(Card c) { return aboutShown(c.about(), c.notes(), c.name(), getFontMetrics(Theme.medium(15f)).stringWidth(c.name()) > titleRoom(), c.made()); }
+
+        /** Each line as high as its tallest card: one with a description has room for it, a line without none. */
+        private int[] tops() {
+            int n = count(), c = cols();
+            if (topsW == width() && topsN == n) return tops;
+            int lines = (n + c - 1) / c, y = 0;
+            int[] out = new int[lines + 1];
+            for (int l = 0; l < lines; l++) {
+                out[l] = y;
+                boolean about = false;
+                for (int i = l * c; i < Math.min(n, l * c + c) && !about; i++) about = !about(cardOf.apply(rowOf(i))).isEmpty();
+                y += pictureH() + TEXT_H + (about ? ABOUT_H : 0) + GAP;
+            }
+            out[lines] = Math.max(0, y - GAP);
+            tops = out;
+            topsW = width();
+            topsN = n;
+            return out;
+        }
+
+        /** Work the lines out again (the cards changed). */
+        void again() { topsN = -1; }
 
         Rectangle bounds(int i) {
-            int c = cols(), w = cardW();
-            return new Rectangle((i % c) * (w + GAP), (i / c) * (cardH() + GAP), w, cardH());
+            int c = cols(), w = cardW(), l = i / c;
+            int[] t = tops();
+            if (l + 1 >= t.length) return new Rectangle();
+            return new Rectangle((i % c) * (w + GAP), t[l], w, t[l + 1] - t[l] - (l + 2 < t.length ? GAP : 0));
         }
 
         int at(Point p) {
@@ -379,8 +436,8 @@ final class Store extends JPanel {
         }
 
         @Override public Dimension getPreferredSize() {
-            int n = count(), lines = n == 0 ? 0 : (n + cols() - 1) / cols();
-            return new Dimension(width(), lines == 0 ? 0 : lines * cardH() + (lines - 1) * GAP);
+            int[] t = tops();
+            return new Dimension(width(), t[t.length - 1]);
         }
         @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
 
@@ -432,9 +489,10 @@ final class Store extends JPanel {
             if (i < 0) return null;
             Card c = cardOf.apply(rowOf(i));
             if (onKey(i, e.getPoint())) return keyOf(c);
-            String about = c.about().isEmpty() ? "" : "<br>" + esc(c.about());
+            String about = "<br>" + esc(about(c));
             String dl = c.downloads() >= 0 ? "<br>" + PatchbayLauncher.t("{n} downloads").replace("{n}", String.valueOf(c.downloads())) : "";
-            return "<html><body style='width:280px'><b>" + esc(c.name()) + "</b>" + about + dl + "</body></html>";
+            String when = ago(c.updated(), java.time.Instant.now()).isEmpty() ? "" : "<br>" + PatchbayLauncher.t("Released") + " " + esc(c.updated().substring(0, Math.min(10, c.updated().length())));
+            return "<html><body style='width:280px'><b>" + esc(c.name()) + "</b>" + about + dl + when + "</body></html>";
         }
 
         private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
@@ -451,6 +509,9 @@ final class Store extends JPanel {
         }
 
         @Override protected void paintComponent(Graphics g) {
+            int before = tops()[tops.length - 1];
+            again(); // a description may have come in since (the mods' infos load after the list)
+            if (tops()[tops.length - 1] != before) { revalidate(); getParent().repaint(); }
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -522,12 +583,15 @@ final class Store extends JPanel {
             y += c.tag().isEmpty() ? 16 : 18 + 20;
             g.setFont(Theme.text(12f));
             g.setColor(Theme.SOFT);
-            for (String line : wrap(c.about(), sm, room, 2)) { g.drawString(line, x, y); y += 16; }
+            for (String line : wrap(about(c), sm, room, 2)) { g.drawString(line, x, y); y += 16; }
             // the bottom line: downloads, and the key or Installed
             int keyY = b.y + b.height - 12 - KEY_H, mid = keyY + (KEY_H + sm.getAscent() - sm.getDescent()) / 2;
-            String dl = shortCount(c.downloads());
+            String dl = shortCount(c.downloads()), when = ago(c.updated(), java.time.Instant.now());
+            Rectangle kb = keyBounds(i, c);
+            int footEnd = kb != null ? kb.x - 8 : b.x + b.width - 14 - 110; // "Installed" and its check
+            g.setColor(Theme.MUTED);
+            int fx = x;
             if (!dl.isEmpty()) {
-                g.setColor(Theme.MUTED);
                 int cy = keyY + KEY_H / 2;
                 g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.drawLine(x + 5, cy - 6, x + 5, cy + 2); // an arrow down onto a line
@@ -535,6 +599,11 @@ final class Store extends JPanel {
                 g.drawLine(x + 9, cy - 2, x + 5, cy + 2);
                 g.drawLine(x + 1, cy + 6, x + 9, cy + 6);
                 g.drawString(dl, x + 16, mid);
+                fx = x + 16 + sm.stringWidth(dl);
+            }
+            if (!when.isEmpty()) {
+                String shown = (fx > x ? "  ·  " : "") + when;
+                if (fx + sm.stringWidth(shown) <= footEnd) g.drawString(shown, fx, mid);
             }
             Rectangle k = keyBounds(i, c);
             if (k != null) {

@@ -1763,11 +1763,17 @@ final class Mods {
             Categories.Category c = Categories.find(part);
             Info info = infos.get(r.id());
             Problem problem = problemOf(r);
-            String about = problem != null ? problem.text() : info != null && !Store.firstLine(info.description()).isEmpty() ? Store.firstLine(info.description())
-                : r.available() != null ? Store.firstLine(r.available().notes()) : "";
+            String about = problem != null ? problem.text() : info == null ? "" : info.description();
+            List<String> made = new ArrayList<>(List.of(PatchbayLauncher.t("{c} mod").replace("{c}", part)));
+            String version = r.available() != null ? r.available().version() : r.installed();
+            if (version != null && !version.isBlank()) made.add("v" + version);
+            Compat.Verdict v = verdict(r);
+            if (v.state() != Compat.State.UNKNOWN && bitwig() != null)
+                made.add(PatchbayLauncher.t(v.state() == Compat.State.UNAVAILABLE ? "not for your Bitwig {v}" : "works on your Bitwig {v}").replace("{v}", bitwig()));
             int state = hasUpdate(r) ? Store.UPDATE : r.installed() != null ? Store.INSTALLED : installable(r) ? Store.INSTALL : Store.NONE;
             return new Store.Card(withoutCategory(nameOf(r)), part, Categories.colour(part), c == null ? null : c.icon(), authorOrOwner(r), about,
-                r.available() == null ? -1 : r.available().downloads(), state, null, null);
+                r.available() == null ? -1 : r.available().downloads(), state, null, null, r.available() == null ? null : r.available().notes(),
+                String.join(" \u00b7 ", made), r.available() == null ? "" : r.available().published());
         }
 
         /** The side panel: the smart lists with their counts for the rows Author and Search let through, then the categories. */

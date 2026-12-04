@@ -2588,6 +2588,14 @@ public final class PatchbayLauncher {
                 && Store.columns(2 * Store.MIN_W + Store.GAP - 1) == 1 && Store.columns(1000) == 4, "the store grid has as many columns as cards fit");
             check(Categories.of("Piano Roll: Strum").equals("Piano Roll") && Categories.of("Browser: Hide").equals("Browser") && Categories.of("No Colon").equals("Other"),
                 "a store card's category tag is what stands before the colon in the name");
+            check(Store.aboutShown("Does a thing", "Notes", "Long Name", true, "Made").equals("Does a thing") && Store.aboutShown(" ", "\n## Fixes a bug\nmore", "Long Name", true, "Made").equals("Fixes a bug")
+                && Store.aboutShown(null, null, "Long Name", true, "Made").equals("Long Name") && Store.aboutShown("", "", "Short", false, "Made").equals("Made"),
+                "a card's text: description, else notes, else the full name when cut, else the made line");
+            java.time.Instant now = java.time.Instant.parse("2026-12-04T12:00:00Z");
+            check(Store.ago("2026-12-04T08:00:00Z", now).equals(t("today")) && Store.ago("2026-12-01T12:00:00Z", now).equals(t("{n} d").replace("{n}", "3"))
+                && Store.ago("2026-11-13T00:00:00Z", now).equals(t("{n} w").replace("{n}", "3")) && Store.ago("2026-06-04T00:00:00Z", now).equals(t("{n} mo").replace("{n}", "6"))
+                && Store.ago("2024-11-01T00:00:00Z", now).equals(t("{n} y").replace("{n}", "2")) && Store.ago("", now).isEmpty() && Store.ago("not a date", now).isEmpty(),
+                "a card's last release written short, unknown ones not at all");
             check(Store.firstLine("\n# Title\n\nMore").equals("Title") && Store.firstLine(null).isEmpty() && Store.initials("Piano Roll").equals("PR"),
                 "a card's description is the first line with something in it");
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
