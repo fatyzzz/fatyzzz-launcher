@@ -55,6 +55,8 @@ final class Rows {
         private Look look;
         private int role;
         private boolean selected, star, first, hover;
+        private JTable table;
+        private int row;
 
         Cells(IntFunction<Look> looks, IntPredicate starred, BooleanSupplier busy) {
             this.looks = looks;
@@ -63,6 +65,8 @@ final class Rows {
         }
 
         @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int r, int c) {
+            table = t;
+            row = r;
             look = looks.apply(r);
             role = starred == null ? c + 1 : c;
             first = c == 0;
@@ -101,7 +105,7 @@ final class Rows {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int w = getWidth(), h = getHeight();
-            g2.setColor(selected ? Theme.ACCENT_SEL : Theme.WELL);
+            g2.setColor(Theme.rowFill(table, row, selected));
             g2.fillRect(0, 0, w, h);
             if (selected && first) { g2.setColor(Theme.ACCENT); g2.fillRect(0, 0, 2, h); } // the selected row's accent edge
             boolean dim = look.dim();

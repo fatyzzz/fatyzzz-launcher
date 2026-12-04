@@ -1028,7 +1028,7 @@ final class Mods {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 int w = getWidth(), h = getHeight();
-                g2.setColor(selected ? Theme.ACCENT_SEL : Theme.WELL);
+                g2.setColor(Theme.rowFill(table, viewRow, selected));
                 g2.fillRect(0, 0, w, h);
                 boolean dim = unavailable(row);
                 switch (column) {

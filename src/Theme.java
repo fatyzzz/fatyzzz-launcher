@@ -79,6 +79,39 @@ public final class Theme {
             (int) Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t), (int) Math.round(a.getAlpha() + (b.getAlpha() - a.getAlpha()) * t));
     }
 
+    /** The row under the pointer and the one it just left, as their hover fades in and out (hoverRows). */
+    private static final class RowHover { int row = -1, left = -1; double in = 1; javax.swing.Timer fading; }
+
+    /** The table's rows light up under the pointer, fading in and out; their renderers paint rowFill. */
+    static void hoverRows(JTable t) {
+        RowHover h = new RowHover();
+        t.putClientProperty(RowHover.class, h);
+        java.awt.event.MouseAdapter m = new java.awt.event.MouseAdapter() {
+            @Override public void mouseMoved(java.awt.event.MouseEvent e) { to(t.rowAtPoint(e.getPoint())); }
+            @Override public void mouseExited(java.awt.event.MouseEvent e) { to(-1); }
+            private void to(int r) {
+                if (r == h.row) return;
+                h.left = h.row;
+                h.row = r;
+                h.fading = animate(h.fading, 140, p -> { h.in = p; paintRow(t, h.left); paintRow(t, h.row); });
+            }
+        };
+        t.addMouseMotionListener(m);
+        t.addMouseListener(m);
+    }
+
+    private static void paintRow(JTable t, int r) {
+        if (r >= 0 && r < t.getRowCount()) t.repaint(0, r * t.getRowHeight(), t.getWidth(), t.getRowHeight());
+    }
+
+    /** A row's background: the selection, or the well lit as far as its hover has faded in. */
+    static Color rowFill(JTable t, int r, boolean selected) {
+        if (selected) return ACCENT_SEL;
+        RowHover h = (RowHover) t.getClientProperty(RowHover.class);
+        double lit = h == null ? 0 : r == h.row ? h.in : r == h.left ? 1 - h.in : 0;
+        return blend(WELL, CONTROL, 0.6 * lit);
+    }
+
     /** A panel whose content can fade in (a page, a details card, after a switch); it paints as any panel otherwise. */
     static class Fade extends JPanel {
         private double shown = 1;
@@ -1744,6 +1777,7 @@ public final class Theme {
     // ---------- tables ----------
 
     static void styleTable(JTable table) {
+        hoverRows(table);
         table.setRowHeight(34);
         table.setShowVerticalLines(false);
         table.setShowHorizontalLines(true);
