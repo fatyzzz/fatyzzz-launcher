@@ -1216,7 +1216,7 @@ final class Mods {
             store.filters(authorBox, true);
             Store.askRecommended(this::refilter);
             JComponent list = Rows.listWith(table, store, problemRow, batchRow);
-            JComponent body = Theme.split(tools, Theme.row(8, selectLink, updateAllButton), SidePanel.beside(side, list), Theme.row(8, bitwigLabel, bitwigBox), refreshButton, details,
+            JComponent body = Theme.split(store.tools(tools), Theme.row(8, selectLink, updateAllButton), SidePanel.beside(side, list), Theme.row(8, bitwigLabel, bitwigBox), refreshButton, details,
                 status, null, null, leds);
             add(Theme.listPage(PatchbayLauncher.t("Mods"), null, null, body, null, null), BorderLayout.CENTER);
 

@@ -87,7 +87,7 @@ final class Store extends JPanel {
         SortBox(String settingsKey, Runnable changed) {
             key = settingsKey;
             for (String s : new String[] { "Date added", "Recently updated", "Popular", "Name A–Z" }) addItem(PatchbayLauncher.t(s));
-            setPreferredSize(new Dimension(170, 30));
+            setPreferredSize(new Dimension(160, 32));
             getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Sort by"));
             setToolTipText(PatchbayLauncher.t("Sort by"));
             addActionListener(e -> {
@@ -130,11 +130,37 @@ final class Store extends JPanel {
     /** The bar over the grid: Sort by, Category, Status and (mods) Works on my Bitwig; under it the filters in force as pills. */
     final SortBox sortBox;
     private final JButton categoryKey = Theme.button(" ", "secondary");
+    /** Status (Any, Not installed, Installed, Update available) as chosen in the Status key's menu. */
     private final JComboBox<String> statusBox = new JComboBox<>();
-    private final Theme.Switch worksKey;
-    private final JPanel worksPart, pills = new Lines(new Wrap(this)), pillsRow = new Lines(new BorderLayout());
+    private final JButton statusKey = Theme.button(" ", "secondary");
+    /** Works on my Bitwig, ticked in the Status menu (mods only). */
+    private boolean worksOn;
+    private final JPanel pills = new Lines(new Wrap(this)), pillsRow = new Lines(new BorderLayout());
     private Theme.AuthorBox authorBox;
     private List<String> pillsShown = List.of();
+    private final JPanel sortPart;
+    private boolean works, categories;
+
+    /**
+     * The list's toolbar (Author, Search, ...) with Browse's Sort by, Category, Status and Works on my Bitwig after it,
+     * in one row that wraps when the window is narrow; the store's parts show only in Browse.
+     */
+    JComponent tools(JComponent toolbar) {
+        JPanel row = new Lines(null);
+        row.setLayout(new Wrap(row, 100)); // the search field gives up to 100 px before the store's parts take a line of their own
+        for (JComponent c : new JComponent[] { toolbar, sortPart, categoryKey, statusKey }) row.add(c);
+        row.addComponentListener(new java.awt.event.ComponentAdapter() { // a new width can take another number of lines
+            @Override public void componentResized(java.awt.event.ComponentEvent e) { if (row.getPreferredSize().height != row.getHeight()) row.revalidate(); }
+        });
+        return row;
+    }
+
+    /** The store's parts of the toolbar show in Browse only (Category only where there are categories, Works for mods). */
+    private void showTools() {
+        sortPart.setVisible(shown);
+        statusKey.setVisible(shown);
+        categoryKey.setVisible(shown && categories);
+    }
     /** "mods", "devices" or "themes": the count's word and the keys the choices are kept under. */
     private final String kind;
     private final Grid grid, strip;
@@ -173,7 +199,7 @@ final class Store extends JPanel {
         categoryKey.setVisible(false); // until there are categories to choose from (themes have none)
         categoryKey.setHorizontalTextPosition(SwingConstants.LEFT);
         categoryKey.setIconTextGap(12);
-        categoryKey.setIcon(new Icon() { // the drop-downs' chevron
+        Icon chevron = new Icon() { // the drop-downs' chevron
             @Override public void paintIcon(Component c, Graphics g, int x, int y) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -184,34 +210,22 @@ final class Store extends JPanel {
             }
             @Override public int getIconWidth() { return 10; }
             @Override public int getIconHeight() { return 10; }
-        });
+        };
+        categoryKey.setIcon(chevron);
+        statusKey.setIcon(chevron);
+        statusKey.setHorizontalTextPosition(SwingConstants.LEFT);
+        statusKey.setIconTextGap(12);
+        statusKey.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Status"));
+        statusKey.addActionListener(e -> statusMenu());
+        statusKey.setVisible(false);
         for (String s : new String[] { "Any status", "Not installed", "Installed", "Update available" }) statusBox.addItem(PatchbayLauncher.t(s));
-        statusBox.setPreferredSize(new Dimension(160, 32));
-        statusBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Status"));
-        statusBox.setToolTipText(PatchbayLauncher.t("Status"));
         statusBox.addActionListener(e -> this.changed.run());
-        String works = PatchbayLauncher.t("Works on my Bitwig");
-        worksKey = new Theme.Switch(false, works, on -> this.changed.run());
-        JLabel worksWords = Theme.label(works, Theme.text(13f), Theme.SOFT);
-        worksWords.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        worksWords.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent e) { worksKey.doClick(); }
-        });
-        worksPart = part(worksKey, worksWords);
-        worksPart.setVisible(false);
-        JPanel controls = new Lines(new Wrap(this));
-        controls.add(part(Theme.label(PatchbayLauncher.t("Sort by"), Theme.text(13f), Theme.MUTED), sortBox));
-        controls.add(categoryKey);
-        controls.add(statusBox);
-        controls.add(worksPart);
-        pillsRow.setBorder(new EmptyBorder(10, 0, 0, 0));
+        sortPart = part(Theme.label(PatchbayLauncher.t("Sort by"), Theme.text(13f), Theme.MUTED), sortBox);
+        sortPart.setVisible(false);
+        pillsRow.setBorder(new EmptyBorder(0, 2, 14, 2));
         pillsRow.add(pills);
         pillsRow.setVisible(false);
-        JPanel bar = new Lines(new BorderLayout());
-        bar.setBorder(new EmptyBorder(0, 2, 14, 2));
-        bar.add(controls, BorderLayout.CENTER);
-        bar.add(pillsRow, BorderLayout.SOUTH);
-        add(bar, BorderLayout.NORTH);
+        add(pillsRow, BorderLayout.NORTH);
         JPanel content = new Content();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
         content.setOpaque(false);
@@ -264,6 +278,7 @@ final class Store extends JPanel {
     void browse(boolean on) {
         if (getParent() != null && getParent().getLayout() instanceof CardLayout views) views.show(getParent(), on ? "store" : "list");
         shown = on;
+        showTools();
         if (on) refresh();
     }
 
@@ -278,11 +293,12 @@ final class Store extends JPanel {
     /** Author (the toolbar's box) shows as a pill too; works: mods can say whether they run on this Bitwig (the switch shows). */
     void filters(Theme.AuthorBox author, boolean works) {
         authorBox = author;
-        worksPart.setVisible(works);
+        this.works = works;
+        showTools();
     }
 
     /** A sort or filter of Browse's is on (not Author or Search): the Recommended strip makes way. */
-    boolean filtered() { return !picked.isEmpty() || statusBox.getSelectedIndex() > 0 || worksKey.isSelected() && worksPart.isVisible(); }
+    boolean filtered() { return !picked.isEmpty() || statusBox.getSelectedIndex() > 0 || worksOn && works; }
 
     /** The ticked categories (none: all) let this row's tag through. */
     boolean accepts(String rowTag) { return picked.isEmpty() || picked.contains(rowTag); }
@@ -295,13 +311,14 @@ final class Store extends JPanel {
             case 3 -> state == UPDATE;
             default -> true;
         };
-        return status && (works || !worksKey.isSelected() || !worksPart.isVisible());
+        return status && (works || !worksOn || !this.works);
     }
 
     /** The chips over the grid: All, then these tags (in this order). Ticked tags that are gone are let go. */
     void tags(List<String> found) {
         picked.retainAll(found);
-        categoryKey.setVisible(found.size() > 1);
+        categories = found.size() > 1;
+        categoryKey.setVisible(shown && categories);
         if (found.equals(tags) && chips.getComponentCount() > 0) { showChips(); return; }
         tags = List.copyOf(found);
         chips.removeAll();
@@ -328,6 +345,32 @@ final class Store extends JPanel {
         else picked.remove(tag);
         showChips();
         changed.run();
+    }
+
+    private void works(boolean on) {
+        worksOn = on;
+        changed.run();
+    }
+
+    /** The Status key's menu: one of the states, and (mods) Works on my Bitwig. */
+    private void statusMenu() {
+        JPopupMenu m = new JPopupMenu();
+        for (int i = 0; i < statusBox.getItemCount(); i++) {
+            int at = i;
+            m.add(Theme.tick(statusBox.getItemAt(i), statusBox.getSelectedIndex() == i, on -> statusBox.setSelectedIndex(at)));
+        }
+        if (works) {
+            m.addSeparator();
+            m.add(Theme.tick(PatchbayLauncher.t("Works on my Bitwig"), worksOn, this::works));
+        }
+        m.show(statusKey, 0, statusKey.getHeight() + 4);
+    }
+
+    /** The Status key says what it lets through: the state, Works on my Bitwig, or both as a count. */
+    private void showStatusKey() {
+        boolean state = statusBox.getSelectedIndex() > 0, on = worksOn && works;
+        statusKey.setText(state && on ? PatchbayLauncher.t("Status") + " \u00b7 2" : state ? (String) statusBox.getSelectedItem()
+            : on ? PatchbayLauncher.t("Works on my Bitwig") : PatchbayLauncher.t("Status"));
     }
 
     /** The Category key's menu: a tick for each category, several at once. */
@@ -357,10 +400,11 @@ final class Store extends JPanel {
 
     /** The filters in force as pills that take themselves off, then Clear all; rebuilt only when they change. */
     private void showPills() {
+        showStatusKey();
         Map<String, Runnable> off = new LinkedHashMap<>();
         for (String t : picked) off.put(t, () -> pick(t, false));
         if (statusBox.getSelectedIndex() > 0) off.put((String) statusBox.getSelectedItem(), () -> statusBox.setSelectedIndex(0));
-        if (worksKey.isSelected() && worksPart.isVisible()) off.put(PatchbayLauncher.t("Works on my Bitwig"), worksKey::doClick);
+        if (worksOn && works) off.put(PatchbayLauncher.t("Works on my Bitwig"), () -> works(false));
         if (authorBox != null && authorBox.getSelectedIndex() > 0) off.put((String) authorBox.getSelectedItem(), () -> authorBox.setSelectedIndex(0));
         List<String> now = List.copyOf(off.keySet());
         if (now.equals(pillsShown)) return;
@@ -378,7 +422,7 @@ final class Store extends JPanel {
             clear.addActionListener(e -> {
                 picked.clear();
                 statusBox.setSelectedIndex(0); // each of these refilters; a few at once is still quick
-                if (worksKey.isSelected()) worksKey.doClick();
+                if (worksOn) works(false);
                 if (authorBox != null && authorBox.getSelectedIndex() > 0) authorBox.setSelectedIndex(0);
                 showChips();
                 changed.run();
@@ -500,16 +544,24 @@ final class Store extends JPanel {
         @Override public void layoutContainer(Container p) { place(p, true); }
         /** The component whose width the lines fit (null: the parent): the bar over the scroll pane is laid out before it has its own. */
         private final Component measure;
-        Wrap(Component measure) { this.measure = measure; }
+        Wrap(Component measure) { this(measure, 0); }
+        /** give: how much narrower than it would like the first part may get to keep the rest on its line. */
+        private final int give;
+        Wrap(Component measure, int give) { this.measure = measure; this.give = give; }
         private int place(Container p, boolean move) {
             Component m = measure != null ? measure : p.getParent();
-            int width = m != null && m.getWidth() > 0 ? m.getWidth() - 4 : 600, x = 0, y = 0, line = 0;
+            int width = m != null && m.getWidth() > 0 ? m.getWidth() - 4 : 600, x = 0, y = 0, line = 0, rest = 0;
+            Component first = null;
+            for (Component c : p.getComponents())
+                if (c.isVisible()) { if (first == null) first = c; else rest += H + c.getPreferredSize().width; }
             for (Component c : p.getComponents()) {
                 if (!c.isVisible()) continue;
                 Dimension d = c.getPreferredSize();
-                if (x > 0 && x + d.width > width) { x = 0; y += line + V; line = 0; }
-                if (move) c.setBounds(x, y, d.width, d.height);
-                x += d.width + H;
+                int w = Math.min(d.width, width); // a part wider than the row (the toolbar) gives way, its search field shrinks
+                if (c == first && w + rest > width && Math.max(d.width - give, c.getMinimumSize().width) + rest <= width) w = width - rest; // so the rest fits on its line
+                if (x > 0 && x + w > width) { x = 0; y += line + V; line = 0; }
+                if (move) c.setBounds(x, y, w, d.height);
+                x += w + H;
                 line = Math.max(line, d.height);
             }
             return y + line;

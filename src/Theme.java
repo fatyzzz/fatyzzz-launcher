@@ -122,15 +122,15 @@ public final class Theme {
             BADGE = new Color(0xFF453A); UPDATE = new Color(0xFF5F1F);
             CONTROL = new Color(0x242424); CONTROL_HOVER = new Color(0x2E2E2E); EDGE = new Color(0x0A0A0A); NAV_ON = new Color(0x242424);
         } else {
-            // the same roles and steps as dark, on soft neutral greys: the window base darkest, panels lighter, keys lightest
-            TITLE = new Color(0xCFCFCC); FRAME = new Color(0xE4E4E1); HEAD = new Color(0xEBEBE8);
-            WELL = new Color(0xDCDCD9); LINE = new Color(0xB7B7B3); HAIR = new Color(0xD0D0CD);
-            TEXT = new Color(0x1E1E1E); STRONG = new Color(0x0C0C0C); SOFT = new Color(0x363636); MUTED = new Color(0x555553); DIM = new Color(0x9A9A97);
-            FAULT = new Color(0xD4352B); FAULT_TEXT = new Color(0xAF2419); DANGER_HOVER = new Color(0xF2D3CF); DISABLED = new Color(0xDADAD7);
-            ACCENT = new Color(0xFF5F1F); ACCENT_INK = new Color(0x101010); ACCENT_SEL = new Color(0xF5CDB8); ACCENT_SOFT = new Color(0xA83C08);
-            START = new Color(0xFF5F1F); START_INK = new Color(0x101010);
-            BADGE = new Color(0xE5372E); UPDATE = new Color(0xB8430A);
-            CONTROL = new Color(0xF4F4F2); CONTROL_HOVER = new Color(0xFBFBF9); EDGE = new Color(0xBDBDB9); NAV_ON = new Color(0xF4F4F2);
+            // Bitwig's own light theme: cool blue-greys, white keys and fields, the canvas deepest, Bitwig's orange and its blue selection
+            TITLE = new Color(0xF3F8FC); FRAME = new Color(0xEDF5FA); HEAD = new Color(0xF4F9FD);
+            WELL = new Color(0xDBE4EC); LINE = new Color(0xAEB8C5); HAIR = new Color(0xCAD4DF);
+            TEXT = new Color(0x3E4547); STRONG = new Color(0x262B2D); SOFT = new Color(0x4D5557); MUTED = new Color(0x5C6567); DIM = new Color(0xAEB8C5);
+            FAULT = new Color(0xEE3224); FAULT_TEXT = new Color(0xC0261B); DANGER_HOVER = new Color(0xFBE1DE); DISABLED = new Color(0xE3EAF0);
+            ACCENT = new Color(0xF15A25); ACCENT_INK = new Color(0x101010); ACCENT_SEL = new Color(0xBCE2F3); ACCENT_SOFT = new Color(0xB2410E);
+            START = new Color(0xF15A25); START_INK = new Color(0x101010);
+            BADGE = new Color(0xEE3224); UPDATE = new Color(0xB2410E);
+            CONTROL = new Color(0xFFFFFF); CONTROL_HOVER = new Color(0xE4ECF3); EDGE = new Color(0xCAD4DF); NAV_ON = new Color(0xFFFFFF);
         }
     }
 
@@ -342,7 +342,9 @@ public final class Theme {
             "ComboBox.selectionForeground", "Table.selectionForeground", "List.foreground", "List.selectionForeground", "ToolTip.foreground", "EditorPane.foreground");
         put(d, ACCENT_SEL, "Table.selectionBackground", "ComboBox.selectionBackground", "List.selectionBackground", "TextField.selectionBackground", "PasswordField.selectionBackground");
         put(d, CONTROL, "ComboBox.background", "ComboBox.buttonBackground", "List.background", "ToolTip.background");
-        put(d, TITLE, "TextField.background", "TextField.inactiveBackground", "PasswordField.background", "PasswordField.inactiveBackground");
+        put(d, light ? CONTROL : TITLE, "TextField.background", "TextField.inactiveBackground", "PasswordField.background", "PasswordField.inactiveBackground");
+        d.put("TextFieldUI", FieldUI.class.getName());
+        d.put("PasswordFieldUI", SecretUI.class.getName());
         put(d, MUTED, "Label.disabledForeground", "ComboBox.disabledForeground", "TextField.inactiveForeground");
         put(d, HAIR, "Table.gridColor", "SplitPane.dividerFocusColor", "Separator.foreground");
         put(d, ACCENT, "ProgressBar.foreground", "ProgressBar.selectionBackground");
@@ -721,6 +723,29 @@ public final class Theme {
     }
 
     /** A line around a component with rounded corners. */
+    /** Text fields fill only inside their round border (Round), so no square corners show around them. */
+    public static final class FieldUI extends javax.swing.plaf.basic.BasicTextFieldUI {
+        public static javax.swing.plaf.ComponentUI createUI(JComponent c) { return new FieldUI(); }
+        @Override public void installUI(JComponent c) { super.installUI(c); c.setOpaque(false); }
+        @Override public void update(Graphics g, JComponent c) { fillRound(g, c); paint(g, c); }
+    }
+
+    /** FieldUI for password fields. */
+    public static final class SecretUI extends javax.swing.plaf.basic.BasicPasswordFieldUI {
+        public static javax.swing.plaf.ComponentUI createUI(JComponent c) { return new SecretUI(); }
+        @Override public void installUI(JComponent c) { super.installUI(c); c.setOpaque(false); }
+        @Override public void update(Graphics g, JComponent c) { fillRound(g, c); paint(g, c); }
+    }
+
+    private static void fillRound(Graphics g, JComponent c) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(c.getBackground());
+        int arc = Math.min(c.getHeight(), 28);
+        g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), arc, arc);
+        g2.dispose();
+    }
+
     static final class Round extends AbstractBorder {
         private final int radius;
         private final Color color;
@@ -1341,8 +1366,8 @@ public final class Theme {
     }
 
     /**
-     * A row of tools over a list: like row, but when the list is narrow the last part (the search field) gives
-     * up width down to 60 px and the parts between the first and the last up to 10 px each. The list beside it is never narrower than this row at its smallest (see split).
+     * A row of tools over a list: like row, but when the list is narrow the search field gives
+     * up width down to 60 px and the parts after the first up to 10 px each. The list beside it is never narrower than this row at its smallest (see split).
      * Call it once the parts have their sizes.
      */
     static JPanel toolbar(int gap, JComponent... parts) {
@@ -1354,7 +1379,7 @@ public final class Theme {
             c.setAlignmentY(Component.CENTER_ALIGNMENT);
             Dimension pref = c.getPreferredSize();
             c.setMaximumSize(pref);
-            int least = i == parts.length - 1 ? 60 : i == 0 ? pref.width : pref.width - 10; // search down to 60, the lists between a little
+            int least = c instanceof JTextField ? 60 : i == 0 ? pref.width : pref.width - 10; // search down to 60, the lists a little
             c.setMinimumSize(new Dimension(Math.min(pref.width, least), pref.height));
             if (i > 0) { // the gap before a part goes with it when it hides (Browse's sort box, My gear's Add keys)
                 Component strut = Box.createHorizontalStrut(gap);
@@ -1433,7 +1458,10 @@ public final class Theme {
      */
     static JSplitPane split(JComponent tools, JComponent atListEdge, JComponent list, JComponent besideRefresh, JComponent atEdge, JComponent details,
             JComponent status, JComponent listActions, JComponent detailsActions, JComponent listKeys) {
-        JPanel overList = new JPanel(new BorderLayout(8, 0));
+        int[] tall = { 0 };
+        JPanel overList = new JPanel(new BorderLayout(8, 0)) { // the tools may wrap onto more lines in a narrow window
+            @Override public Dimension getPreferredSize() { Dimension d = super.getPreferredSize(); return new Dimension(d.width, Math.max(d.height, tall[0])); }
+        };
         overList.setOpaque(false);
         overList.add(tools, BorderLayout.CENTER); // takes what Tick all leaves; a toolbar's search field gives way
         overList.add(atListEdge, BorderLayout.EAST);
@@ -1451,9 +1479,8 @@ public final class Theme {
         if (besideRefresh != null) overDetails.add(besideRefresh, BorderLayout.WEST);
         overDetails.add(atEdge, BorderLayout.EAST);
         // both rows are as tall as the taller one, so the list and the details start on one line
-        int tall = Math.max(overList.getPreferredSize().height, overDetails.getPreferredSize().height);
-        overList.setPreferredSize(new Dimension(overList.getPreferredSize().width, tall));
-        overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall));
+        tall[0] = Math.max(overList.getPreferredSize().height, overDetails.getPreferredSize().height);
+        overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall[0]));
         // the details are never narrower than the keys under them (their words change: counts, language), so none is cut off
         JPanel right = new JPanel(new BorderLayout(0, 10)) {
             @Override public Dimension getMinimumSize() {
@@ -1485,8 +1512,8 @@ public final class Theme {
         ((BorderLayout) right.getLayout()).setVgap(0);
         overList.setBorder(new EmptyBorder(0, 0, 10, 0));
         overDetails.setBorder(new EmptyBorder(0, 0, 10, 0));
-        overList.setPreferredSize(new Dimension(overList.getPreferredSize().width, tall + 10));
-        overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall + 10));
+        tall[0] += 10;
+        overDetails.setPreferredSize(new Dimension(overDetails.getPreferredSize().width, tall[0]));
         left.add(under[0], BorderLayout.SOUTH);
         right.add(under[1], BorderLayout.SOUTH);
         return split(left, right);

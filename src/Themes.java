@@ -621,7 +621,7 @@ final class Themes {
             store = new Store("themes", table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
             store.filters(authorBox, false);
             Store.askRecommended(this::refilter);
-            JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, store, problemRow, batchRow)),
+            JComponent body = Rows.page(store.tools(tools), Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, store, problemRow, batchRow)),
                 refreshButton, details, status, leds);
             add(Theme.listPage(PatchbayLauncher.t("Themes"), subtitle, null, body, null, null), BorderLayout.CENTER);
 
