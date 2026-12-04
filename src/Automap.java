@@ -260,7 +260,7 @@ final class Automap {
         Map<String, String> yid = identify(yJar);
         AutomapModel b = AutomapModel.fromJar(yJar, yKey);
         log.accept("Matching " + xKey + " with " + yKey + "…");
-        AutomapMatcher m = new AutomapMatcher(a, b, s -> { }).run(8);
+        AutomapMatcher m = new AutomapMatcher(a, b, s -> { }).run(12);
         log.accept(String.format(java.util.Locale.ROOT, "Matched %d/%d classes, %d members", m.cm.size(), a.classes.size(), m.mm.size()));
         String id = yKey + "-auto1";
         Path dir = outRoot.resolve(id);
