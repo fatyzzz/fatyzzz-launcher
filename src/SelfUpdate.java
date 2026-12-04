@@ -57,13 +57,22 @@ final class SelfUpdate {
         for (int i = 0; i < lines.length; i++) if (lines[i].toLowerCase(Locale.ROOT).startsWith("## what's new")) { from = i + 1; break; }
         for (int i = from; i < lines.length; i++) if (from > 0 && lines[i].startsWith("## ")) { to = i; break; }
         StringBuilder html = new StringBuilder();
-        boolean list = false;
+        boolean list = false, table = false;
         for (int i = from; i < to; i++) {
             String line = lines[i].strip();
             boolean item = line.startsWith("- ") || line.startsWith("* ");
+            boolean row = line.startsWith("|") && line.endsWith("|") && line.length() > 1;
             if (list && !item) { html.append("</ul>"); list = false; }
+            if (table && !row) { html.append("</table>"); table = false; }
             if (line.isEmpty()) continue;
-            if (item) {
+            if (row) { // a Markdown table: its header line bold, the |---| line dropped
+                if (line.matches("[|:\\-\\s]+")) continue;
+                html.append(table ? "<tr>" : "<table cellpadding='2'><tr>");
+                for (String cell : line.substring(1, line.length() - 1).split("\\|"))
+                    html.append(table ? "<td>" : "<td><b>").append(inline(cell.strip())).append(table ? "</td>" : "</b></td>");
+                html.append("</tr>");
+                table = true;
+            } else if (item) {
                 if (!list) { html.append("<ul style='margin-left:16px'>"); list = true; }
                 html.append("<li>").append(inline(line.substring(2))).append("</li>");
             } else if (line.startsWith(">")) {
@@ -75,6 +84,7 @@ final class SelfUpdate {
             }
         }
         if (list) html.append("</ul>");
+        if (table) html.append("</table>");
         return html.toString();
     }
 

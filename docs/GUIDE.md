@@ -1,6 +1,6 @@
 # Patchbay Launcher guide
 
-The same guide is in the launcher (Guide button on the bottom bar), in English.
+The same guide is in the launcher (the book icon on the top bar), in English.
 
 Patchbay Launcher installs and starts Patchbay (BML) and gets mods, devices and themes for Bitwig Studio, with no Terminal. It sorts the lists into categories and favourites, lets you switch things off and uninstall them, adds new Sources and warns about mods their authors removed or withdrew.
 
@@ -30,7 +30,6 @@ In Mods you choose, install, update, switch off and uninstall mods for Patchbay.
 - **Favourites:** click the star beside a mod. Favourites are in the settings backup.
 - **Category:** comes from the mod's name ("Category: Name"). A mod without a category from the list goes under Other.
 - **Show:** All, Compatible, Installed, Updates, Incompatible, Removed from repo and Not in sources. To get rid of all mods not in sources at once: Show → Not in sources, "Tick all", then "Uninstall".
-- **ON and OFF** (keys with a lamp on the bottom bar, next to the connection lamp): ON shows only the switched-on mods, OFF only the switched-off ones, both together every installed mod, neither shows everything. They work together with Show, Author and search, and the launcher remembers your choice. They are in My gear only; Browse always shows everything. A pressed key lights its lamp orange. A switched-on mod has an orange dot in the list, a switched-off one an empty ring.
 - **Author:** shows only one author's mods, as the author signed the mod (`mod.json`). When a mod doesn't say, the author is the GitHub account its source belongs to. The launcher remembers your choice.
 - **Install:** tick mods and click "Install ticked". "Tick all" ticks the mods to install or update. When the list has nothing to install (e.g. Show → Not in sources or Removed from repo), it ticks all installed ones, except mods from Patchbay. Ticks stay when you change the category, Show or Search, so you can pick mods from several categories and install them together.
 - **Switch off / Switch on:** the mod stays on disk, Patchbay doesn't load it. Tick one or more and use the button under the list.
@@ -109,7 +108,7 @@ GitHub allows 60 requests an hour from one address. When they run out, the launc
 
 - **The launcher's page:** click "Patchbay Launcher" at the top left. You see your version, "What's new" and the system information. When a new version is out, "Update" is there, and "New version" beside the version number in the top bar.
 - **System information:** the versions of the launcher, the system, Java, Bitwig, Patchbay and the list of mods, with no paths or personal data. "Copy" puts it on the clipboard.
-- **Report a problem** (bottom bar): opens a new issue on GitHub with the system information filled in. Add what happened and what should have happened.
+- **Report a problem** (the ? menu on the top bar): opens a new issue on GitHub with the system information filled in. Add what happened and what should have happened.
 - **Bitwig warning:** before "Start Patchbay" the launcher checks that Patchbay supports your Bitwig. If not, it shows the supported versions and asks: Cancel or Start anyway.
 - **Window:** the first time it fits the screen, then it opens where and as big as it was when you closed it.
 - **Connection lamp** (under the list in Mods, Devices, Themes and Sources): **Online** (orange), GitHub answers; **Offline** (grey), no internet, the launcher shows the lists it kept; **GitHub limit** (red), GitHub holds requests back (60 an hour), the tooltip says when they come back. A click checks the connection at once and doesn't use up the limit.

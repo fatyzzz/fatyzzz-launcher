@@ -43,10 +43,10 @@ Windows Security (Defender) may wrongly flag the launcher or Patchbay: neither i
 - **Themes:** `.bte` colour themes for Patchbay's **Framework: Themes**, with a preview, installed into the active Patchbay's `components/` folder. "Use this theme" picks it in Patchbay's settings (Patchbay must be closed); restart Bitwig from Patchbay to see it.
 - **Sources:** built-in and your own GitHub repositories for Patchbay, mods, devices and themes; switch them on and off, add, edit, remove. **Source list** finds repositories by topic (`patchbay-mod`, `patchbay-devices`, `patchbay-themes`), **Recommended** shows the list in [arius77R/bitwig-mods-list](https://github.com/arius77R/bitwig-mods-list).
 - **Updates itself:** shows when a new Patchbay Launcher release is out and installs it with one click (from 0.9.3 on).
-- **Connection lamp and progress:** a lamp on the bottom bar shows whether GitHub answers, is offline or holds requests back (with the time they come back); a thin line under it shows loading and how far an install got.
-- **Look:** a dark graphite look with one orange accent, and a light one (sun and moon on the bottom bar).
+- **Connection and progress:** the status line under the list shows whether GitHub answers, is offline or holds requests back (with the time they come back); a thin line under it shows loading and how far an install got.
+- **Look:** a dark graphite look with one orange accent, and a light one (Settings → Appearance).
 - **Languages:** English, Deutsch, Français. Other system languages use English.
-- **Guide:** a Guide button on the bottom bar opens the guide in the app, offline. Read it here too: [Guide](docs/GUIDE.md).
+- **Guide:** the book icon on the top bar opens the guide in the app, offline. Read it here too: [Guide](docs/GUIDE.md).
 
 | Patchbay | Devices |
 |---|---|

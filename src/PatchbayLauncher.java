@@ -553,14 +553,28 @@ public final class PatchbayLauncher {
     private final JButton restoreButton = Theme.button(t("Restore Patchbay's mods"), "secondary");
     private final JButton startButton = Theme.button(t("Start Bitwig"), "start");
     /** Beside Start Bitwig: Patchbay's own window, and Bitwig without mods. */
-    private final JButton startMore = Theme.button("\u25BE", "start");
+    private final JButton startMore = Theme.button("", "start");
+    { // a drawn chevron: Lato has no \u25BE, it showed as an empty box
+        startMore.setIcon(new Icon() {
+            @Override public int getIconWidth() { return 10; }
+            @Override public int getIconHeight() { return 6; }
+            @Override public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(c.getForeground());
+                g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawPolyline(new int[] { x + 1, x + 5, x + 9 }, new int[] { y + 1, y + 5, y + 1 }, 3);
+                g2.dispose();
+            }
+        });
+    }
     private final JProgressBar bar = new JProgressBar(0, 1000);
     private final JLabel statusLabel = Theme.label(" ", Theme.text(13f), Theme.MUTED);
     private final JComboBox<String> languageBox = new JComboBox<>();
     private final JButton dockButton = Theme.button(Platform.pinLabel(), "secondary");
     /** Opens the launcher's settings; the gear at the right of the title bar. */
-    private final JButton settingsButton = Theme.button(t("Settings"), "secondary");
-    private final JButton guideButton = Theme.button(t("Guide"), "secondary");
+    private final JButton settingsButton = Theme.button(t("Settings"), "nav");
+    private final JButton guideButton = Theme.button(t("Guide"), "nav");
     private final CardLayout cards = new CardLayout();
     private final JPanel content = new JPanel(cards);
     private final Map<String, JButton> nav = new LinkedHashMap<>();
@@ -788,12 +802,24 @@ public final class PatchbayLauncher {
         return l;
     }
 
+    /** A side of the top bar, as wide as the other side, so the tabs stay in the window's middle whatever the sides hold. */
+    private static final class Side extends JPanel {
+        Side other;
+        Side() { super(new GridBagLayout()); }
+        private Dimension own() { return super.getPreferredSize(); }
+        @Override public Dimension getPreferredSize() {
+            Dimension d = own();
+            if (other != null) d.width = Math.max(d.width, other.own().width);
+            return d;
+        }
+    }
+
     /** The bar across the top: the name, the sections as tabs, the active Patchbay and the button that starts it. */
     private JComponent topBar() {
         JPanel bar = new JPanel(new BorderLayout(16, 0));
         bar.setBackground(Theme.TITLE);
-        // on a Mac the bar is as tall as the system's title bar, so its keys sit level with the three window buttons
-        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), TALL_TITLE ? new EmptyBorder(8, 88, 7, 14) : new EmptyBorder(Platform.MAC ? 0 : 8, Platform.MAC ? 84 : 14, Platform.MAC ? 1 : 8, 10)));
+        // on a Mac the bar is as tall as the system's title bar (52 pt with the toolbar), so its keys sit level with the three window buttons (their middle 26 pt down)
+        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIR), TALL_TITLE ? new EmptyBorder(9, 88, 8, 14) : new EmptyBorder(Platform.MAC ? 0 : 8, Platform.MAC ? 84 : 14, Platform.MAC ? 1 : 8, 10)));
         if (Platform.MAC) { // the bar is the window's title bar: the system's three buttons sit at its left, and it moves the window
             java.awt.event.MouseAdapter move = new java.awt.event.MouseAdapter() {
                 private Point from;
@@ -813,7 +839,7 @@ public final class PatchbayLauncher {
         }
 
         // no logo or name here (the window and the Dock say it); only "New version" while a newer launcher is out
-        JPanel brand = new JPanel(new GridBagLayout());
+        Side brand = new Side();
         brand.setOpaque(false);
         brand.add(launcherLink);
         bar.add(brand, BorderLayout.WEST);
@@ -834,8 +860,10 @@ public final class PatchbayLauncher {
         bar.add(middle, BorderLayout.CENTER);
 
         startButton.putClientProperty("compact", !TALL_TITLE);
-        JPanel right = new JPanel(new GridBagLayout());
+        Side right = new Side();
         right.setOpaque(false);
+        brand.other = right;
+        right.other = brand;
         for (JButton b : toolKeys()) right.add(b, gap(2));
         right.add(new JSeparator(SwingConstants.VERTICAL) {
             @Override public Dimension getPreferredSize() { return new Dimension(1, 16); }
@@ -849,17 +877,6 @@ public final class PatchbayLauncher {
         startMore.addActionListener(e -> startMenu().show(startMore, startMore.getWidth() - startMenu().getPreferredSize().width, startMore.getHeight() + 4));
         right.add(startMore, gapLeft(2));
         bar.add(right, BorderLayout.EAST);
-        // the left and right sides as wide as each other, so the tabs stay in the window's middle
-        bar.addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override public void componentResized(java.awt.event.ComponentEvent e) {
-                brand.setPreferredSize(null);
-                right.setPreferredSize(null);
-                int w = Math.max(brand.getPreferredSize().width, right.getPreferredSize().width);
-                brand.setPreferredSize(new Dimension(w, brand.getPreferredSize().height));
-                right.setPreferredSize(new Dimension(w, right.getPreferredSize().height));
-                bar.revalidate();
-            }
-        });
         return bar;
     }
 
@@ -1290,13 +1307,12 @@ public final class PatchbayLauncher {
     }
 
     private final Count patchbayCount = new Count();
-    /** Under the version picker: what the picked Patchbay version brings, from its release on GitHub. */
-    /** "What's new" of the picked version, in its own frame under the fixed versions part; only it scrolls. */
+    /** "What's new" of the picked Patchbay version, from its release on GitHub, in its own card under the picker (the Settings part scrolls). */
     private final JPanel releaseNotes = new Theme.Column();
     private final JLabel notesHead = Theme.label(" ", Theme.bold(13f), Theme.TEXT);
-    private final JScrollPane notesScroll = new JScrollPane(releaseNotes, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-    private final JPanel notesCard = section(notesHead, null, notesScroll);
+    private final JPanel notesCard = section(notesHead, null, releaseNotes);
     private String notesShown;
+    private final Map<String, String> notesByTag = new HashMap<>(); // a release's description by tag, fetched once (null: none)
     private final JLabel carryLabel = Theme.label(" ", Theme.text(13f), Theme.MUTED);
 
     /** Settings, first part: the Patchbay (BML) version to use, with its install and restore keys. */
@@ -1345,6 +1361,10 @@ public final class PatchbayLauncher {
         installedLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         col.add(Box.createVerticalStrut(10));
         col.add(installedLabel);
+        notesCard.setVisible(false);
+        notesCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+        col.add(Box.createVerticalStrut(12));
+        col.add(notesCard);
         return col;
     }
 
@@ -1706,6 +1726,37 @@ public final class PatchbayLauncher {
         else if (sel.equals(cur)) installButton.setText(t("Installed"));
         else if (compareVersions(sel, cur) > 0) installButton.setText(t("Update"));
         else installButton.setText(t("Switch to this version"));
+        showReleaseNotes(sel);
+    }
+
+    /** The picked version's "What's new" under the picker; nothing when its release says nothing. */
+    private void showReleaseNotes(String version) {
+        if (java.util.Objects.equals(version, notesShown)) return;
+        notesShown = version;
+        releaseNotes.removeAll();
+        Release r = releases.stream().filter(x -> x.version().equals(version)).findFirst().orElse(null);
+        String body = r == null ? null : r.notes() != null ? r.notes() : notesByTag.get(r.tag());
+        if (r != null && body == null && !notesByTag.containsKey(r.tag())) { // the release pages have no description: one API question for it
+            String repo = Sources.patchbay().repo(), tag = r.tag();
+            new Thread(() -> {
+                String got = null;
+                try { got = Mods.Json.text(Mods.Json.object(Mods.Json.parse(httpText("https://api.github.com/repos/" + repo + "/releases/tags/" + tag))), "body"); }
+                catch (IOException | RuntimeException none) { /* no notes this time */ }
+                String text = got;
+                SwingUtilities.invokeLater(() -> {
+                    notesByTag.put(tag, text);
+                    if (java.util.Objects.equals(version, notesShown)) { notesShown = null; showReleaseNotes(version); }
+                });
+            }, "patchbay-notes").start();
+        }
+        JComponent notes = body == null ? null : Theme.releaseNotes(body);
+        if (notes != null) {
+            notesHead.setText(t("What's new in ") + version);
+            releaseNotes.add(notes);
+        }
+        notesCard.setVisible(notes != null);
+        notesCard.revalidate();
+        notesCard.repaint();
     }
 
     private void setBusy(boolean b, String status) {
@@ -2435,6 +2486,7 @@ public final class PatchbayLauncher {
             check(javax.swing.text.DefaultEditorKit.copyAction.equals(im.get(KeyStroke.getKeyStroke('C', cmd))), "Cmd+C copies");
             check(javax.swing.text.DefaultEditorKit.selectAllAction.equals(im.get(KeyStroke.getKeyStroke('A', cmd))), "Cmd+A selects all");
             check("polarity/bitwig-mods".equals(Sources.normalizeRepo("https://github.com/polarity/bitwig-mods")), "a pasted github.com link becomes owner/name");
+            check("<table cellpadding='2'><tr><td><b>A</b></td><td><b>B</b></td></tr><tr><td>1</td><td>2</td></tr></table>".equals(SelfUpdate.whatsNewHtml("| A | B |\n|---|---|\n| 1 | 2 |")), "a Markdown table in release notes becomes a table");
             check("polarity/bitwig-mods".equals(Sources.normalizeRepo("github.com/polarity/bitwig-mods/")), "a link without https:// too");
             check(Themes.failedNote(List.of()).isEmpty() && Themes.failedNote(List.of("a/b: x")).contains("a/b: x"), "a theme source that can't be read is named");
         }

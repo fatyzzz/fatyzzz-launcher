@@ -347,7 +347,7 @@ public final class Theme {
             int h = k.equals("nav") ? 30 : 32;
             if (Boolean.TRUE.equals(c.getClientProperty("small"))) h = 28;
             if (Boolean.TRUE.equals(c.getClientProperty("compact"))) h = 24; // the keys in the window's title bar, level with the system's buttons
-            int w = d.width + (c.getClientProperty("badge") instanceof Integer n && n > 0 ? 26 : 0);
+            int w = d.width + (c.getClientProperty("badge") instanceof Integer n && n > 0 && !Boolean.TRUE.equals(c.getClientProperty("iconOnly")) ? 26 : 0);
             if (rack() && !k.equals("plain")) {
                 AbstractButton b = (AbstractButton) c;
                 String text = b.getText() == null ? "" : b.getText();
@@ -393,7 +393,10 @@ public final class Theme {
                 g2.setStroke(new BasicStroke(2f));
                 g2.drawRoundRect(1, 1, c.getWidth() - 3, c.getHeight() - 3, pill(c.getHeight() - 3, 6), pill(c.getHeight() - 3, 6));
             }
-            if (c.getClientProperty("badge") instanceof Integer n && n > 0) {
+            if (c.getClientProperty("badge") instanceof Integer n && n > 0 && Boolean.TRUE.equals(c.getClientProperty("iconOnly"))) {
+                g2.setColor(BADGE); // an icon key has no room for a count: a dot on its top right corner
+                g2.fillOval(c.getWidth() - 11, 4, 8, 8);
+            } else if (c.getClientProperty("badge") instanceof Integer n && n > 0) {
                 String s = String.valueOf(n);
                 g2.setFont(bold(11f));
                 FontMetrics fm = g2.getFontMetrics();
@@ -774,6 +777,28 @@ public final class Theme {
                 field.selectAll();
             }
         });
+    }
+
+    /**
+     * A release's "What's new" (its description on GitHub, see SelfUpdate.whatsNewHtml) as text in the page, without
+     * a scroll bar of its own; null when the release says nothing.
+     */
+    static JComponent releaseNotes(String markdown) {
+        String html = SelfUpdate.whatsNewHtml(markdown);
+        if (html == null || html.isBlank()) return null;
+        JEditorPane text = new JEditorPane();
+        // the caret stays put: set at the end of the text, it would scroll the page under it down to the notes
+        ((javax.swing.text.DefaultCaret) text.getCaret()).setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
+        text.setContentType("text/html");
+        text.setText("<html><body style='font-family:" + text(13f).getFamily() + "; font-size:13pt; color:"
+            + hex(SOFT) + ";'>" + html + "</body></html>");
+        text.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
+        text.setFont(text(13f));
+        text.setEditable(false);
+        text.setOpaque(false);
+        text.setBorder(null);
+        text.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return text;
     }
 
     /** A 20 by 20 icon of one of paintMark's marks, for the side panel's smart lists. */

@@ -1067,7 +1067,7 @@ final class Mods {
             table.setRowHeight(52);
             table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
             Cells cells = new Cells();
-            int[] widths = { 34, 320, 110, 120, 130, 96, 96, 190, 110, 0 }, mins = { 34, 200, 96, 90, 130, 92, 92, 130, 108, 0 };
+            int[] widths = { 34, 320, 110, 120, 130, 96, 96, 190, 110, 0 }, mins = { 34, 160, 96, 90, 130, 92, 92, 130, 108, 0 };
             for (int c = 0; c < COLS.length; c++) {
                 cols[c] = table.getColumnModel().getColumn(c);
                 cols[c].setCellRenderer(cells);
