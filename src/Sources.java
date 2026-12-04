@@ -29,6 +29,7 @@ final class Sources {
 
     static final List<Source> BUILTIN = List.of(
         new Source("patchbay", PATCHBAY, "fatyzzz/Patchbay", Platform.releasePattern(), true, true),
+        new Source("mods-fatyzzz", MODS, "fatyzzz/fatyzzz-tools", "*.zip", true, true),
         new Source("mods-shaboogen", MODS, "shaboogen-dev/Mods", "*.zip", true, true),
         new Source("mods-polarity", MODS, "polarity/bitwig-mods", "*.zip", true, true),
         new Source("devices-polarity", DEVICES, "polarity/bitwig-devices", "", true, true),
@@ -94,6 +95,8 @@ final class Sources {
             if (removed.contains(b.id())) continue;
             out.add(changes.getOrDefault(b.id(), b).withEnabled(switched.getOrDefault(b.id(), true)));
         }
+        // an own source that is now built in (fatyzzz/fatyzzz-tools, added by hand before 1.0.1) is not listed twice
+        own.removeIf(o -> out.stream().anyMatch(b -> b.group().equals(o.group()) && b.repo().equalsIgnoreCase(o.repo())));
         out.addAll(own);
         return out;
     }

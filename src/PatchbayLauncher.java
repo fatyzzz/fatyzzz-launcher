@@ -2663,6 +2663,18 @@ public final class PatchbayLauncher {
             check(Mods.parseCatalog("[{\"published_at\":\"2026-02-01T00:00:00Z\",\"assets\":[{\"name\":\"e-mod-1.1.0.zip\",\"browser_download_url\":\"https://x/e-mod-1.1.0.zip\"}]},"
                 + "{\"published_at\":\"2025-01-01T00:00:00Z\",\"assets\":[{\"name\":\"e-mod-1.0.0.zip\",\"browser_download_url\":\"https://x/e-mod-1.0.0.zip\"}]}]", "o/r")
                 .get("e-mod").added().startsWith("2025-01-01"), "a mod's date added is its first release's");
+            check(Sources.BUILTIN.stream().filter(x -> x.group().equals(Sources.MODS)).findFirst().orElseThrow().equals(
+                new Sources.Source("mods-fatyzzz", Sources.MODS, "fatyzzz/fatyzzz-tools", "*.zip", true, true)), "fatyzzz tools built in, first of the mod sources");
+            // fatyzzz tools ships only the mods that changed in each release, next to SHA256SUMS-<version>.txt
+            Map<String, Mods.Available> fz = Mods.parseCatalog("[{\"tag_name\":\"v0.1.10\",\"assets\":[{\"name\":\"fatyzzz-tempo-0.1.10.zip\",\"browser_download_url\":\"https://x/fatyzzz-tempo-0.1.10.zip\"},"
+                + "{\"name\":\"SHA256SUMS-0.1.10.txt\",\"browser_download_url\":\"https://x/SHA256SUMS-0.1.10.txt\"}]},"
+                + "{\"tag_name\":\"v0.1.9\",\"assets\":[{\"name\":\"fatyzzz-tempo-0.1.9.zip\",\"browser_download_url\":\"https://x/fatyzzz-tempo-0.1.9.zip\"},"
+                + "{\"name\":\"fatyzzz-trim-0.1.9.zip\",\"browser_download_url\":\"https://x/fatyzzz-trim-0.1.9.zip\",\"digest\":\"sha256:" + "cd".repeat(32) + "\"}]},"
+                + "{\"tag_name\":\"v0.1.2\",\"assets\":[{\"name\":\"fatyzzz-default-track-0.1.2.zip\",\"browser_download_url\":\"https://x/fatyzzz-default-track-0.1.2.zip\"}]}]",
+                "fatyzzz/fatyzzz-tools", Sources.glob("*.zip"));
+            check(fz.keySet().equals(Set.of("fatyzzz-tempo", "fatyzzz-trim", "fatyzzz-default-track")) && fz.get("fatyzzz-tempo").version().equals("0.1.10")
+                && fz.get("fatyzzz-trim").version().equals("0.1.9") && fz.get("fatyzzz-trim").sha256().equals("cd".repeat(32))
+                && fz.get("fatyzzz-default-track").version().equals("0.1.2"), "each mod at its newest version across all releases, sums files skipped");
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);
@@ -2985,7 +2997,7 @@ public final class PatchbayLauncher {
         }
 
         static void sourcesTest() throws Exception {
-            check(Sources.all().size() == 5 && Sources.patchbay().repo().equals("fatyzzz/Patchbay"), "five built-in sources, Patchbay from our fork");
+            check(Sources.all().size() == 6 && Sources.patchbay().repo().equals("fatyzzz/Patchbay"), "six built-in sources, Patchbay from our fork");
             check(Sources.patchbay().filter().equals(Platform.releasePattern()), "built-in Patchbay source takes this system's file");
             check("o/r".equals(Sources.normalizeRepo(" https://github.com/o/r.git ")) && "o/r".equals(Sources.normalizeRepo("o/r/tree/main")), "repository from a pasted link");
             check(Sources.normalizeRepo("not a repo") == null && Sources.normalizeRepo("../x") == null, "bad repository refused");
@@ -2994,19 +3006,19 @@ public final class PatchbayLauncher {
             check(!Sources.glob("BML-*-macos.zip").matcher("BML-0.36.0-dev.16-windows.zip").matches(), "pattern skips other platforms");
             check(Sources.glob("*.zip").matcher("scale-fold-0.1.0-dev.4.zip").matches() && !Sources.glob("*.zip").matcher("SHA256SUMS.txt").matches(), "*.zip keeps only ZIPs");
             List<Sources.Source> next = new ArrayList<>(Sources.all());
-            next.set(2, next.get(2).withEnabled(false));
+            next.set(3, next.get(3).withEnabled(false));
             next.add(new Sources.Source("own-1", Sources.MODS, "me/my-mods", "*.zip", false, true));
             next.add(new Sources.Source("own-2", Sources.PATCHBAY, "me/patchbay-fork", "BML-*-macos.zip", false, false));
             Sources.save(next);
             List<Sources.Source> back = Sources.all();
-            check(back.size() == 7 && !back.get(2).enabled() && back.get(5).repo().equals("me/my-mods"), "sources saved and read back");
-            check(Sources.enabled(Sources.MODS).stream().map(Sources.Source::repo).toList().equals(List.of("shaboogen-dev/Mods", "me/my-mods")), "a switched-off source is left out");
+            check(back.size() == 8 && !back.get(3).enabled() && back.get(6).repo().equals("me/my-mods"), "sources saved and read back");
+            check(Sources.enabled(Sources.MODS).stream().map(Sources.Source::repo).toList().equals(List.of("fatyzzz/fatyzzz-tools", "shaboogen-dev/Mods", "me/my-mods")), "a switched-off source is left out");
             check(Sources.patchbay().repo().equals("fatyzzz/Patchbay"), "Patchbay keeps the source that's on");
             String json = "[{\"tag_name\":\"v2\",\"assets\":[{\"name\":\"BML-2.0.0-macos.zip\",\"browser_download_url\":\"https://x/BML-2.0.0-macos.zip\"},{\"name\":\"BML-2.0.0-linux.zip\",\"browser_download_url\":\"https://x/BML-2.0.0-linux.zip\"}]}]";
             List<Release> r = parseReleases(json, Sources.glob("BML-*-macos.zip"));
             check(r.size() == 1 && r.get(0).version().equals("2.0.0"), "Patchbay releases read with the source's pattern");
             List<Sources.Source> edited = new ArrayList<>(Sources.BUILTIN);
-            edited.set(2, new Sources.Source("mods-polarity", Sources.MODS, "me/bitwig-mods-fork", "*.zip", true, true));
+            edited.set(3, new Sources.Source("mods-polarity", Sources.MODS, "me/bitwig-mods-fork", "*.zip", true, true));
             edited.removeIf(x -> x.id().equals("devices-polarity"));
             Sources.save(edited);
             List<Sources.Source> got = Sources.all();
@@ -3016,6 +3028,11 @@ public final class PatchbayLauncher {
             check(Sources.enabled(Sources.DEVICES).isEmpty() && Sources.enabled(Sources.MODS).stream().anyMatch(x -> x.repo().equals("me/bitwig-mods-fork")), "sections follow the changes");
             Sources.save(Sources.BUILTIN);
             check(Sources.all().equals(Sources.BUILTIN) && Sources.removedBuiltins().isEmpty(), "back to the built-in sources");
+            List<Sources.Source> withOwn = new ArrayList<>(Sources.BUILTIN);
+            withOwn.add(new Sources.Source("own-9", Sources.MODS, "Fatyzzz/fatyzzz-tools", "*.zip", false, true));
+            Sources.save(withOwn);
+            check(Sources.all().equals(Sources.BUILTIN), "an own source for fatyzzz-tools gives way to the built-in one");
+            Sources.save(Sources.BUILTIN);
         }
 
         /** Switching mods off and on in Patchbay's list, the warning for mods others need, and uninstalling. */
