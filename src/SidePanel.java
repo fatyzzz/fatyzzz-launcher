@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 /**
  * The side panel beside a list (Mods, Devices): All, Favourites, then each category with its icon and how many
  * it holds. A click shows only that part of the list. « folds the panel down to its icons (each says its name
- * and count on hovering), » opens it again; the choice and the fold are remembered. When the list beside has
+ * and count on hovering), » opens it again; the fold is remembered, the list always starts on All. When the list beside has
  * too little room, the panel folds to its icons by itself until there is room again.
  */
 final class SidePanel extends JPanel {
@@ -35,8 +35,7 @@ final class SidePanel extends JPanel {
         this.setting = setting;
         this.picked = picked;
         narrow = "true".equals(I18n.setting(setting + "Narrow"));
-        String kept = I18n.setting(setting + "Pick");
-        selected = kept == null ? ALL : kept;
+        selected = ALL; // every start opens on All; a remembered Updates or category looked like an empty or cut list
         setOpaque(false);
         items.setOpaque(false);
         items.setLayout(new BoxLayout(items, BoxLayout.Y_AXIS));
@@ -163,7 +162,6 @@ final class SidePanel extends JPanel {
 
     private void pick(String key) {
         selected = key;
-        I18n.remember(setting + "Pick", key);
         items.repaint();
         picked.accept(key);
     }
