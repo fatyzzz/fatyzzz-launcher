@@ -416,6 +416,11 @@ final class Automap {
     static void cli(String[] a) throws IOException {
         switch (a[0]) {
             case "--automap-index" -> writeIndex(Path.of(a[1]), a[2], Path.of(a[3]));
+            case "--automap-identify" -> {
+                Map<String, String> id = identify(Path.of(a[1]));
+                if (id == null || !id.containsKey("platform")) throw new IOException("not a Bitwig jar: " + a[1]);
+                System.out.println("key=" + id.get("platform") + "-" + id.get("version") + "\nrevision=" + id.get("revision"));
+            }
             case "--automap-step" -> {
                 Pack xp = Pack.read(Path.of(a[2]));
                 List<Path> mods = new ArrayList<>();
