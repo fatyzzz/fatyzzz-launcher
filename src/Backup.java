@@ -23,7 +23,9 @@ import java.util.zip.ZipOutputStream;
 final class Backup {
     private Backup() { }
 
-    static final String MARK = "patchbay-launcher-backup.properties";
+    static final String MARK = "fatyzzz-launcher-backup.properties";
+    /** The mark in backups saved by Patchbay Launcher and by this fork before its rename; they restore the same way. */
+    static final String OLD_MARK = "patchbay-launcher-backup.properties";
     private static final List<String> PATCHBAY_FILES = List.of("enabled-mods.properties", "selected-components.properties");
     /** The launcher's own settings that go in the mark: the starred mods and devices. */
     private static final List<String> FAVOURITES = List.of("favouriteMods", "favouriteDevices");
@@ -80,12 +82,12 @@ final class Backup {
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) names.add(e.getName());
         }
-        if (!names.contains(MARK)) throw new IOException(PatchbayLauncher.t("This isn't a fatyzzz Launcher settings backup."));
+        if (!names.contains(MARK) && !names.contains(OLD_MARK)) throw new IOException(PatchbayLauncher.t("This isn't a fatyzzz Launcher settings backup."));
         int count = 0;
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
                 String name = e.getName();
-                if (name.equals(MARK)) {
+                if (name.equals(MARK) || name.equals(OLD_MARK)) {
                     Properties mark = new Properties();
                     mark.load(new ByteArrayInputStream(in.readNBytes(64 * 1024)));
                     for (String key : FAVOURITES) if (mark.getProperty(key) != null) I18n.remember(key, mark.getProperty(key));

@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 final class SelfUpdate {
     private SelfUpdate() { }
 
+    /** Only this fork's releases: Patchbay Launcher's own (arius77R) have other packages and would replace the fork. */
     static final String REPO = "fatyzzz/fatyzzz-launcher";
 
     /** A launcher release: its version, its page, and this system's package. */
@@ -128,8 +129,9 @@ final class SelfUpdate {
         }
         if (dir == null || !dir.getFileName().toString().equals("app")) return null;
         Path root = dir.getParent();
-        String starter = Platform.WINDOWS ? "fatyzzz Launcher.exe" : "fatyzzz-launcher";
-        return root != null && Files.isRegularFile(root.resolve(starter)) ? root : null;
+        // the old name too: a folder installed before the rename to fatyzzz Launcher still updates itself
+        List<String> starters = Platform.WINDOWS ? List.of("fatyzzz Launcher.exe", "Patchbay Launcher.exe") : List.of("fatyzzz-launcher", "patchbay-launcher");
+        return root != null && starters.stream().anyMatch(s -> Files.isRegularFile(root.resolve(s))) ? root : null;
     }
 
     /** The jar inside an unpacked package, to check it is a launcher package. */
@@ -216,10 +218,16 @@ final class SelfUpdate {
     private static String sh(Path p) { return "'" + p.toString().replace("'", "'\\''") + "'"; }
     private static String ps(Path p) { return "'" + p.toString().replace("'", "''") + "'"; }
 
+    /** Where the new copy goes: on macOS an app still called Patchbay Launcher.app takes the new name, unless that name is taken. */
+    static Path target(Path root) {
+        Path named = root.resolveSibling(packageRoot());
+        return Platform.MAC && !Files.exists(named) ? named : root;
+    }
+
     /** Waits for the launcher to quit, swaps the folders (the old one comes back if that fails), starts the launcher. */
     static String unixScript(long pid, Path root, Path fresh, Path stage, Path failed) {
-        Path old = root.resolveSibling(root.getFileName() + ".old-update");
-        String start = Platform.MAC ? "/usr/bin/open " + sh(root)
+        Path old = root.resolveSibling(root.getFileName() + ".old-update"), target = target(root);
+        String start = Platform.MAC ? "/usr/bin/open " + sh(target)
             : "nohup " + sh(root.resolve("fatyzzz-launcher")) + " >/dev/null 2>&1 &";
         return "#!/bin/sh\n"
             + "# fatyzzz Launcher update: wait for the launcher to quit, then put the new copy in place.\n"
@@ -228,7 +236,7 @@ final class SelfUpdate {
             + "rm -rf " + sh(old) + "\n"
             + "fail=\n"
             + "if mv " + sh(root) + " " + sh(old) + "; then\n"
-            + "  if mv " + sh(fresh) + " " + sh(root) + "; then rm -rf " + sh(old) + "; echo \"updated\"\n"
+            + "  if mv " + sh(fresh) + " " + sh(target) + "; then rm -rf " + sh(old) + "; echo \"updated\"\n"
             + "  else mv " + sh(old) + " " + sh(root) + "; fail=\"could not put the new copy in place\"; fi\n"
             + "else fail=\"could not move the old copy\"; fi\n"
             + "if [ -n \"$fail\" ]; then echo \"$fail\"; echo \"$fail\" > " + sh(failed) + "; fi\n"

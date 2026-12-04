@@ -2810,6 +2810,12 @@ public final class PatchbayLauncher {
             boolean notBackup = false;
             try { Backup.restore(picked, rset, rcomp, rsrc); } catch (IOException e) { notBackup = true; }
             check(notBackup, "a file that isn't a backup is refused");
+            Path oldZip = bzip.resolveSibling("old.zip");
+            try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(Files.newOutputStream(oldZip))) {
+                out.putNextEntry(new ZipEntry(Backup.OLD_MARK)); out.closeEntry();
+                out.putNextEntry(new ZipEntry("launcher/sources.json")); out.write("{}".getBytes(StandardCharsets.UTF_8)); out.closeEntry();
+            }
+            check(Backup.restore(oldZip, rset, null, rsrc) == 1, "a backup saved under the old name Patchbay Launcher still restores");
             check(Themes.linkedRepos("[a](https://github.com/lenninst/Macchiato_BitwigTheme.git) [b](https://github.com/o/r) https://github.com/Berikai/awesome-bitwig-themes https://github.com/o/r", "Berikai/awesome-bitwig-themes")
                 .equals(List.of("lenninst/Macchiato_BitwigTheme", "o/r")), "a list repository's links: each once, without itself");
 
@@ -2932,6 +2938,13 @@ public final class PatchbayLauncher {
             check(win.contains("Wait-Process -Id 4242") && win.contains("Start-Process") && win.contains("Rename-Item")
                 && win.contains("Set-Location -LiteralPath '" + tmp + "'") && win.contains("$i -lt 10") && win.contains(note.toString()),
                 "swap script for Windows: run outside the install, rename retried, a failure noted for the next start");
+            check(SelfUpdate.parse(json.replace("fatyzzz-Launcher-", "Patchbay-Launcher-")) == null, "Patchbay Launcher's own packages are never offered");
+            if (Platform.MAC) {
+                Path before = Files.createTempDirectory("su-old"), renamed = before.resolve("fatyzzz Launcher.app");
+                String moved = SelfUpdate.unixScript(1, before.resolve("Patchbay Launcher.app"), before.resolve("new"), before.resolve("stage"), note);
+                check(moved.contains("mv '" + before.resolve("new") + "' '" + renamed + "'") && moved.contains("/usr/bin/open '" + renamed + "'"),
+                    "an app still called Patchbay Launcher.app takes the new name when it updates");
+            }
             check(SelfUpdate.unixScript(1, Path.of("/tmp/it's/X.app"), Path.of("/n"), Path.of("/s"), Path.of("/f")).contains("'/tmp/it'\\''s/X.app'"), "quotes in folder names are escaped");
         }
 
