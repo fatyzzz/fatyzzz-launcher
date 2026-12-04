@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares two map pack folders (Java port vs fatyzzz-tools automap): remap rows as sets, builds.json entries."""
+"""Compares two map pack folders (e.g. the Rust and the Python automap output): remap rows as sets, builds.json entries."""
 import gzip, json, pathlib, sys
 
 def rows(p):
