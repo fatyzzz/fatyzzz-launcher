@@ -2260,6 +2260,7 @@ public final class PatchbayLauncher {
             if (prep.exitValue() != 0) {
                 SwingUtilities.invokeLater(() -> {
                     setBusy(false, "");
+                    modsPanel.cantLoad(refused, !refused.isEmpty());
                     if (!refused.isEmpty()) offerSwitchOff(root, refused, t("These mods can't load with your Bitwig:"));
                     else error(t("Bitwig didn't start. Details: ") + launchLog() + "\n\n" + tail(out, 1500));
                 });
@@ -2281,6 +2282,7 @@ public final class PatchbayLauncher {
             SwingUtilities.invokeLater(() -> {
                 setBusy(false, "");
                 if (ok) { if (started != null) started.run(); return; }
+                modsPanel.cantLoad(suspects, false);
                 if (!suspects.isEmpty()) offerSwitchOff(root, suspects, t("Bitwig closed right after starting. The error comes from:"));
                 else if (JOptionPane.showConfirmDialog(frame, t("Bitwig closed right after starting and its log names no mod. Find the faulty mod (a few starts)?"), APP_NAME, JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
                     bisect();
@@ -2325,6 +2327,7 @@ public final class PatchbayLauncher {
             Doctor.Check result = c;
             SwingUtilities.invokeLater(() -> {
                 setBusy(false, "");
+                modsPanel.cantLoad(result.failing(), result.ok() || !result.failing().isEmpty());
                 if (result.ok()) JOptionPane.showMessageDialog(frame, t("Every switched-on mod loads with your Bitwig."), APP_NAME, JOptionPane.INFORMATION_MESSAGE);
                 else if (!result.failing().isEmpty()) offerSwitchOff(root, result.failing(), t("These mods can't load with your Bitwig:"));
                 else error(tail(result.otherError(), 1500));

@@ -672,7 +672,9 @@ final class Mods {
         private record Row(String id, String name, String installed, Available available, int rank) { }
         /** Something that needs the user's attention; kind orders and groups the reasons in the banner. */
         private record Problem(int kind, String text) { }
-        private static final int FAILED = 0, MANIFEST = 1, INCOMPATIBLE = 2, MISSING = 3, WITHDRAWN = 4;
+        private static final int FAILED = 0, MANIFEST = 1, INCOMPATIBLE = 2, MISSING = 3, WITHDRAWN = 4, CANT_LOAD = 5;
+        /** Each kind of problem in a word or two, for the Problems column. */
+        private static final String[] SHORT = { "Install failed", "Invalid manifest", "Not compatible", "Missing mod", "Withdrawn", "Can't load" };
         /** The smart lists at the top of the side panel, beside SidePanel.ALL and FAVOURITES. */
         private static final String INSTALLED = "installed", UPDATES = "updates", PROBLEMS = "problems", NEW = "new", LOCAL = "local";
         /** My gear (false): only what is installed, with Add mods; Browse (true): everything the sources offer. */
@@ -686,10 +688,13 @@ final class Mods {
         private final Set<String> favourites = SidePanel.favourites("favouriteMods");
         private final SidePanel side = new SidePanel("modsSide", key -> refilter());
         /** The list's columns by model index; the star, the mod and the switch are always shown, the rest by choice (right-click on the head). */
-        private static final String[] COLS = { "star", "mod", "category", "author", "version", "released", "updated", "source", "compat", "switch" };
-        private static final int STAR = 0, MOD = 1, CATEGORY = 2, AUTHOR = 3, VERSION = 4, RELEASED = 5, UPDATED = 6, SOURCE = 7, COMPAT = 8, SWITCH = 9;
+        private static final String[] COLS = { "star", "mod", "category", "author", "version", "released", "updated", "source", "compat", "switch", "problem", "needs" };
+        private static final int STAR = 0, MOD = 1, CATEGORY = 2, AUTHOR = 3, VERSION = 4, RELEASED = 5, UPDATED = 6, SOURCE = 7, COMPAT = 8, SWITCH = 9, PROBLEM = 10, NEEDS = 11;
         private final String[] titles = { "", "Mod", PatchbayLauncher.t("Category"), PatchbayLauncher.t("Author"), PatchbayLauncher.t("Version"),
-            PatchbayLauncher.t("Released"), PatchbayLauncher.t("Updated"), PatchbayLauncher.t("Source"), PatchbayLauncher.t("Compatibility"), "" };
+            PatchbayLauncher.t("Released"), PatchbayLauncher.t("Updated"), PatchbayLauncher.t("Source"), PatchbayLauncher.t("Compatibility"), "",
+            PatchbayLauncher.t("Problems"), PatchbayLauncher.t("Requirements") };
+        /** Mods Bitwig's mod loader refused, or whose error closed Bitwig (id to why): from the last start or mod check. */
+        private final Map<String, String> cantLoad = new HashMap<>();
         private final javax.swing.table.TableColumn[] cols = new javax.swing.table.TableColumn[COLS.length];
         /** The column the list is sorted by ("" for the order by status: updates, installed, new) and whether downwards; a click on a column's head changes it. */
         private String sortBy = "";
@@ -795,6 +800,7 @@ final class Mods {
             if (failed.containsKey(r.id())) return new Problem(FAILED, PatchbayLauncher.t("Install failed: ") + failed.get(r.id()));
             if (broken.containsKey(r.id())) return new Problem(MANIFEST, PatchbayLauncher.t("Invalid manifest: ") + broken.get(r.id()));
             if (r.installed() == null) return null;
+            if (cantLoad.containsKey(r.id())) return new Problem(CANT_LOAD, PatchbayLauncher.t("Can't load with your Bitwig: ") + cantLoad.get(r.id()));
             if (unavailable(r)) return new Problem(INCOMPATIBLE, PatchbayLauncher.t("Not compatible with your Bitwig"));
             if (missing.containsKey(r.id())) return new Problem(MISSING, PatchbayLauncher.t("Missing required mod: ") + missing.get(r.id()));
             if (withdrawn.containsKey(r.id())) return new Problem(WITHDRAWN, PatchbayLauncher.t("Withdrawn by its author")
@@ -822,7 +828,9 @@ final class Mods {
                 case AUTHOR -> authorOrOwner(r);
                 case RELEASED -> releasedOf(r);
                 case UPDATED -> installedAt.containsKey(r.id()) ? java.time.Instant.ofEpochMilli(installedAt.get(r.id())).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() : "";
-                case SOURCE -> r.available() == null ? "" : r.available().repo();
+                case SOURCE -> r.available() == null ? noteOf(r) : ownerOf(r) + (noteOf(r).isEmpty() ? "" : " · " + noteOf(r)); // the full repository in its tooltip
+                case PROBLEM -> { Problem p = problemOf(r); yield p == null ? "" : PatchbayLauncher.t(SHORT[p.kind()]); }
+                case NEEDS -> needsLine(r);
                 case COMPAT -> switch (verdict(r).state()) {
                     case NATIVE -> PatchbayLauncher.t("Native");
                     case TRANSLATED -> PatchbayLauncher.t("Translated");
@@ -831,6 +839,29 @@ final class Mods {
                 };
                 default -> "";
             };
+        }
+
+        /** "needs X, Y" and "needed by Z" for an installed mod, from the manifests read; "" when neither. */
+        private String needsLine(Row r) {
+            Info info = infos.get(r.id());
+            if (r.installed() == null || info == null) return "";
+            List<String> needs = new ArrayList<>(), by = new ArrayList<>();
+            for (Requirement q : info.requires()) needs.add(onDisk.containsKey(q.id()) ? withoutCategory(onDisk.get(q.id()).name()) : q.id());
+            for (Row other : all) {
+                Info o = infos.get(other.id());
+                if (other.installed() != null && o != null && switchedOn.contains(other.id()) && o.requires().stream().anyMatch(q -> q.id().equals(r.id())))
+                    by.add(withoutCategory(nameOf(other)));
+            }
+            String a = needs.isEmpty() ? "" : PatchbayLauncher.t("needs {x}").replace("{x}", String.join(", ", needs));
+            String b = by.isEmpty() ? "" : PatchbayLauncher.t("needed by {x}").replace("{x}", String.join(", ", by));
+            return a.isEmpty() ? b : b.isEmpty() ? a : a + " · " + b;
+        }
+
+        /** What Bitwig's mod loader said about mods (id to why); all: every switched-on mod was checked, so the others are fine. */
+        void cantLoad(Map<String, String> failing, boolean all) {
+            if (all) cantLoad.clear();
+            cantLoad.putAll(failing);
+            refilter();
         }
 
         /** The columns shown, in their order, with the widths of those that can be dragged wider: "star,mod:320,version,switch". */
@@ -843,13 +874,13 @@ final class Mods {
                 // the mod's column takes what the others leave: no width kept for it
                 if (m != STAR && m != SWITCH && m != VERSION && m != MOD) b.append(':').append(c.getWidth() > 0 ? c.getWidth() : c.getPreferredWidth());
             }
-            I18n.remember("modsColumns", b.toString());
+            I18n.remember("gearColumns", b.toString());
         }
 
         /** Puts the remembered columns in the list (the star, the mod, the version and the switch when nothing is remembered). */
         private void loadColumns() {
-            String kept = I18n.setting("modsColumns");
-            List<String> want = new ArrayList<>(List.of((kept == null || kept.isBlank() ? "star,mod,version,switch" : kept).split(",")));
+            String kept = I18n.setting("gearColumns"); // not modsColumns: the compact table starts from its own columns
+            List<String> want = new ArrayList<>(List.of((kept == null || kept.isBlank() ? "star,switch,mod,category,version,source,problem,needs" : kept).split(",")));
             javax.swing.table.TableColumnModel shown = table.getColumnModel();
             for (javax.swing.table.TableColumn c : cols) shown.removeColumn(c);
             Set<Integer> placed = new HashSet<>();
@@ -863,7 +894,7 @@ final class Mods {
             // never without these three
             if (placed.add(STAR)) { shown.addColumn(cols[STAR]); shown.moveColumn(shown.getColumnCount() - 1, 0); }
             if (placed.add(MOD)) { shown.addColumn(cols[MOD]); shown.moveColumn(shown.getColumnCount() - 1, 1); }
-            if (placed.add(SWITCH)) shown.addColumn(cols[SWITCH]);
+            if (placed.add(SWITCH)) { shown.addColumn(cols[SWITCH]); shown.moveColumn(shown.getColumnCount() - 1, 1); }
         }
 
         private boolean shown(int column) {
@@ -915,13 +946,10 @@ final class Mods {
         /** Right-click on the list's head: which columns to show. */
         private void chooseColumns(java.awt.event.MouseEvent e) {
             JPopupMenu menu = Theme.menu();
-            for (int m : new int[] { CATEGORY, AUTHOR, VERSION, RELEASED, UPDATED, SOURCE, COMPAT })
+            for (int m : new int[] { CATEGORY, AUTHOR, VERSION, RELEASED, UPDATED, SOURCE, COMPAT, PROBLEM, NEEDS })
                 menu.add(Theme.tick(titles[m], shown(m), on -> {
-                    if (on) {
-                        table.getColumnModel().addColumn(cols[m]);
-                        int last = table.getColumnModel().getColumnCount() - 1; // before the switch when that is at the end
-                        if (last > 0 && table.getColumnModel().getColumn(last - 1).getModelIndex() == SWITCH) table.getColumnModel().moveColumn(last, last - 1);
-                    } else table.getColumnModel().removeColumn(cols[m]);
+                    if (on) table.getColumnModel().addColumn(cols[m]);
+                    else table.getColumnModel().removeColumn(cols[m]);
                     saveColumns();
                 }));
             menu.show(e.getComponent(), e.getX(), e.getY());
@@ -959,7 +987,10 @@ final class Mods {
                 starred = favourites.contains(row.id());
                 String tip = switch (c) {
                     case STAR -> starred ? PatchbayLauncher.t("Remove from favourites") : PatchbayLauncher.t("Add to favourites");
-                    case MOD -> { Problem p = problemOf(row); yield p != null ? p.text() : nameOf(row); }
+                    case MOD -> { Info i = infos.get(row.id()); yield i == null || i.description().isBlank() ? nameOf(row) : nameOf(row) + " — " + i.description(); }
+                    case PROBLEM -> { Problem p = problemOf(row); yield p == null ? null : p.text(); }
+                    case SOURCE -> row.available() == null ? null : row.available().repo();
+                    case NEEDS, CATEGORY -> textOf(row, c).isEmpty() ? null : textOf(row, c);
                     case COMPAT -> verdict(row).reason().isEmpty() ? null : verdict(row).reason();
                     case SWITCH -> row.installed() == null ? null : loading ? PatchbayLauncher.t("checking…") : switchedOn.contains(row.id()) ? PatchbayLauncher.t("Switched on") : PatchbayLauncher.t("Switched off");
                     default -> null;
@@ -1002,37 +1033,47 @@ final class Mods {
                         if (starred || viewRow == hoverRow)
                             Categories.icon(starred ? "favorites-filled" : "favorites", starred ? Theme.ACCENT : Theme.MUTED, 18).paintIcon(this, g2, (w - 18) / 2 + 1, (h - 18) / 2);
                     }
-                    case MOD -> {
-                        String part = Categories.of(nameOf(row)), name = withoutCategory(nameOf(row));
+                    case MOD -> { // one line: the name, its category's pill when that column is hidden, the description muted after it
+                        String part = shown(CATEGORY) ? "" : Categories.of(nameOf(row)), name = withoutCategory(nameOf(row));
                         Color colour = dim ? Theme.DIM : Categories.colour(part);
                         g2.setFont(Theme.text(11f));
                         FontMetrics cm = g2.getFontMetrics();
                         int chipW = part.isEmpty() ? 0 : cm.stringWidth(part) + 16 + 16, x = 8;
-                        g2.setFont(Theme.medium(14f));
+                        g2.setFont(Theme.medium(13f));
                         FontMetrics fm = g2.getFontMetrics();
+                        int base = (h + fm.getAscent() - fm.getDescent()) / 2;
                         String shown = fit(name, fm, Math.max(40, w - x - chipW - 16));
                         g2.setColor(dim ? Theme.MUTED : Theme.STRONG);
-                        g2.drawString(shown, x, 22);
+                        g2.drawString(shown, x, base);
+                        int end = x + fm.stringWidth(shown);
                         if (chipW > 0) { // the category: a small pill in its colour, with its icon
-                            int cx = x + fm.stringWidth(shown) + 8, cy = 9;
+                            int cx = end + 8, cy = (h - 18) / 2;
                             g2.setColor(new Color(colour.getRed(), colour.getGreen(), colour.getBlue(), Theme.light() ? 30 : 44));
                             g2.fillRoundRect(cx, cy, chipW, 18, 18, 18);
                             Categories.icon(Categories.find(part).icon(), colour, 12).paintIcon(this, g2, cx + 7, cy + 3);
                             g2.setFont(Theme.text(11f));
                             g2.setColor(colour);
                             g2.drawString(part, cx + 23, cy + (18 + cm.getAscent() - cm.getDescent()) / 2);
+                            end = cx + chipW;
                         }
-                        Problem problem = problemOf(row);
                         Info info = infos.get(row.id());
-                        String second = problem != null ? problem.text() : info == null ? "" : info.description();
-                        String by = problem != null ? "" : authorOrOwner(row), note = problem != null ? "" : noteOf(row);
-                        if (!note.isEmpty()) by = by.isEmpty() ? note : by + " · " + note;
+                        String about = info == null ? "" : info.description().strip().split("\\R", 2)[0];
                         g2.setFont(Theme.text(12f));
                         FontMetrics sm = g2.getFontMetrics();
-                        int byW = by.isEmpty() ? 0 : sm.stringWidth(" · " + by);
-                        second = second.isEmpty() ? by : fit(second, sm, Math.max(40, w - x - 12 - byW)) + (by.isEmpty() ? "" : " · " + by);
-                        g2.setColor(problem != null ? Theme.FAULT_TEXT : dim ? Theme.DIM : Theme.MUTED);
-                        g2.drawString(fit(second, sm, w - x - 8), x, 41);
+                        if (!about.isEmpty() && w - end - 22 > 140) { // only where it says something, not "Keeps…"
+                            g2.setColor(dim ? Theme.DIM : Theme.MUTED);
+                            g2.drawString(fit(about, sm, w - end - 22), end + 12, base);
+                        }
+                    }
+                    case PROBLEM -> {
+                        Problem p = problemOf(row);
+                        if (p != null) {
+                            Theme.glyph("problem", Theme.FAULT_TEXT).paintIcon(this, g2, 4, (h - 20) / 2);
+                            g2.setFont(Theme.text(12f));
+                            FontMetrics fm = g2.getFontMetrics();
+                            g2.setColor(Theme.FAULT_TEXT);
+                            g2.drawString(fit(PatchbayLauncher.t(SHORT[p.kind()]), fm, w - 32), 28, (h + fm.getAscent() - fm.getDescent()) / 2);
+                        }
                     }
                     case VERSION -> {
                         boolean update = row.rank() == 0 && !dim;
@@ -1041,17 +1082,20 @@ final class Mods {
                         g2.setFont(Theme.mono(12f));
                         FontMetrics fm = g2.getFontMetrics();
                         g2.setColor(dim ? Theme.DIM : update ? Theme.TEXT : row.installed() == null ? Theme.MUTED : Theme.SOFT);
-                        // is there a newer one? not known until its source answers: the version, and "checking…" under it
+                        // is there a newer one? not known until its source answers: the version, then "checking…" dimmed
                         boolean checking = loading && row.installed() != null && row.available() == null && !partOfPatchbay(row);
-                        g2.drawString(fit(versionLine(row), fm, w - 10 - keyW - 4), 10, checking ? 22 : (h + fm.getAscent() - fm.getDescent()) / 2);
+                        int base = (h + fm.getAscent() - fm.getDescent()) / 2;
+                        String version = fit(versionLine(row), fm, w - 10 - keyW - 4);
+                        g2.drawString(version, 10, base);
                         if (update) key(g2, word, w - keyW, true);
                         else if (checking) {
-                            g2.setFont(Theme.text(12f));
+                            g2.setFont(Theme.text(11f));
                             g2.setColor(Theme.DIM);
-                            g2.drawString(fit(PatchbayLauncher.t("checking…"), g2.getFontMetrics(), w - 14), 10, 41);
+                            int x = 10 + fm.stringWidth(version) + 6;
+                            if (w - x - 4 > 20) g2.drawString(fit(PatchbayLauncher.t("checking…"), g2.getFontMetrics(), w - x - 4), x, base);
                         }
                     }
-                    case CATEGORY, AUTHOR, RELEASED, UPDATED, SOURCE, COMPAT -> {
+                    case CATEGORY, AUTHOR, RELEASED, UPDATED, SOURCE, COMPAT, NEEDS -> {
                         boolean mono = column == RELEASED || column == UPDATED;
                         g2.setFont(mono ? Theme.mono(12f) : Theme.text(12f));
                         FontMetrics fm = g2.getFontMetrics();
@@ -1061,8 +1105,8 @@ final class Mods {
                     default -> {
                         if (row.installed() != null && loading) { // a quiet pill until the sources have answered: neither on nor off
                             g2.setColor(Theme.CONTROL);
-                            g2.fillRoundRect(w - 36 - 14, (h - 20) / 2, 36, 20, 20, 20);
-                        } else if (row.installed() != null) Theme.paintSwitch(g2, w - 36 - 14, (h - 20) / 2, switchedOn.contains(row.id()), !busy);
+                            g2.fillRoundRect((w - 36) / 2, (h - 20) / 2, 36, 20, 20, 20);
+                        } else if (row.installed() != null) Theme.paintSwitch(g2, (w - 36) / 2, (h - 20) / 2, switchedOn.contains(row.id()), !busy);
                         else if (installable(row)) {
                             String word = PatchbayLauncher.t("Install");
                             key(g2, word, w - keyWidth(this, word) - 14, false);
@@ -1080,10 +1124,10 @@ final class Mods {
             this.updatesFound = updatesFound;
             this.changesMade = changesMade;
             Theme.styleTable(table);
-            table.setRowHeight(52);
+            table.setRowHeight(36); // compact: one line a mod
             table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
             Cells cells = new Cells();
-            int[] widths = { 34, 320, 110, 120, 130, 96, 96, 190, 110, 0 }, mins = { 34, 160, 96, 90, 130, 92, 92, 130, 108, 0 };
+            int[] widths = { 34, 300, 104, 120, 120, 96, 96, 120, 110, 0, 124, 160 }, mins = { 34, 110, 50, 60, 120, 92, 92, 50, 108, 0, 36, 50 }; // all fit a small window
             for (int c = 0; c < COLS.length; c++) {
                 cols[c] = table.getColumnModel().getColumn(c);
                 cols[c].setCellRenderer(cells);
@@ -1091,8 +1135,8 @@ final class Mods {
                 cols[c].setMinWidth(mins[c]); // a narrow list squeezes the mod's column, not a date into "2026-…"
             }
             fix(STAR, 34);
-            fix(VERSION, 130);
-            fix(SWITCH, Math.max(64, Cells.keyWidth(table, PatchbayLauncher.t("Install")) + 28));
+            fix(VERSION, 120);
+            fix(SWITCH, 56); // My gear lists installed mods only: a switch, no Install key
             loadColumns();
             table.getTableHeader().setReorderingAllowed(true); // drag a head to move its column
             SidePanel.starClicks(table, STAR, r -> rows.get(r).id(), favourites, "favouriteMods", this::refilter);
@@ -1722,13 +1766,13 @@ final class Mods {
             updateAllButton.setVisible(updates > 0);
 
             // what is wrong, by reason; the banner goes once its list is the one shown
-            int[] kinds = new int[5];
+            int[] kinds = new int[SHORT.length];
             int problems = 0;
             for (Row r : all) { Problem p = problemOf(r); if (p != null) { kinds[p.kind()]++; problems++; } }
             String[] reasons = {
                 PatchbayLauncher.t("failed install"), PatchbayLauncher.t("invalid manifest"),
                 PatchbayLauncher.t("incompatible with your Bitwig"), PatchbayLauncher.t("missing required mod"),
-                PatchbayLauncher.t("withdrawn by the author") };
+                PatchbayLauncher.t("withdrawn by the author"), PatchbayLauncher.t("can't load") };
             List<String> why = new ArrayList<>();
             for (int k = 0; k < kinds.length; k++) if (kinds[k] > 0) why.add(kinds[k] + " " + reasons[k]);
             problemBar.show(problems, String.join(" · ", why));

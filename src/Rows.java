@@ -71,7 +71,7 @@ final class Rows {
             hover = Integer.valueOf(r).equals(t.getClientProperty("hoverRow"));
             setToolTipText(switch (role) {
                 case 0 -> star ? PatchbayLauncher.t("Remove from favourites") : PatchbayLauncher.t("Add to favourites");
-                case 1 -> look.fault() ? look.second() : look.name();
+                case 1 -> look.fault() || look.second().isEmpty() ? (look.fault() ? look.second() : look.name()) : look.name() + " — " + look.second();
                 case 3 -> look.tip();
                 default -> null;
             });
@@ -116,13 +116,16 @@ final class Rows {
                     g2.setFont(Theme.text(11f));
                     FontMetrics cm = g2.getFontMetrics();
                     int chipW = part.isEmpty() ? 0 : cm.stringWidth(part) + 16 + icon, x = first ? 12 : 8;
-                    g2.setFont(Theme.medium(14f));
+                    g2.setFont(Theme.medium(13f));
                     FontMetrics fm = g2.getFontMetrics();
+                    int base = (h + fm.getAscent() - fm.getDescent()) / 2; // one line a row: name, pill, then the rest muted
                     String shown = fit(look.name(), fm, Math.max(40, w - x - chipW - 16));
                     g2.setColor(dim ? Theme.MUTED : Theme.STRONG);
-                    g2.drawString(shown, x, 22);
+                    g2.drawString(shown, x, base);
+                    int end = x + fm.stringWidth(shown);
                     if (chipW > 0) { // the category or kind: a small pill in its colour, with its icon
-                        int cx = x + fm.stringWidth(shown) + 8, cy = 9;
+                        int cx = end + 8, cy = (h - 18) / 2;
+                        end = cx + chipW;
                         g2.setColor(new Color(colour.getRed(), colour.getGreen(), colour.getBlue(), Theme.light() ? 30 : 44));
                         g2.fillRoundRect(cx, cy, chipW, 18, 18, 18);
                         if (icon > 0) Categories.icon(look.chipIcon(), colour, 12).paintIcon(this, g2, cx + 7, cy + 3);
@@ -134,9 +137,10 @@ final class Rows {
                     g2.setFont(Theme.text(12f));
                     FontMetrics sm = g2.getFontMetrics();
                     int byW = by.isEmpty() ? 0 : sm.stringWidth(" · " + by);
-                    second = second.isEmpty() ? by : fit(second, sm, Math.max(40, w - x - 12 - byW)) + (by.isEmpty() ? "" : " · " + by);
+                    int room = w - end - 20;
+                    second = second.isEmpty() ? by : fit(second, sm, Math.max(40, room - byW)) + (by.isEmpty() ? "" : " · " + by);
                     g2.setColor(look.fault() ? Theme.FAULT_TEXT : dim ? Theme.DIM : Theme.MUTED);
-                    g2.drawString(fit(second, sm, w - x - 8), x, 41);
+                    if (room > (look.fault() ? 40 : 140)) g2.drawString(fit(second, sm, room), end + 12, base); // the whole text in the tooltip
                 }
                 case 2 -> {
                     int keyW = look.update() ? keyWidth(this, updateWord()) + 8 : 0;
@@ -161,7 +165,7 @@ final class Rows {
      */
     static void style(JTable table, Cells cells, boolean star) {
         Theme.styleTable(table);
-        table.setRowHeight(52);
+        table.setRowHeight(36); // compact: one line a row
         table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         int n = table.getColumnCount();
         for (int c = 0; c < n; c++) table.getColumnModel().getColumn(c).setCellRenderer(cells);
@@ -267,6 +271,24 @@ final class Rows {
         return p;
     }
 
+    /** The framed table, with a quiet line in it while it has no rows. */
+    private static JComponent saysEmpty(JTable table) {
+        return new JLayer<>(Theme.framed(table), new javax.swing.plaf.LayerUI<>() {
+            @Override public void paint(Graphics g, JComponent c) {
+                super.paint(g, c);
+                if (table.getRowCount() > 0 || !table.isShowing()) return;
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(Theme.text(13f));
+                g2.setColor(Theme.MUTED);
+                String line = PatchbayLauncher.t("Nothing here. Try another list or search, or find more in Browse.");
+                int w = g2.getFontMetrics().stringWidth(line), top = SwingUtilities.convertPoint(table, 0, 0, c).y;
+                g2.drawString(Cells.fit(line, g2.getFontMetrics(), c.getWidth() - 32), Math.max(16, (c.getWidth() - w) / 2), Math.max(top, 0) + 40);
+                g2.dispose();
+            }
+        });
+    }
+
     /** The framed table with the bars (problems, batch actions) stacked over it. */
     static JComponent listWith(JTable table, JComponent... bars) { return listWith(table, null, bars); }
 
@@ -279,11 +301,11 @@ final class Rows {
         JPanel list = new JPanel(new BorderLayout());
         list.setOpaque(false);
         list.add(stack, BorderLayout.NORTH);
-        if (store == null) list.add(Theme.framed(table), BorderLayout.CENTER);
+        if (store == null) list.add(saysEmpty(table), BorderLayout.CENTER);
         else {
             JPanel views = new JPanel(new CardLayout());
             views.setOpaque(false);
-            views.add(Theme.framed(table), "list");
+            views.add(saysEmpty(table), "list");
             views.add(store, "store");
             list.add(views, BorderLayout.CENTER);
         }
