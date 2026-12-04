@@ -1804,6 +1804,29 @@ public final class PatchbayLauncher {
         if (showUpdate() && cur != null)
             notifyUser(t("A new Patchbay version is available: ") + newest);
         setBusy(false, "");
+        String ours = bmlToOffer(list, cur, I18n.setting("bmlDeclined"));
+        if (ours != null && DEMO == null) SwingUtilities.invokeLater(() -> askOurBml(ours));
+    }
+
+    /** Our Patchbay builds carry -fz.N in their version, as 0.36.0-dev.17-fz.1. */
+    static boolean ourBuild(String version) { return version != null && version.matches(".*-fz\\.\\d+.*"); }
+
+    /** Our newest build when none of ours is active or a newer one is out, unless Not now was said to that one; else null. */
+    static String bmlToOffer(List<Release> list, String cur, String declined) {
+        String fz = list.stream().map(Release::version).filter(PatchbayLauncher::ourBuild).findFirst().orElse(null);
+        if (fz == null || fz.equals(cur) || fz.equals(declined)) return null;
+        return cur == null || !ourBuild(cur) || compareVersions(fz, cur) > 0 ? fz : null;
+    }
+
+    /** Install our build (made active) or Not now, which is remembered for this version only. */
+    void askOurBml(String version) {
+        if (busy) return;
+        Object[] keys = { t("Install"), t("Not now") };
+        int pick = JOptionPane.showOptionDialog(frame, Theme.message(t("Install fatyzzz BML %s?").replace("%s", version) + "\n\n"
+            + t("Faster mod preparation, our fixes.")), APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, keys, keys[0]);
+        if (pick != 0) { I18n.remember("bmlDeclined", version); return; }
+        versionBox.setSelectedItem(version);
+        installSelected();
     }
 
     /** Gets the Patchbay in use again and puts back the mods it came with that were uninstalled, switched on. */
@@ -2512,6 +2535,19 @@ public final class PatchbayLauncher {
             check(compareVersions("1.0.0", "1.0.0-dev.3") > 0, "1.0.0 > 1.0.0-dev.3");
             check(compareVersions("0.37.0-dev.1", "0.36.0-dev.16") > 0, "0.37.0-dev.1 > 0.36.0-dev.16");
             check(compareVersions("0.36.0-dev.14", "0.36.0-dev.14") == 0, "equal versions");
+            check(compareVersions("0.36.0-dev.17-fz.1", "0.36.0-dev.17") > 0 && compareVersions("0.36.0-dev.17-fz.2", "0.36.0-dev.17-fz.1") > 0
+                && compareVersions("0.36.0-dev.18", "0.36.0-dev.17-fz.1") > 0, "fz builds sort above their stock version");
+            check(compareVersions("1.0.0", "0.9.11") > 0 && compareVersions("0.9.11", "1.0.0") < 0, "1.0.0 > 0.9.11");
+            List<Release> bml = List.of(new Release("0.36.0-dev.18", "0.36.0-dev.18", "https://x", null),
+                new Release("0.36.0-dev.17-fz.1", "0.36.0-dev.17-fz.1", "https://x", null), new Release("0.36.0-dev.17", "0.36.0-dev.17", "https://x", null));
+            check("0.36.0-dev.17-fz.1".equals(bmlToOffer(bml, null, null)) && "0.36.0-dev.17-fz.1".equals(bmlToOffer(bml, "0.36.0-dev.17", null)),
+                "our BML is offered when none or a stock one is active");
+            check(bmlToOffer(bml, "0.36.0-dev.17-fz.1", null) == null && bmlToOffer(bml, "0.36.0-dev.17", "0.36.0-dev.17-fz.1") == null
+                && "0.36.0-dev.17-fz.1".equals(bmlToOffer(bml, "0.36.0-dev.16-fz.3", "0.36.0-dev.16-fz.4")), "our BML: not again when active or put off; a newer one asks again");
+            check(Sources.BUILTIN.get(0).repo().equals("fatyzzz/Patchbay") && Sources.upstreamPatchbay("patchbay", "shaboogen-dev/Patchbay", null)
+                && Sources.upstreamPatchbay("patchbay", "https://github.com/shaboogen-dev/Patchbay", Platform.releasePattern())
+                && !Sources.upstreamPatchbay("patchbay", "shaboogen-dev/Patchbay", "BML-*-custom.zip") && !Sources.upstreamPatchbay("patchbay", "someone/Patchbay", null),
+                "the old upstream Patchbay source moves to our fork");
             String json = "[{\"tag_name\": \"0.36.0-dev.9+bitwig-6.1.7\", \"assets\": [{\"browser_download_url\": "
                 + "\"https://github.com/o/r/releases/download/0.36.0-dev.9%2Bbitwig-6.1.7/BML-0.36.0-dev.9-linux.zip\"},"
                 + "{\"browser_download_url\": \"https://github.com/o/r/releases/download/0.36.0-dev.9%2Bbitwig-6.1.7/BML-0.36.0-dev.9-macos.zip\"}]},"

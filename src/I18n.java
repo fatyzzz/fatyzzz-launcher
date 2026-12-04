@@ -115,6 +115,9 @@ final class I18n {
         add("Checking for updates…", "Suche nach Updates…", "Recherche de mises à jour…");
         add("Couldn't check for updates.", "Updates konnten nicht geprüft werden.", "Impossible de vérifier les mises à jour.");
         add("A new Patchbay version is available: ", "Eine neue Patchbay-Version ist verfügbar: ", "Une nouvelle version de Patchbay est disponible : ");
+        add("Install fatyzzz BML %s?", "fatyzzz BML %s installieren?", "Installer fatyzzz BML %s ?");
+        add("Faster mod preparation, our fixes.", "Schnellere Vorbereitung der Mods, unsere Korrekturen.", "Préparation des mods plus rapide, nos corrections.");
+        add("Not now", "Nicht jetzt", "Pas maintenant");
         add("Quit Bitwig Studio and the Patchbay window, then try again.",
             "Beende Bitwig Studio und das Patchbay-Fenster und versuche es dann erneut.",
             "Quittez Bitwig Studio et la fenêtre Patchbay, puis réessayez.");

@@ -47,6 +47,7 @@ public class Shot {
         for (int a = 2; a < args.length; a++) {
             String tab = args[a];
             if (tab.equals("stress")) { stress(app[0], frame); continue; }
+            if (tab.equals("bml-prompt")) { prompt(app[0], new File(out, args[1] + "-bml-prompt.png")); continue; }
             SwingUtilities.invokeAndWait(() -> {
                 try {
                     String[] p = tab.replace("+filtered", "").split("/");
@@ -73,6 +74,30 @@ public class Shot {
             }
         }
         System.exit(0);
+    }
+
+    /** Opens the "Install our BML" question and paints it (the dialog is left open). */
+    static void prompt(Object app, File f) throws Exception {
+        SwingUtilities.invokeLater(() -> {
+            try { call(app, "askOurBml", "0.36.0-dev.17-fz.1"); } catch (Exception e) { throw new RuntimeException(e); }
+        });
+        JDialog d = null;
+        for (int i = 0; i < 50 && d == null; i++) {
+            Thread.sleep(200);
+            for (Window w : Window.getWindows()) if (w instanceof JDialog j && j.isShowing()) d = j;
+        }
+        if (d == null) throw new IllegalStateException("no dialog");
+        Thread.sleep(800);
+        JRootPane root = d.getRootPane();
+        SwingUtilities.invokeAndWait(() -> {
+            BufferedImage img = new BufferedImage(root.getWidth() * 2, root.getHeight() * 2, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = img.createGraphics();
+            g.scale(2, 2);
+            root.paint(g);
+            g.dispose();
+            try { ImageIO.write(img, "png", f); } catch (Exception e) { throw new RuntimeException(e); }
+        });
+        System.out.println(f);
     }
 
     /** Ticks the first category and Not installed in the Browse store that is showing. */

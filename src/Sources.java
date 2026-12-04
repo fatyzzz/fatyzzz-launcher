@@ -75,7 +75,7 @@ final class Sources {
                         if (Boolean.TRUE.equals(m.get("removed"))) { removed.add(id); continue; }
                         switched.put(id, on);
                         Source shipped = original(id);
-                        if (shipped != null && repo != null && normalizeRepo(repo) != null) {
+                        if (shipped != null && repo != null && normalizeRepo(repo) != null && !upstreamPatchbay(id, repo, Mods.Json.text(m, "filter"))) {
                             String g = group != null && GROUPS.contains(group) ? group : shipped.group(), f = Mods.Json.text(m, "filter");
                             changes.put(id, new Source(id, g, normalizeRepo(repo), f == null ? shipped.filter() : f, true, on));
                         }
@@ -96,6 +96,12 @@ final class Sources {
         }
         out.addAll(own);
         return out;
+    }
+
+    /** The built-in Patchbay source still on upstream's repository with the shipped files: the launcher's old default, so it moves to our fork. */
+    static boolean upstreamPatchbay(String id, String repo, String filter) {
+        return id.equals("patchbay") && "shaboogen-dev/Patchbay".equalsIgnoreCase(normalizeRepo(repo))
+            && (filter == null || filter.equals(original(id).filter()));
     }
 
     /** Saves the list; a built-in source missing from it is saved as removed, a changed one with its changes. */
