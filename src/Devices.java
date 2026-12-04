@@ -457,6 +457,10 @@ final class Devices {
         private Map<String, String> withdrawn = Map.of();
         private String bitwig;
         private boolean busy, loaded, filling;
+        /** GitHub is asked behind a list kept from the last run (controls stay usable); keepScroll: the fresh list leaves the scroll alone. */
+        private boolean refreshing, keepScroll;
+        /** For -Dlauncher.timing: what the next list shown is. */
+        private String timed;
         /** My gear (false): only what is installed; Browse (true): everything the sources offer. */
         private boolean browse;
 
@@ -590,18 +594,35 @@ final class Devices {
         }
 
         void reload() {
-            if (busy) return;
+            if (busy || refreshing) return;
+            // the first time, the list kept from the last run shows at once and GitHub is asked behind it
+            ListCache.Kept<Item> kept = loaded ? null : ListCache.read("devices", Sources.DEVICES, Item.class);
             loaded = true;
-            setBusy(true, PatchbayLauncher.t("Loading the device list…"));
+            if (kept != null) {
+                refreshing = true;
+                status.setText(PatchbayLauncher.t("Updating…"));
+                leds.run();
+            } else setBusy(true, PatchbayLauncher.t("Loading the device list…"));
             new Thread(() -> {
+                if (kept != null) {
+                    List<Item> found = new ArrayList<>(kept.items());
+                    found.addAll(leftovers(kept.items()));
+                    Map<String, String> pulled = ListCache.texts(kept.extra().get("withdrawn"));
+                    String detected = bitwigVersion();
+                    SwingUtilities.invokeLater(() -> { timed = "devices from the kept list"; listed(found, pulled, detected, null); });
+                }
                 try {
                     List<Item> listed = fetch();
                     List<Item> found = new ArrayList<>(listed);
                     found.addAll(leftovers(listed));
                     Map<String, String> pulled = withdrawn();
                     String detected = bitwigVersion();
-                    SwingUtilities.invokeLater(() -> listed(found, pulled, detected, ""));
+                    boolean stale = ListCache.cutOff();
+                    if (!stale) ListCache.save("devices", Sources.DEVICES, listed, Map.of("withdrawn", pulled));
+                    String note = stale && kept != null ? ListCache.offlineNote(kept.saved()) : "";
+                    SwingUtilities.invokeLater(() -> { timed = "devices from GitHub"; listed(found, pulled, detected, note); });
                 } catch (IOException | RuntimeException ex) {
+                    if (kept != null) { SwingUtilities.invokeLater(() -> settle(ListCache.offlineNote(kept.saved()))); return; } // the kept list stays
                     // GitHub couldn't be read: the downloaded files are still listed, so they can be switched off or uninstalled
                     List<Item> found = leftovers(List.of());
                     String detected = bitwigVersion();
@@ -610,7 +631,15 @@ final class Devices {
             }, "devices-list").start();
         }
 
-        /** A list read (or, offline, only the files on disk): the builds in the picker, then the rows. */
+        /** The load is over: the line under the list says how it went; an install running meanwhile keeps its own. */
+        private void settle(String message) {
+            if (!refreshing) { setBusy(false, message); return; }
+            refreshing = false;
+            keepScroll = true;
+            if (!busy) setBusy(false, message);
+        }
+
+        /** A list read (or, offline, only the files on disk): the builds in the picker, then the rows. message null: a fresher list is on its way. */
         private void listed(List<Item> found, Map<String, String> pulled, String detected, String message) {
             items = found;
             withdrawn = pulled;
@@ -624,7 +653,8 @@ final class Devices {
             if (!builds.isEmpty()) buildBox.setSelectedItem(keep != null && builds.contains(keep) ? keep : pickBuild(builds, detected));
             buildBox.setVisible(!builds.isEmpty());
             filling = false;
-            setBusy(false, message);
+            if (message != null) settle(message);
+            else refreshButtons();
             rebuild();
         }
 
@@ -680,6 +710,8 @@ final class Devices {
                     allRows.clear();
                     allRows.addAll(every);
                     refilter();
+                    if (timed != null) ListCache.timing(timed, allRows.size());
+                    timed = null;
                     SwingUtilities.invokeLater(this::askAboutGone);
                 });
             }, "devices-rows").start();
@@ -734,7 +766,8 @@ final class Devices {
                     if (first < 0) first = r;
                 }
             if (first < 0 && !rows.isEmpty()) { first = 0; table.setRowSelectionInterval(0, 0); }
-            if (first >= 0) table.scrollRectToVisible(table.getCellRect(first, 0, true));
+            if (first >= 0 && !keepScroll) table.scrollRectToVisible(table.getCellRect(first, 0, true));
+            keepScroll = false;
             updateAllButton.setText(PatchbayLauncher.t("Update all (") + updates + ")");
             updateAllButton.setVisible(updates > 0);
 
@@ -845,7 +878,7 @@ final class Devices {
             batchBar.repaint();
             updateAllButton.setEnabled(!busy);
             selectAllButton.setEnabled(!rows.isEmpty());
-            refreshButton.setEnabled(!busy);
+            refreshButton.setEnabled(!busy && !refreshing);
             buildBox.setEnabled(!busy && buildBox.getItemCount() > 0);
             table.repaint();
         }

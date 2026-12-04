@@ -2508,6 +2508,40 @@ public final class PatchbayLauncher {
 
     /** Offline checks (the 4th argument is a folder of fixtures: two release lists and two mod ZIPs): java -Dlauncher.data=<empty temp folder> -jar launcher.jar --selftest <BML zip> <its version>. */
     static final class SelfTest {
+        /** The lists kept between runs, in a temporary data folder (the real one is left alone). */
+        static void listCacheTest() throws IOException {
+            String before = System.getProperty("launcher.data");
+            Path tmp = Files.createTempDirectory("launcher-cache-test");
+            System.setProperty("launcher.data", tmp.toString());
+            try {
+                List<Mods.Available> mods = List.of(new Mods.Available("m", "1.2.0", "https://x/m.zip", null, "o/r", "https://x", "2026-01-02", "notes", 7, "2025-01-01"));
+                ListCache.save("mods", Sources.MODS, mods, Map.of("removed", List.of("gone"), "withdrawn", Map.of("bad", "broken")));
+                ListCache.Kept<Mods.Available> k = ListCache.read("mods", Sources.MODS, Mods.Available.class);
+                check(k != null && k.items().equals(mods) && ListCache.set(k.extra().get("removed")).equals(Set.of("gone"))
+                    && ListCache.texts(k.extra().get("withdrawn")).equals(Map.of("bad", "broken")) && System.currentTimeMillis() - k.saved() < 60_000,
+                    "the mod catalogue is kept between runs and read back as it was");
+                Themes.File bte = new Themes.File("t/a.bte", "abc", 12);
+                List<Themes.Item> themes = List.of(new Themes.Item("o/t", "A", "t", bte, List.of(bte, new Themes.File("t/a.png", "def", 34)), null));
+                ListCache.save("themes", Sources.THEMES, themes, Map.of());
+                ListCache.Kept<Themes.Item> kt = ListCache.read("themes", Sources.THEMES, Themes.Item.class);
+                check(kt != null && kt.items().equals(themes), "the theme list is kept with its files");
+                Path f = ListCache.file("mods");
+                Map<String, Object> root = Mods.Json.object(Mods.Json.parse(Files.readString(f)));
+                root.put("sources", List.of("someone/else *.zip"));
+                Files.writeString(f, Mods.Json.write(root));
+                check(ListCache.read("mods", Sources.MODS, Mods.Available.class) == null, "a list kept for other sources is not used");
+                Files.writeString(f, "{broken");
+                check(ListCache.read("mods", Sources.MODS, Mods.Available.class) == null && ListCache.read("devices", Sources.DEVICES, Devices.Item.class) == null,
+                    "a broken or missing kept list means fetching as before");
+                long at = System.currentTimeMillis();
+                String hhmm = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()));
+                check(ListCache.offlineNote(at).contains(hhmm), "offline, the kept list says when it is from");
+            } finally {
+                if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
+                try (var walk = Files.walk(tmp)) { walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
+            }
+        }
+
         /** ⌘V and friends paste in text fields on macOS (Swing's own look only knows Ctrl). */
         static void editKeysTest() {
             Doctor.selfTest();
@@ -2675,6 +2709,7 @@ public final class PatchbayLauncher {
             check(fz.keySet().equals(Set.of("fatyzzz-tempo", "fatyzzz-trim", "fatyzzz-default-track")) && fz.get("fatyzzz-tempo").version().equals("0.1.10")
                 && fz.get("fatyzzz-trim").version().equals("0.1.9") && fz.get("fatyzzz-trim").sha256().equals("cd".repeat(32))
                 && fz.get("fatyzzz-default-track").version().equals("0.1.2"), "each mod at its newest version across all releases, sums files skipped");
+            listCacheTest();
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);

@@ -178,6 +178,8 @@ final class I18n {
         add("Show folder", "Ordner zeigen", "Afficher le dossier");
         add("Project page", "Projektseite", "Page du projet");
         add("Loading the device list…", "Geräteliste wird geladen…", "Chargement de la liste des périphériques…");
+        add("Updating…", "Wird aktualisiert…", "Mise à jour…");
+        add("Offline: showing the list from {time}", "Offline: Liste vom {time}", "Hors ligne : liste du {time}");
         add("Download ticked (", "Ausgewählte laden (", "Télécharger la sélection (");
         add("Quit Bitwig Studio, then try again.", "Beende Bitwig Studio und versuche es dann erneut.", "Quittez Bitwig Studio, puis réessayez.");
         add("Downloading: ", "Download: ", "Téléchargement : ");

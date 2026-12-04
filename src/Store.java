@@ -257,15 +257,31 @@ final class Store extends JPanel {
 
     /** Fetches the author's list of sources once, in the background; then whenKnown runs on the event thread. */
     static void askRecommended(Runnable whenKnown) {
-        if (known) { whenKnown.run(); return; }
-        WAITING.add(whenKnown);
+        WAITING.add(whenKnown); // run again when the fresh list comes in
+        if (known) whenKnown.run();
         if (asking) return;
         asking = true;
+        java.nio.file.Path kept = ListCache.file("recommended");
+        try { // the list kept from the last run shows the strip at once
+            for (Object o : Mods.Json.array(Mods.Json.parse(java.nio.file.Files.readString(kept)))) RECOMMENDED.add(String.valueOf(o));
+            known = true;
+            whenKnown.run();
+        } catch (java.io.IOException | RuntimeException none) { /* none kept: the strip waits for GitHub */ }
         new Thread(() -> {
+            Set<String> fresh = new HashSet<>();
+            boolean got = false;
             try {
-                for (Sources.Suggestion s : Sources.listed()) RECOMMENDED.add(s.group() + " " + s.repo().toLowerCase(Locale.ROOT));
-            } catch (java.io.IOException | RuntimeException none) { /* no list: no strip */ }
-            SwingUtilities.invokeLater(() -> { known = true; WAITING.forEach(Runnable::run); WAITING.clear(); });
+                for (Sources.Suggestion s : Sources.listed()) fresh.add(s.group() + " " + s.repo().toLowerCase(Locale.ROOT));
+                got = true;
+                java.nio.file.Files.createDirectories(kept.getParent());
+                java.nio.file.Files.writeString(kept, Mods.Json.write(new ArrayList<>(fresh)));
+            } catch (java.io.IOException | RuntimeException none) { /* no list: the kept one, or no strip */ }
+            boolean replace = got;
+            SwingUtilities.invokeLater(() -> {
+                if (replace) { RECOMMENDED.clear(); RECOMMENDED.addAll(fresh); }
+                known = true;
+                new ArrayList<>(WAITING).forEach(Runnable::run);
+            });
         }, "store-recommended").start();
     }
 

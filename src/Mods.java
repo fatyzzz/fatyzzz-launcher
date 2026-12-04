@@ -759,6 +759,8 @@ final class Mods {
         private Set<String> removed = Set.of();
         private Map<String, String> withdrawn = Map.of();
         private boolean busy, notified, reloadAgain;
+        /** GitHub is asked behind the catalogue kept from the last run (controls stay usable); keepScroll: the fresh list leaves the scroll alone. */
+        private boolean refreshing, keepScroll;
         private int infoRun;
 
         /** A bar over the list with the gap under it; hidden with its bar. */
@@ -1567,7 +1569,7 @@ final class Mods {
 
         /** Fetches the catalogue again and rebuilds the list. */
         void reload() {
-            if (busy) { reloadAgain = true; return; }
+            if (busy || refreshing) { reloadAgain = true; return; }
             reloadAgain = false;
             if (modsDir() == null) {
                 rows.clear();
@@ -1576,9 +1578,24 @@ final class Mods {
                 return;
             }
             loading = true;
-            setBusy(true, PatchbayLauncher.t("Loading the mod list…"));
-            boolean first = catalog.isEmpty(); // nothing shown yet: each source's mods appear as it answers
-            if (first) rebuild(); // the installed mods at once, from the disk
+            // the first time, the catalogue kept from the last run shows at once and GitHub is asked behind it
+            ListCache.Kept<Available> kept = catalog.isEmpty() ? ListCache.read("mods", Sources.MODS, Available.class) : null;
+            boolean first = catalog.isEmpty() && kept == null; // nothing shown yet: each source's mods appear as it answers
+            if (kept != null) {
+                Map<String, Available> c = new TreeMap<>();
+                for (Available a : kept.items()) c.put(a.id(), a);
+                catalog = c;
+                removed = ListCache.set(kept.extra().get("removed"));
+                withdrawn = ListCache.texts(kept.extra().get("withdrawn"));
+                refreshing = true;
+                status.setText(PatchbayLauncher.t("Updating…"));
+                leds.run();
+                rebuild();
+                ListCache.timing("mods from the kept list", all.size());
+            } else {
+                setBusy(true, PatchbayLauncher.t("Loading the mod list…"));
+                if (first) rebuild(); // the installed mods at once, from the disk
+            }
             new Thread(() -> {
                 try {
                     String version = Compat.norm(Platform.bitwigVersion());
@@ -1589,14 +1606,32 @@ final class Mods {
                         Map<String, String> pulledNow = new HashMap<>(pulled);
                         SwingUtilities.invokeLater(() -> { if (busy && first) { catalog = part; removed = goneNow; withdrawn = pulledNow; rebuild(); } });
                     });
-                    SwingUtilities.invokeLater(() -> { detectedBitwig = version; detecting = false; loading = false; catalog = found; removed = gone; withdrawn = pulled; rebuild(); setBusy(false, Connection.trouble()); loadInfos(); reloadIfAsked(); SwingUtilities.invokeLater(this::askAboutGone); });
+                    boolean stale = ListCache.cutOff();
+                    if (!stale) ListCache.save("mods", Sources.MODS, List.copyOf(found.values()), Map.of("removed", List.copyOf(gone), "withdrawn", pulled));
+                    String note = stale && kept != null ? ListCache.offlineNote(kept.saved()) : Connection.trouble();
+                    SwingUtilities.invokeLater(() -> {
+                        detectedBitwig = version; detecting = false; loading = false; catalog = found; removed = gone; withdrawn = pulled;
+                        keepScroll = refreshing;
+                        rebuild();
+                        if (kept == null) ListCache.timing("mods from GitHub", all.size());
+                        settle(note); loadInfos(); reloadIfAsked(); SwingUtilities.invokeLater(this::askAboutGone);
+                    });
                 } catch (IOException ex) {
-                    SwingUtilities.invokeLater(() -> { loading = false; rebuild(); setBusy(false, ex.getMessage()); reloadIfAsked(); });
+                    // with a kept catalogue it stays, with a quiet note
+                    String note = kept != null ? ListCache.offlineNote(kept.saved()) : ex.getMessage();
+                    SwingUtilities.invokeLater(() -> { loading = false; rebuild(); settle(note); reloadIfAsked(); });
                 }
             }, "mods-catalog").start();
         }
 
         /** A reload asked for while one was running (sources changed, say) runs once that one ends. */
+        /** The load is over: the line under the list says how it went; an install running meanwhile keeps its own. */
+        private void settle(String message) {
+            boolean wasRefreshing = refreshing;
+            refreshing = false;
+            if (!wasRefreshing || !busy) setBusy(false, message);
+        }
+
         private void reloadIfAsked() {
             if (reloadAgain) reload();
         }
@@ -1770,7 +1805,8 @@ final class Mods {
             for (int r = 0; r < rows.size(); r++)
                 if (keep.contains(rows.get(r).id())) { table.addRowSelectionInterval(r, r); if (first < 0) first = r; }
             if (first < 0 && !rows.isEmpty()) { first = 0; table.setRowSelectionInterval(0, 0); }
-            if (first >= 0) table.scrollRectToVisible(table.getCellRect(first, 0, true));
+            if (first >= 0 && !keepScroll) table.scrollRectToVisible(table.getCellRect(first, 0, true));
+            keepScroll = false;
             updateAllButton.setText(PatchbayLauncher.t("Update all (") + updates + ")");
             updateAllButton.setVisible(updates > 0);
 
@@ -1892,7 +1928,7 @@ final class Mods {
             batchBar.revalidate();
             batchBar.repaint();
             updateAllButton.setEnabled(ready);
-            refreshButton.setEnabled(!busy);
+            refreshButton.setEnabled(!busy && !refreshing);
             table.getTableHeader().repaint(); // its box follows the selection
             table.repaint();
         }

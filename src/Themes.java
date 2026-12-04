@@ -542,6 +542,10 @@ final class Themes {
         private final Store store;
         private List<Item> items = List.of();
         private boolean busy, loaded;
+        /** GitHub is asked behind a list kept from the last run (controls stay usable); keepScroll: the fresh list leaves the scroll alone. */
+        private boolean refreshing, keepScroll;
+        /** For -Dlauncher.timing: what the next list shown is. */
+        private String timed;
         /** My gear (false): only what is installed, with Add from file; Browse (true): everything the sources offer. */
         private boolean browse;
 
@@ -654,19 +658,41 @@ final class Themes {
         }
 
         void reload() {
-            if (busy) return;
+            if (busy || refreshing) return;
+            // the first time, the list kept from the last run shows at once and GitHub is asked behind it
+            ListCache.Kept<Item> kept = loaded ? null : ListCache.read("themes", Sources.THEMES, Item.class);
             loaded = true;
-            setBusy(true, PatchbayLauncher.t("Loading the theme list…"));
+            if (kept != null) {
+                refreshing = true;
+                items = kept.items();
+                status.setText(PatchbayLauncher.t("Updating…"));
+                leds.run();
+                timed = "themes from the kept list";
+                refreshButtons();
+                rebuild();
+            } else setBusy(true, PatchbayLauncher.t("Loading the theme list…"));
             new Thread(() -> {
                 try {
                     List<String> failed = new ArrayList<>();
                     List<Item> found = fetch(failed);
-                    SwingUtilities.invokeLater(() -> { items = found; setBusy(false, failedNote(failed)); rebuild(); });
+                    boolean stale = ListCache.cutOff();
+                    if (!stale && failed.isEmpty()) ListCache.save("themes", Sources.THEMES, found, Map.of());
+                    String note = stale && kept != null ? ListCache.offlineNote(kept.saved()) : failedNote(failed);
+                    SwingUtilities.invokeLater(() -> { items = found; timed = timed == null ? "themes from GitHub" : timed; settle(note); rebuild(); });
                 } catch (IOException | RuntimeException ex) {
+                    if (kept != null) { SwingUtilities.invokeLater(() -> settle(ListCache.offlineNote(kept.saved()))); return; } // the kept list stays
                     // GitHub couldn't be read: the installed themes are still listed (rebuild adds the ones on disk)
                     SwingUtilities.invokeLater(() -> { items = List.of(); setBusy(false, String.valueOf(ex.getMessage())); rebuild(); });
                 }
             }, "themes-list").start();
+        }
+
+        /** The load is over: the line under the list says how it went; an install running meanwhile keeps its own. */
+        private void settle(String message) {
+            if (!refreshing) { setBusy(false, message); return; }
+            refreshing = false;
+            keepScroll = true;
+            if (!busy) setBusy(false, message);
         }
 
         /** Why an installed theme's file is no theme for Bitwig 6, or null (also when it can't be read). */
@@ -700,6 +726,8 @@ final class Themes {
                     allRows.clear();
                     allRows.addAll(fresh);
                     refilter();
+                    if (timed != null) ListCache.timing(timed, allRows.size());
+                    timed = null;
                 });
             }, "themes-rows").start();
         }
@@ -756,7 +784,8 @@ final class Themes {
                 }
             }
             if (first < 0 && !rows.isEmpty()) { first = 0; table.setRowSelectionInterval(0, 0); }
-            if (first >= 0) table.scrollRectToVisible(table.getCellRect(first, 0, true));
+            if (first >= 0 && !keepScroll) table.scrollRectToVisible(table.getCellRect(first, 0, true));
+            keepScroll = false;
             updateAllButton.setText(PatchbayLauncher.t("Update all (") + updates + ")");
             updateAllButton.setVisible(updates > 0);
             int problems = (int) allRows.stream().filter(r -> r.fault() != null).count();
@@ -813,7 +842,7 @@ final class Themes {
             updateAllButton.setEnabled(ready);
             selectAllButton.setEnabled(!rows.isEmpty());
             addFileButton.setEnabled(ready);
-            refreshButton.setEnabled(!busy);
+            refreshButton.setEnabled(!busy && !refreshing);
             table.repaint();
         }
 
