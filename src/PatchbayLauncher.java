@@ -2577,6 +2577,19 @@ public final class PatchbayLauncher {
                 check(lists.stream().map(SidePanel.Entry::key).toList().equals(List.of(SidePanel.ALL, Rows.INSTALLED, Rows.UPDATES, Rows.PROBLEMS, Rows.NEW, SidePanel.FAVOURITES))
                     && lists.get(1).count() == Rows.INSTALLED.length(), "Devices and Themes: the smart lists in order, each with its count");
             }
+            Map<String, Mods.Available> counted = Mods.parseCatalog("[{\"assets\":[{\"name\":\"a-mod-1.1.0.zip\",\"browser_download_url\":\"https://x/a\",\"download_count\":40}]},"
+                + "{\"assets\":[{\"name\":\"a-mod-1.0.0.zip\",\"browser_download_url\":\"https://x/a0\",\"download_count\":2}]},"
+                + "{\"assets\":[{\"name\":\"b-mod-1.0.0.zip\",\"browser_download_url\":\"https://x/b\"}]}]", "o/r");
+            check(counted.get("a-mod").downloads() == 42 && counted.get("a-mod").version().equals("1.1.0") && counted.get("b-mod").downloads() == -1,
+                "download counts add up over a mod's versions; none given means unknown, not 0");
+            check(Store.shortCount(-1).isEmpty() && Store.shortCount(873).equals("873") && Store.shortCount(1200).equals("1.2k") && Store.shortCount(1000).equals("1k")
+                && Store.shortCount(25_400).equals("25k") && Store.shortCount(3_400_000).equals("3.4M"), "download counts written short, unknown ones not at all");
+            check(Store.columns(0) == 1 && Store.columns(Store.MIN_W) == 1 && Store.columns(2 * Store.MIN_W + Store.GAP) == 2
+                && Store.columns(2 * Store.MIN_W + Store.GAP - 1) == 1 && Store.columns(1000) == 4, "the store grid has as many columns as cards fit");
+            check(Categories.of("Piano Roll: Strum").equals("Piano Roll") && Categories.of("Browser: Hide").equals("Browser") && Categories.of("No Colon").equals("Other"),
+                "a store card's category tag is what stands before the colon in the name");
+            check(Store.firstLine("\n# Title\n\nMore").equals("Title") && Store.firstLine(null).isEmpty() && Store.initials("Piano Roll").equals("PR"),
+                "a card's description is the first line with something in it");
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);
