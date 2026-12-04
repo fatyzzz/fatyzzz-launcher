@@ -4,6 +4,9 @@
 
 This build is fatyzzz's fork of Patchbay Launcher 0.9.11 (github.com/fatyzzz/patchbay-launcher). It updates itself from that repository and takes Patchbay from fatyzzz/Patchbay.
 
+- **Browse as a store:** mods, devices and themes as a grid of cards (picture or a tile in the category's colour, category, author, a short line about it, downloads, last release, Install / Update / Installed), a Recommended strip on top, category chips over the grid. The number of columns follows the window; arrow keys move between cards and Enter installs or updates the chosen one.
+- **My gear as a compact table:** one line a row with the switch on the left; for mods also Category, Version with Update, Source, Problems (with what the mod loader refused at the last start or mod check) and Requirements (needs / needed by). Stars, Select all, batch actions and right-click menus stay.
+- Thanks to the community member who suggested the store-style Browse and the compact My gear.
 - **Browse shows everything, My gear what you have:** My gear lists installed mods, downloaded devices and installed themes, also while GitHub is offline or at its limit, so they can still be switched on, off or uninstalled.
 - **Patchbay (in Settings):** what's new in the picked Patchbay version in its own frame, which scrolls on its own. After switching to an older Patchbay, the Update key to the newest one is there at once.
 - **Sources:** a source's author comes from its mods' and devices' own files.
