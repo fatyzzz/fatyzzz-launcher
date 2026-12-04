@@ -2,8 +2,9 @@
 
 ## 0.9.11
 
-This build is fatyzzz's fork of Patchbay Launcher 0.9.11 (github.com/fatyzzz/patchbay-launcher). It updates itself from that repository and takes Patchbay from fatyzzz/Patchbay.
+This build is fatyzzz's fork of Patchbay Launcher 0.9.11 by Marius R (github.com/fatyzzz/fatyzzz-launcher). It updates itself from that repository and takes Patchbay from fatyzzz/Patchbay.
 
+- **New name, fatyzzz Launcher:** the app, the macOS bundle (io.github.fatyzzz.launcher), the Windows and Linux files and the release downloads are now called fatyzzz Launcher, so it no longer looks like the original Patchbay Launcher. The data folder keeps its old name, so sources, Patchbay versions, mods and settings stay as they are, and backups saved under the old name still restore. An install still called Patchbay Launcher.app updates itself to the new name.
 - **Browse as a store:** mods, devices and themes as a grid of cards (picture or a tile in the category's colour, category, author, a short line about it, downloads, last release, Install / Update / Installed), a Recommended strip on top, category chips over the grid. The number of columns follows the window; arrow keys move between cards and Enter installs or updates the chosen one.
 - **My gear as a compact table:** one line a row with the switch on the left; for mods also Category, Version with Update, Source, Problems (with what the mod loader refused at the last start or mod check) and Requirements (needs / needed by). Stars, Select all, batch actions and right-click menus stay.
 - Thanks to the community member who suggested the store-style Browse and the compact My gear.
