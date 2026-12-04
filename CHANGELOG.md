@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- **fatyzzz tools built in as a mod source:** mods from github.com/fatyzzz/fatyzzz-tools show in Browse without adding the source by hand, also for existing installs. Each mod is taken at its newest version across all of a source's releases, not only the latest one, with its SHA-256 from the release's SHA256SUMS file.
+- **README screenshots:** new screenshots of the current app and a shorter README.
+
 ## 1.0.0
 
 The first public release of fatyzzz Launcher, a fork of Patchbay Launcher by Marius R. It installs, updates and starts Bitwig mods, and updates itself from github.com/fatyzzz/fatyzzz-launcher.
