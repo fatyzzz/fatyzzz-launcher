@@ -15,7 +15,7 @@ final class SystemInfo {
 
     static String text() {
         StringBuilder out = new StringBuilder();
-        out.append("Patchbay Launcher ").append(PatchbayLauncher.VERSION).append('\n');
+        out.append("fatyzzz Launcher ").append(PatchbayLauncher.VERSION).append('\n');
         out.append("System: ").append(System.getProperty("os.name")).append(' ').append(System.getProperty("os.version"))
             .append(" (").append(System.getProperty("os.arch")).append(")\n");
         out.append("Java: ").append(System.getProperty("java.version")).append('\n');

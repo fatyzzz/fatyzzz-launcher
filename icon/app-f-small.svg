@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
- <!-- Patchbay Launcher app icon, 16-32 px: the plain f (solid crossbar), full bleed.
+ <!-- fatyzzz Launcher app icon, 16-32 px: the plain f (solid crossbar), full bleed.
       Every straight edge sits on a 128 grid, so it lands on whole pixels at 16, 24 and 32 px. -->
  <defs>
   <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262628"/><stop offset="1" stop-color="#161616"/></linearGradient>

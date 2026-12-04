@@ -24,7 +24,7 @@ open("AppIcon.icon/Assets/f.svg", "w").write(s)
 EOF
 
 # 1. macOS: Assets.car (light, dark, tinted and clear looks, plus flat images for macOS 11-15) and AppIcon.icns
-RES="$ROOT/macos/app/Patchbay Launcher.app/Contents/Resources"
+RES="$ROOT/macos/app/fatyzzz Launcher.app/Contents/Resources"
 mkdir -p "$TMP/car"
 xcrun actool --compile "$TMP/car" --app-icon AppIcon --platform macosx --minimum-deployment-target 12.0 \
   --target-device mac --output-partial-info-plist "$TMP/car/partial.plist" \
@@ -45,9 +45,9 @@ python3 make-ico.py "$ROOT/windows/app.ico" $(for s in 16 20 24 32 40 48 64 96 1
 for s in 16 32 64 128 256; do cp "$TMP/$s.png" "$ROOT/res/icon-$s.png"; done
 for s in 16 24 32 48 64 128 256 512; do
   mkdir -p "linux/hicolor/${s}x${s}/apps"
-  cp "$TMP/$s.png" "linux/hicolor/${s}x${s}/apps/patchbay-launcher.png"
+  cp "$TMP/$s.png" "linux/hicolor/${s}x${s}/apps/fatyzzz-launcher.png"
 done
 mkdir -p linux/hicolor/scalable/apps
-cp app-f.svg linux/hicolor/scalable/apps/patchbay-launcher.svg
-cp app-f.svg patchbay-launcher.svg
+cp app-f.svg linux/hicolor/scalable/apps/fatyzzz-launcher.svg
+cp app-f.svg fatyzzz-launcher.svg
 echo "icons done"

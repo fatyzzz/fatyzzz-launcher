@@ -851,7 +851,7 @@ final class Sources {
             try {
                 Sources.add(x);
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(row, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(row, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
                 return;
             }
             if (key(x).equals(pickedFound)) pickedFound = null;
@@ -1163,7 +1163,7 @@ final class Sources {
             if (isNew) {
                 int ok = JOptionPane.showConfirmDialog(this,
                     PatchbayLauncher.t("Mods and devices are code that runs inside Bitwig, and themes change how it looks. Only add repositories you trust.\n\nAdd ") + s.repo() + "?",
-                    "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+                    "fatyzzz Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (ok != JOptionPane.OK_OPTION) return;
             }
             List<Source> next = new ArrayList<>();
@@ -1193,7 +1193,7 @@ final class Sources {
             int ok = JOptionPane.showConfirmDialog(this,
                 PatchbayLauncher.t("Remove the source ") + gone.repo() + "?"
                     + (gone.builtin() ? PatchbayLauncher.t("\n\nIt is built in: \"Restore built-in\" brings it back later.") : ""),
-                "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
             if (ok != JOptionPane.OK_OPTION) return;
             if (gone.group().equals(PATCHBAY) && gone.enabled() && next.stream().noneMatch(x -> x.group().equals(PATCHBAY) && x.enabled())) {
                 String first = next.stream().filter(x -> x.group().equals(PATCHBAY)).findFirst().orElseThrow().id();
@@ -1221,7 +1221,7 @@ final class Sources {
         /** Every built-in source as shipped, removed ones back; the user's own stay. Patchbay keeps a single source on. */
         private void restoreBuiltins() {
             int ok = JOptionPane.showConfirmDialog(this, PatchbayLauncher.t("Bring back the built-in sources as the launcher ships them? Your changes to them are dropped; sources you added stay."),
-                "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
             if (ok != JOptionPane.OK_OPTION) return;
             List<Source> own = sources.stream().filter(x -> !x.builtin()).toList();
             boolean ownPatchbayOn = own.stream().anyMatch(x -> x.group().equals(PATCHBAY) && x.enabled());
@@ -1251,7 +1251,7 @@ final class Sources {
                 rebuild();
                 changed.run();
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
         }
     }

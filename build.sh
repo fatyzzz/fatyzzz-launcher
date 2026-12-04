@@ -1,9 +1,9 @@
 #!/bin/bash
-# Builds Patchbay Launcher into build/:
+# Builds fatyzzz Launcher into build/:
 #   build/launcher.jar                              the app itself (Java 21, Swing)
-#   build/Patchbay-Launcher-<version>-macos.zip     Patchbay Launcher.app
-#   build/Patchbay-Launcher-<version>-linux.tar.gz  patchbay-launcher script + app/launcher.jar
-#   build/Patchbay-Launcher-<version>-windows.zip   Patchbay Launcher.exe + app/launcher.jar
+#   build/fatyzzz-Launcher-<version>-macos.zip     fatyzzz Launcher.app
+#   build/fatyzzz-Launcher-<version>-linux.tar.gz  fatyzzz-launcher script + app/launcher.jar
+#   build/fatyzzz-Launcher-<version>-windows.zip   fatyzzz Launcher.exe + app/launcher.jar
 #                                                   (only when MinGW-w64 is installed)
 # The nicer macOS disk image is made on a Mac with macos/build-dmg.command, after this script.
 set -euo pipefail
@@ -14,7 +14,7 @@ OUT=build
 rm -rf "$OUT"
 mkdir -p "$OUT/classes"
 
-echo "Patchbay Launcher $VERSION"
+echo "fatyzzz Launcher $VERSION"
 
 # 1. launcher.jar
 javac --release 21 -d "$OUT/classes" $(ls src/*.java | grep -v -e MacTitleBar.java -e MacStart.java)
@@ -37,36 +37,36 @@ jar cfm "$OUT/launcher.jar" manifest.txt -C "$OUT/classes" .
 echo "  launcher.jar"
 
 # 2. macOS app
-APP="$OUT/mac/Patchbay Launcher.app"
+APP="$OUT/mac/fatyzzz Launcher.app"
 mkdir -p "$OUT/mac"
-cp -R "macos/app/Patchbay Launcher.app" "$OUT/mac/"
+cp -R "macos/app/fatyzzz Launcher.app" "$OUT/mac/"
 cp "$OUT/launcher.jar" "$APP/Contents/Resources/launcher.jar"
-chmod +x "$APP/Contents/MacOS/patchbay-launcher"
-(cd "$OUT/mac" && zip -qry -X "../Patchbay-Launcher-$VERSION-macos.zip" "Patchbay Launcher.app")
-echo "  Patchbay-Launcher-$VERSION-macos.zip"
+chmod +x "$APP/Contents/MacOS/fatyzzz-launcher"
+(cd "$OUT/mac" && zip -qry -X "../fatyzzz-Launcher-$VERSION-macos.zip" "fatyzzz Launcher.app")
+echo "  fatyzzz-Launcher-$VERSION-macos.zip"
 
 # 3. Linux: a folder with the start script, packed as .tar.gz (keeps the script runnable)
-LIN="$OUT/linux/Patchbay-Launcher"
+LIN="$OUT/linux/fatyzzz-Launcher"
 mkdir -p "$LIN/app" "$LIN/icons"
-cp linux/patchbay-launcher linux/README.txt "$LIN/"
-cp res/icon-256.png "$LIN/patchbay-launcher.png"
+cp linux/fatyzzz-launcher linux/README.txt "$LIN/"
+cp res/icon-256.png "$LIN/fatyzzz-launcher.png"
 cp -R icon/linux/hicolor "$LIN/icons/"
 cp "$OUT/launcher.jar" "$LIN/app/launcher.jar"
-chmod 755 "$LIN/patchbay-launcher"
-tar -C "$OUT/linux" --owner=0 --group=0 -czf "$OUT/Patchbay-Launcher-$VERSION-linux.tar.gz" Patchbay-Launcher 2>/dev/null \
-  || tar -C "$OUT/linux" -czf "$OUT/Patchbay-Launcher-$VERSION-linux.tar.gz" Patchbay-Launcher
-echo "  Patchbay-Launcher-$VERSION-linux.tar.gz"
+chmod 755 "$LIN/fatyzzz-launcher"
+tar -C "$OUT/linux" --owner=0 --group=0 -czf "$OUT/fatyzzz-Launcher-$VERSION-linux.tar.gz" fatyzzz-Launcher 2>/dev/null \
+  || tar -C "$OUT/linux" -czf "$OUT/fatyzzz-Launcher-$VERSION-linux.tar.gz" fatyzzz-Launcher
+echo "  fatyzzz-Launcher-$VERSION-linux.tar.gz"
 
 # 4. Windows .exe (cross-compiled with MinGW-w64)
 if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
-  WIN="$OUT/win/Patchbay Launcher"
+  WIN="$OUT/win/fatyzzz Launcher"
   mkdir -p "$WIN/app"
   (cd windows && x86_64-w64-mingw32-windres resources.rc -O coff -o "../$OUT/win/resources.o")
-  x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s windows/launcher.c "$OUT/win/resources.o" -o "$WIN/Patchbay Launcher.exe"
+  x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s windows/launcher.c "$OUT/win/resources.o" -o "$WIN/fatyzzz Launcher.exe"
   cp "$OUT/launcher.jar" "$WIN/app/launcher.jar"
   cp windows/README.txt windows/PRZECZYTAJ.txt "$WIN/"
-  (cd "$OUT/win" && zip -qr -X "../Patchbay-Launcher-$VERSION-windows.zip" "Patchbay Launcher")
-  echo "  Patchbay-Launcher-$VERSION-windows.zip"
+  (cd "$OUT/win" && zip -qr -X "../fatyzzz-Launcher-$VERSION-windows.zip" "fatyzzz Launcher")
+  echo "  fatyzzz-Launcher-$VERSION-windows.zip"
 else
   echo "  (Windows skipped: x86_64-w64-mingw32-gcc not found)"
 fi

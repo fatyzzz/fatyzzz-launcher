@@ -991,7 +991,7 @@ final class Devices {
             if (!PatchbayLauncher.bitwigRunning()) return true;
             JOptionPane.showMessageDialog(this,
                 PatchbayLauncher.t("Quit Bitwig Studio, then try again."),
-                "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
             return false;
         }
 
@@ -1026,7 +1026,7 @@ final class Devices {
             Object[] choice = { PatchbayLauncher.t("Switch off"), PatchbayLauncher.t("Keep") };
             int pick = JOptionPane.showOptionDialog(this, Theme.message(PatchbayLauncher.t("The author withdrew because of problems:") + why
                     + "\n\n" + PatchbayLauncher.t("Switch off now? The files stay on disk; you can switch them on or uninstall them later.")),
-                "Patchbay Launcher", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, choice, choice[0]);
+                "fatyzzz Launcher", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, choice, choice[0]);
             if (pick == 0) switchDevices(pulled, false);
         }
 
@@ -1037,7 +1037,7 @@ final class Devices {
                 for (Item item : chosen) if ((rank(item) == 3) == on) setOn(item, on);
                 status.setText((on ? PatchbayLauncher.t("Switched on: ") : PatchbayLauncher.t("Switched off: ")) + named(chosen));
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
             rebuild();
         }
@@ -1047,14 +1047,14 @@ final class Devices {
             String question = PatchbayLauncher.t("Uninstall ") + named(chosen) + "?\n\n"
                 + PatchbayLauncher.t("The files are deleted from disk. To bring a device back, download it again. To only hide it, choose Switch off.");
             String remove = PatchbayLauncher.t("Uninstall"), cancel = PatchbayLauncher.t("Cancel");
-            if (JOptionPane.showOptionDialog(this, Theme.message(question), "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+            if (JOptionPane.showOptionDialog(this, Theme.message(question), "fatyzzz Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[] { remove, cancel }, cancel) != 0) return;
             try {
                 for (Item item : chosen) { Devices.remove(item); failed.remove(key(item)); }
                 register(foldersFor(visible(items, build())));
                 status.setText(PatchbayLauncher.t("Uninstalled: ") + named(chosen));
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
             rebuild();
         }
@@ -1089,7 +1089,7 @@ final class Devices {
                         if (current.get() != null) failed.put(key(current.get()), String.valueOf(ex.getMessage()));
                         setBusy(false, "");
                         rebuild();
-                        JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                        JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
                     });
                 }
             }, "devices-install").start();

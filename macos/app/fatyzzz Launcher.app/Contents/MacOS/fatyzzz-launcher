@@ -1,5 +1,5 @@
 #!/bin/sh
-# Patchbay Launcher: starts launcher.jar on the Java inside Bitwig Studio.app (no Java to install).
+# fatyzzz Launcher: starts launcher.jar on the Java inside Bitwig Studio.app (no Java to install).
 # Order: $PATCHBAY_LAUNCHER_JAVA, Bitwig's own Java (native architecture first; any name or folder), $JAVA_HOME,
 # the system Java. Only a Java 21 or later is used.
 CONTENTS=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,7 +10,7 @@ LOG="$LOGDIR/launcher.log"
 
 alert() {
   echo "$(date '+%Y-%m-%d %H:%M:%S') ERROR: $1" >>"$LOG"
-  /usr/bin/osascript -e "display alert \"Patchbay Launcher\" message \"$1\" as critical" >/dev/null 2>&1
+  /usr/bin/osascript -e "display alert \"fatyzzz Launcher\" message \"$1\" as critical" >/dev/null 2>&1
   exit 1
 }
 
@@ -55,9 +55,9 @@ if [ -z "$JAVA" ]; then
 fi
 if [ -z "$JAVA" ]; then
   if [ -n "$FOUND_BITWIG" ]; then
-    alert "The Bitwig Studio at $FOUND_BITWIG is too old for Patchbay Launcher, which runs on the Java inside Bitwig Studio and needs Java 21. Install Bitwig Studio 6."
+    alert "The Bitwig Studio at $FOUND_BITWIG is too old for fatyzzz Launcher, which runs on the Java inside Bitwig Studio and needs Java 21. Install Bitwig Studio 6."
   else
-    alert "Bitwig Studio was not found on this Mac. Patchbay Launcher runs on the Java inside Bitwig Studio. Install Bitwig Studio 6 (in Applications), then open Patchbay Launcher again."
+    alert "Bitwig Studio was not found on this Mac. fatyzzz Launcher runs on the Java inside Bitwig Studio. Install Bitwig Studio 6 (in Applications), then open fatyzzz Launcher again."
   fi
 fi
 [ -f "$JAR" ] || alert "launcher.jar is missing from the application."
@@ -68,7 +68,7 @@ echo "$(date '+%Y-%m-%d %H:%M:%S') start with $JAVA" >>"$LOG"
 # Older Java: the Dock gets the plain AppIcon.icns.
 if "$JAVA" -version 2>&1 | grep -Eq 'version "(2[2-9]|[3-9][0-9]|[1-9][0-9][0-9])' \
    && /usr/bin/unzip -l "$JAR" MacStart.class >/dev/null 2>&1; then
-  export CFProcessPath="$CONTENTS/MacOS/patchbay-launcher"
-  exec "$JAVA" -Xdock:name="Patchbay Launcher" --enable-native-access=ALL-UNNAMED -cp "$JAR" MacStart >>"$LOG" 2>&1
+  export CFProcessPath="$CONTENTS/MacOS/fatyzzz-launcher"
+  exec "$JAVA" -Xdock:name="fatyzzz Launcher" --enable-native-access=ALL-UNNAMED -cp "$JAR" MacStart >>"$LOG" 2>&1
 fi
-exec "$JAVA" -Xdock:name="Patchbay Launcher" -Xdock:icon="$CONTENTS/Resources/AppIcon.icns" -jar "$JAR" >>"$LOG" 2>&1
+exec "$JAVA" -Xdock:name="fatyzzz Launcher" -Xdock:icon="$CONTENTS/Resources/AppIcon.icns" -jar "$JAR" >>"$LOG" 2>&1

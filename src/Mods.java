@@ -1331,7 +1331,7 @@ final class Mods {
             Object[] choice = { PatchbayLauncher.t("Switch off"), PatchbayLauncher.t("Keep") };
             int pick = JOptionPane.showOptionDialog(this, Theme.message(PatchbayLauncher.t("The author withdrew because of problems:") + why
                     + "\n\n" + PatchbayLauncher.t("Switch off now? The files stay on disk; you can switch them on or uninstall them later.")),
-                "Patchbay Launcher", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, choice, choice[0]);
+                "fatyzzz Launcher", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, choice, choice[0]);
             if (pick == 0) switchMods(pulled, false);
         }
 
@@ -1361,7 +1361,7 @@ final class Mods {
 
         private void installAnyway(Row row) {
             int answer = JOptionPane.showConfirmDialog(this, PatchbayLauncher.t("This mod won't run on your Bitwig, and Patchbay will show it as not available. Install it anyway?"),
-                "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
             if (answer == JOptionPane.OK_OPTION) installRows(List.of(row));
         }
 
@@ -1911,7 +1911,7 @@ final class Mods {
             Path mods = modsDir();
             if (busy) return;
             if (mods == null) {
-                JOptionPane.showMessageDialog(this, PatchbayLauncher.t("Install Patchbay first."), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                JOptionPane.showMessageDialog(this, PatchbayLauncher.t("Install Patchbay first."), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
                 return;
             }
             if (!patchbayClosed()) return;
@@ -1941,7 +1941,7 @@ final class Mods {
                     setBusy(false, added.isEmpty() ? "" : PatchbayLauncher.t("Added: ") + String.join(", ", added)
                         + ". " + PatchbayLauncher.t("Turn it on with the switch in its row."));
                     if (!refused.isEmpty())
-                        JOptionPane.showMessageDialog(this, String.join("\n", refused), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                        JOptionPane.showMessageDialog(this, String.join("\n", refused), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
                 });
             }, "mods-add-zip").start();
         }
@@ -1959,7 +1959,7 @@ final class Mods {
             if (!PatchbayLauncher.bitwigRunning() && !PatchbayLauncher.patchbayRunning()) return true;
             JOptionPane.showMessageDialog(this,
                 PatchbayLauncher.t("Quit Bitwig Studio and the Patchbay window, then try again."),
-                "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
             return false;
         }
 
@@ -1990,7 +1990,7 @@ final class Mods {
             if (!on) {
                 String warning = neededWarning(chosen), parts = patchbayWarning(chosen);
                 if (!(warning + parts).isEmpty() && JOptionPane.showConfirmDialog(this, Theme.message(parts + PatchbayLauncher.t("Switch off ") + named(chosen) + "?" + warning),
-                        "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
+                        "fatyzzz Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
             }
             try {
                 for (Row r : chosen) Mods.setEnabled(r.id(), on);
@@ -1999,7 +1999,7 @@ final class Mods {
                 status.setText((on ? PatchbayLauncher.t("Switched on: ") : PatchbayLauncher.t("Switched off: ")) + named(chosen));
             } catch (IOException ex) {
                 rebuild();
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
         }
 
@@ -2009,7 +2009,7 @@ final class Mods {
                 + PatchbayLauncher.t("The files are deleted from disk. To bring a mod back, install it again. To only stop loading it, choose Switch off.")
                 + neededWarning(chosen);
             String remove = PatchbayLauncher.t("Uninstall"), cancel = PatchbayLauncher.t("Cancel");
-            if (JOptionPane.showOptionDialog(this, Theme.message(question), "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+            if (JOptionPane.showOptionDialog(this, Theme.message(question), "fatyzzz Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[] { remove, cancel }, cancel) != 0) return;
             try {
                 for (Row r : chosen) { uninstall(r.id(), modsDir()); failed.remove(r.id()); }
@@ -2018,7 +2018,7 @@ final class Mods {
                 status.setText(PatchbayLauncher.t("Uninstalled: ") + named(chosen));
             } catch (IOException ex) {
                 rebuild();
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
         }
 
@@ -2048,7 +2048,7 @@ final class Mods {
                         rebuild();
                         setBusy(false, PatchbayLauncher.t("Done. Tick the mods in the Patchbay window and click Load."));
                         if (!notes.isEmpty())
-                            JOptionPane.showMessageDialog(this, String.join("\n", notes), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                            JOptionPane.showMessageDialog(this, String.join("\n", notes), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
                     });
                 } catch (Exception ex) {
                     SwingUtilities.invokeLater(() -> {
@@ -2056,7 +2056,7 @@ final class Mods {
                         if (started.get() > 1) changesMade.accept(started.get() - 1); // the ones before it went in
                         rebuild();
                         setBusy(false, "");
-                        JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                        JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
                     });
                 }
             }, "mods-install").start();

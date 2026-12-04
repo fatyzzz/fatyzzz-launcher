@@ -29,7 +29,7 @@ final class Backup {
     private static final List<String> FAVOURITES = List.of("favouriteMods", "favouriteDevices");
     private static final long BIGGEST = 5L * 1024 * 1024; // a theme file is a few KB; nothing bigger belongs here
 
-    static String defaultName() { return "Patchbay-Launcher-settings-" + LocalDate.now() + ".zip"; }
+    static String defaultName() { return "fatyzzz-Launcher-settings-" + LocalDate.now() + ".zip"; }
 
     /** Writes the backup; returns how many files went in (without the mark). */
     static int save(Path zip, Path patchbaySettings, Path components, Path sources) throws IOException {
@@ -42,7 +42,7 @@ final class Backup {
             mark.setProperty("saved", LocalDate.now().toString());
             for (String key : FAVOURITES) { String kept = I18n.setting(key); if (kept != null) mark.setProperty(key, kept); }
             out.putNextEntry(new ZipEntry(MARK));
-            mark.store(out, "Patchbay Launcher settings backup");
+            mark.store(out, "fatyzzz Launcher settings backup");
             out.closeEntry();
             for (String name : PATCHBAY_FILES) count += put(out, "patchbay/" + name, patchbaySettings.resolve(name));
             count += put(out, "launcher/sources.json", sources);
@@ -80,7 +80,7 @@ final class Backup {
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) names.add(e.getName());
         }
-        if (!names.contains(MARK)) throw new IOException(PatchbayLauncher.t("This isn't a Patchbay Launcher settings backup."));
+        if (!names.contains(MARK)) throw new IOException(PatchbayLauncher.t("This isn't a fatyzzz Launcher settings backup."));
         int count = 0;
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) {

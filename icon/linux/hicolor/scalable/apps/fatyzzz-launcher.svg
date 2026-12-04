@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
- <!-- Patchbay Launcher app icon, large sizes: lowercase f whose crossbar is a patch cable with a jack ring at each end.
+ <!-- fatyzzz Launcher app icon, large sizes: lowercase f whose crossbar is a patch cable with a jack ring at each end.
       The rounded square uses the macOS grid (824 at 100, radius 185); the f is optically centred in it. -->
  <defs>
   <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262628"/><stop offset="1" stop-color="#161616"/></linearGradient>

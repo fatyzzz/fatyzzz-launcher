@@ -11,11 +11,11 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "Patchbay Launcher"
-      VALUE "ProductName", "Patchbay Launcher"
+      VALUE "FileDescription", "fatyzzz Launcher"
+      VALUE "ProductName", "fatyzzz Launcher"
       VALUE "FileVersion", "0.9.4"
       VALUE "ProductVersion", "0.9.4"
-      VALUE "OriginalFilename", "Patchbay Launcher.exe"
+      VALUE "OriginalFilename", "fatyzzz Launcher.exe"
       VALUE "Comments", "Installs, updates and starts Patchbay Mod Loader for Bitwig Studio. Not affiliated with Bitwig GmbH."
     END
   END

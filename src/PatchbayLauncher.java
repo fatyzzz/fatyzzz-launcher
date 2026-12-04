@@ -16,7 +16,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 
 /**
- * Patchbay Launcher: installs, updates and starts Patchbay Mod Loader (BML) on macOS without a
+ * fatyzzz Launcher: installs, updates and starts Patchbay Mod Loader (BML) on macOS without a
  * Terminal window. Everything it manages lives in ~/Library/Application Support/PatchbayLauncher.
  * Runs on the Java inside Bitwig Studio.app (java.base + java.desktop only).
  * Not affiliated with Patchbay's author or with Bitwig GmbH.
@@ -526,7 +526,7 @@ public final class PatchbayLauncher {
 
     // ---------- window ----------
 
-    private final JFrame frame = new JFrame("Patchbay Launcher");
+    private final JFrame frame = new JFrame("fatyzzz Launcher");
     private final JLabel installedLabel = Theme.label(" ", Theme.text(14f), Theme.MUTED);
     private final JLabel latestLabel = Theme.label(" ", Theme.bold(16f), Theme.TEXT);
     private final JLabel activeLabel = Theme.label(" ", Theme.mono(12f), Theme.MUTED);
@@ -800,7 +800,7 @@ public final class PatchbayLauncher {
         Image sharp = new java.awt.image.BaseMultiResolutionImage(scaled(raw, size), scaled(raw, size * 2));
         JLabel l = new JLabel(new ImageIcon(sharp));
         l.setPreferredSize(new Dimension(size, size));
-        l.getAccessibleContext().setAccessibleName("Patchbay Launcher");
+        l.getAccessibleContext().setAccessibleName("fatyzzz Launcher");
         return l;
     }
 
@@ -946,7 +946,7 @@ public final class PatchbayLauncher {
         }
         helpMenu.add(Theme.item("Discord", null, true, discord::doClick));
         helpMenu.addSeparator();
-        helpMenu.add(Theme.item(t("About Patchbay Launcher ") + VERSION, null, true, this::showLauncherPage));
+        helpMenu.add(Theme.item(t("About fatyzzz Launcher ") + VERSION, null, true, this::showLauncherPage));
         help.addActionListener(e -> helpMenu.show(help, help.getWidth() - helpMenu.getPreferredSize().width, help.getHeight() + 4));
         help.setIcon(new HelpIcon());
         help.setToolTipText(t("Help: report a problem, project page, Discord"));
@@ -1047,7 +1047,7 @@ public final class PatchbayLauncher {
     private void appearanceChosen(boolean light) {
         if (busy) {
             JOptionPane.showMessageDialog(frame, t("Wait until the launcher finishes what it is doing."),
-                "Patchbay Launcher", JOptionPane.INFORMATION_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         I18n.remember("appearance", light ? "light" : "dark");
@@ -1255,14 +1255,14 @@ public final class PatchbayLauncher {
             statusLabel.setText(files == 0 ? t("There is nothing to save yet: Patchbay hasn't been started and there are no sources of your own.")
                 : t("Backup saved: ") + name);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(frame, t("Couldn't save the backup: ") + ex.getMessage(), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(frame, t("Couldn't save the backup: ") + ex.getMessage(), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
         }
     }
 
     private void restoreBackup() {
         if (bitwigRunning() || patchbayRunning()) {
             JOptionPane.showMessageDialog(frame, t("Close Patchbay and Bitwig, then restore the backup."),
-                "Patchbay Launcher", JOptionPane.INFORMATION_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         FileDialog pick = new FileDialog(frame, t("Choose a settings backup"), FileDialog.LOAD);
@@ -1272,13 +1272,13 @@ public final class PatchbayLauncher {
         if (pick.getFile() == null) return;
         int answer = JOptionPane.showConfirmDialog(frame,
             t("Restoring replaces the current list of mods switched on, the chosen theme and the sources. Continue?"),
-            "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
+            "fatyzzz Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (answer != JOptionPane.OK_OPTION) return;
         try {
             Backup.restore(Path.of(pick.getDirectory(), pick.getFile()), Devices.patchbaySettings(), Themes.components(), Sources.file());
             rebuild(); // the lists and sources are read again
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(frame, t("Couldn't restore the backup: ") + ex.getMessage(), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(frame, t("Couldn't restore the backup: ") + ex.getMessage(), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
         }
     }
 
@@ -1497,7 +1497,7 @@ public final class PatchbayLauncher {
         both.setOpaque(false);
         both.add(list, BorderLayout.WEST);
         both.add(right, BorderLayout.CENTER);
-        return Theme.page(t("Settings"), Theme.label("Patchbay Launcher " + VERSION, Theme.mono(12f), Theme.MUTED), null, both, null, null);
+        return Theme.page(t("Settings"), Theme.label("fatyzzz Launcher " + VERSION, Theme.mono(12f), Theme.MUTED), null, both, null, null);
     }
 
     /** The part of Settings shown now; kept while the window is rebuilt (language, appearance). */
@@ -1528,7 +1528,7 @@ public final class PatchbayLauncher {
             Path cache = data().resolve("cache");
             if (Files.exists(cache)) deleteTree(cache);
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             return;
         }
         sourcesPanel.refreshOnline(); // reads the sources again, then Patchbay, Mods, Devices and Themes
@@ -1536,14 +1536,14 @@ public final class PatchbayLauncher {
     }
 
     /** The launcher's own GitHub page, where its problems are reported (not Patchbay's). */
-    static final String PROJECT = "https://github.com/fatyzzz/patchbay-launcher";
+    static final String PROJECT = "https://github.com/fatyzzz/fatyzzz-launcher";
     /** The launcher's channel on the Bitwig Discord server. */
     static final String DISCORD = "https://discord.com/channels/121395249003233280/1571878415781466153";
 
     /** Who makes the launcher and where to report problems with it, so they don't go to Patchbay's authors. */
     /** Who makes the launcher and where to report its problems: shown on hovering them in the Help menu. */
     static String aboutText() {
-        return t("Patchbay Launcher is an unofficial project by Marius R; this build is fatyzzz's fork of it. It is not part of Patchbay: please report problems with this build on its GitHub page (fatyzzz/patchbay-launcher), not to the authors of Patchbay.");
+        return t("fatyzzz Launcher is fatyzzz's fork of Patchbay Launcher, an unofficial project by Marius R. It is not part of Patchbay: report problems on its GitHub page (fatyzzz/fatyzzz-launcher), not to the authors of Patchbay.");
     }
 
     /** "Report a problem" and "Project page", for the Help menu; hovering either explains whose project this is. */
@@ -1675,7 +1675,7 @@ public final class PatchbayLauncher {
         String blocked = Platform.pinBlocked();
         if (blocked != null) {
             if (!blocked.isEmpty())
-                JOptionPane.showMessageDialog(frame, blocked, "Patchbay Launcher", JOptionPane.INFORMATION_MESSAGE);
+                JOptionPane.showMessageDialog(frame, blocked, "fatyzzz Launcher", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         try {
@@ -1683,7 +1683,7 @@ public final class PatchbayLauncher {
             dockButton.setVisible(false);
             statusLabel.setText(Platform.pinnedMessage());
         } catch (IOException | InterruptedException ex) {
-            JOptionPane.showMessageDialog(frame, Platform.pinFailedMessage(), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(frame, Platform.pinFailedMessage(), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
         }
     }
 
@@ -1692,7 +1692,7 @@ public final class PatchbayLauncher {
         if (Platform.pinBlocked() != null || "true".equals(I18n.setting("dockAsked")) || Platform.pinned()) return;
         I18n.remember("dockAsked", "true");
         int answer = JOptionPane.showConfirmDialog(frame, Platform.pinQuestion(),
-            "Patchbay Launcher", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            "fatyzzz Launcher", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (answer == JOptionPane.YES_OPTION) addToDockClicked();
     }
 
@@ -1704,7 +1704,7 @@ public final class PatchbayLauncher {
         try {
             I18n.choose(code);
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             return;
         }
         rebuild();
@@ -1813,14 +1813,14 @@ public final class PatchbayLauncher {
         if (bitwigRunning() || patchbayRunning()) {
             JOptionPane.showMessageDialog(frame,
                 t("Quit Bitwig Studio and the Patchbay window, then try again."),
-                "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
             return;
         }
         Release release = releases.stream().filter(r -> r.version().equals(cur)).findFirst().orElse(null);
         if (release == null) {
             JOptionPane.showMessageDialog(frame, t("Couldn't find version ") + cur
                 + t(" on GitHub. Check the connection and click Refresh."),
-                "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
             return;
         }
         setBusy(true, "");
@@ -1852,7 +1852,7 @@ public final class PatchbayLauncher {
             } catch (Exception ex) {
                 SwingUtilities.invokeLater(() -> {
                     setBusy(false, "");
-                    JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
                 });
             } finally {
                 try {
@@ -1871,7 +1871,7 @@ public final class PatchbayLauncher {
         if (bitwigRunning() || patchbayRunning()) {
             JOptionPane.showMessageDialog(frame,
                 t("Quit Bitwig Studio and the Patchbay window, then try again."),
-                "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
             return;
         }
         Release release = releases.stream().filter(r -> r.version().equals(sel)).findFirst().orElse(null);
@@ -1904,7 +1904,7 @@ public final class PatchbayLauncher {
                 SwingUtilities.invokeLater(() -> {
                     setBusy(false, "");
                     refreshLocal();
-                    JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
                 });
             }
         }, "install").start();
@@ -1975,12 +1975,12 @@ public final class PatchbayLauncher {
         fillLauncherPage();
         if (!SelfUpdate.newer(r)) return;
         launcherLink.setText(t("New version ") + r.version());
-        launcherLink.getAccessibleContext().setAccessibleName(t("New Patchbay Launcher version: ") + r.version());
+        launcherLink.getAccessibleContext().setAccessibleName(t("New fatyzzz Launcher version: ") + r.version());
         launcherLink.setVisible(true);
         launcherLink.getParent().revalidate();
         if (!r.version().equals(I18n.setting("launcherNotified"))) {
             I18n.remember("launcherNotified", r.version());
-            notifyUser(t("A new Patchbay Launcher version is available: ") + r.version());
+            notifyUser(t("A new fatyzzz Launcher version is available: ") + r.version());
         }
     }
 
@@ -2058,7 +2058,7 @@ public final class PatchbayLauncher {
         body.add(left);
         body.add(rightTop);
         launcherPage.removeAll();
-        launcherPage.add(Theme.page("Patchbay Launcher", state, actions, body, status, null), BorderLayout.CENTER);
+        launcherPage.add(Theme.page("fatyzzz Launcher", state, actions, body, status, null), BorderLayout.CENTER);
         launcherPage.revalidate();
         launcherPage.repaint();
     }
@@ -2072,7 +2072,7 @@ public final class PatchbayLauncher {
             t("The new launcher version couldn't be put in place, so this one is still running (")
             + VERSION + t("). Get the new version from the release page and replace the launcher's folder with it; settings, Patchbay and mods stay.")
             + "\n\n" + t("Details: ") + why),
-            "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, choice, choice[0]);
+            "fatyzzz Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, choice, choice[0]);
         if (pick == 0) Platform.open(PROJECT + "/releases/latest");
     }
 
@@ -2134,7 +2134,7 @@ public final class PatchbayLauncher {
                     launcherUpdating = false;
                     update.setEnabled(true);
                     status.setText(" ");
-                    JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
                 });
             }
         }, "launcher-self-update").start();
@@ -2419,7 +2419,7 @@ public final class PatchbayLauncher {
         if (args.length > 0 && args[0].equals("--selftest")) { SelfTest.run(args); return; }
         if (args.length > 1 && args[0].equals("--compare-releases")) { compareReleases(args); return; }
         if (Platform.MAC) {
-            System.setProperty("apple.awt.application.name", "Patchbay Launcher");
+            System.setProperty("apple.awt.application.name", "fatyzzz Launcher");
             System.setProperty("apple.awt.application.appearance", Theme.lightChosen() ? "NSAppearanceNameAqua" : "NSAppearanceNameDarkAqua");
         }
         try {
@@ -2447,7 +2447,7 @@ public final class PatchbayLauncher {
         try {
             info = SystemInfo.text();
         } catch (Throwable unknown) {
-            info = "Patchbay Launcher " + VERSION + "\nSystem: " + System.getProperty("os.name") + " " + System.getProperty("os.version")
+            info = "fatyzzz Launcher " + VERSION + "\nSystem: " + System.getProperty("os.name") + " " + System.getProperty("os.version")
                 + " (" + System.getProperty("os.arch") + ")\nJava: " + System.getProperty("java.version");
         }
         return info + "\nJava home: " + System.getProperty("java.home") + "\n\n" + trace;
@@ -2470,11 +2470,11 @@ public final class PatchbayLauncher {
         if (GraphicsEnvironment.isHeadless()) { System.exit(1); return; }
         String copy = t("Copy the details"), folder = t("Show the log folder"), close = t("Close");
         String first = t.toString();
-        String message = t("Patchbay Launcher couldn't start.") + "\n\n"
+        String message = t("fatyzzz Launcher couldn't start.") + "\n\n"
             + (first.length() > 300 ? first.substring(0, 300) + "…" : first) + "\n\n"
             + t("The details are in the file: ") + log;
         while (true) {
-            int pick = JOptionPane.showOptionDialog(null, message, "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.ERROR_MESSAGE,
+            int pick = JOptionPane.showOptionDialog(null, message, "fatyzzz Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.ERROR_MESSAGE,
                 null, new String[] { copy, folder, close }, close);
             if (pick == 0) Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text), null);
             else if (pick == 1) Platform.open(log.getParent().toString());
@@ -2530,15 +2530,15 @@ public final class PatchbayLauncher {
             check("- fixed".equals(Mods.parseCatalog(one, "t").get("scale-fold").notes()) && Mods.parseCatalog(two, "t").get("scale-fold").notes() == null,
                 "a release's notes go to its mod only when it holds that mod alone");
             check(!Mods.ASSET.matcher("all-mods-2026-11-15.zip").matches() && !Mods.ASSET.matcher("SHA256SUMS.txt").matches(), "asset pattern: bundles and sums skipped");
-            check(Platform.dockEntry(Path.of("/Applications/Patchbay Launcher.app")).contains("<string>/Applications/Patchbay Launcher.app</string>"), "Dock entry holds the app's path");
-            check(Platform.inApplications(Path.of("/Applications/Patchbay Launcher.app")) && !Platform.inApplications(Path.of("/Volumes/External/x/Patchbay Launcher.app")), "Dock offered only from Applications");
+            check(Platform.dockEntry(Path.of("/Applications/fatyzzz Launcher.app")).contains("<string>/Applications/fatyzzz Launcher.app</string>"), "Dock entry holds the app's path");
+            check(Platform.inApplications(Path.of("/Applications/fatyzzz Launcher.app")) && !Platform.inApplications(Path.of("/Volumes/External/x/fatyzzz Launcher.app")), "Dock offered only from Applications");
             check("6.1.4".equals(Platform.cleanVersion("6.1.4.0")) && "6.1.7".equals(Platform.cleanVersion(" 6.1.7 (Build 123)")) && Platform.cleanVersion("n/a") == null, "Bitwig version read from Windows and macOS forms");
             check(Platform.releasePattern().equals("BML-*-" + (Platform.WINDOWS ? "windows" : Platform.LINUX ? "linux" : "macos") + ".zip"), "release file for this system: " + Platform.releasePattern());
             if (Platform.LINUX) {
                 check(Platform.patchbaySettings().toString().endsWith("bml") && !Platform.patchbaySettings().toString().contains("Library"),
                     "Linux: Patchbay settings in the XDG config folder: " + Platform.patchbaySettings());
-                String entry = Platform.desktopEntry(Path.of("/home/a b/x$y/patchbay-launcher"), Path.of("/i/p.png"));
-                check(entry.contains("Exec=\"/home/a b/x\\\\$y/patchbay-launcher\"") && entry.contains("StartupWMClass=PatchbayLauncher"),
+                String entry = Platform.desktopEntry(Path.of("/home/a b/x$y/fatyzzz-launcher"), Path.of("/i/p.png"));
+                check(entry.contains("Exec=\"/home/a b/x\\\\$y/fatyzzz-launcher\"") && entry.contains("StartupWMClass=PatchbayLauncher"),
                     "Linux: menu entry quotes the script's path");
             }
             Sources.authorSeen("t/a", "mod:x", "MariusR");
@@ -2792,7 +2792,7 @@ public final class PatchbayLauncher {
             check(Mods.matches("", "Arranger: Add Automation Points", "add-automation-points") && Mods.matches("  ARR  points ", "Arranger: Add Automation Points", "x")
                 && Mods.matches("automation-points", "Arranger", "add-automation-points") && !Mods.matches("piano", "Arranger: Add Automation Points", "add-automation-points")
                 && Mods.matches("shaboo", "Arranger: Add Automation Points", "add-automation-points", "shaboogen"), "Search finds mods by every typed word, in the name, the id or the author");
-            check(failureText(new IllegalStateException("boom")).startsWith("Patchbay Launcher " + VERSION) && failureText(new IllegalStateException("boom")).contains("IllegalStateException: boom"), "a start failure is described with the versions and Java's account");
+            check(failureText(new IllegalStateException("boom")).startsWith("fatyzzz Launcher " + VERSION) && failureText(new IllegalStateException("boom")).contains("IllegalStateException: boom"), "a start failure is described with the versions and Java's account");
             Map<String, Color> parsed = Themes.colours("// c\nGrey 0: #101010\nAccent (default): #ff6a1a80\nShort: #abc\nBad: #12\nNot a colour\n");
             check(parsed.size() == 3 && parsed.get("Grey 0").equals(new Color(0x101010)) && parsed.get("Accent (default)").getAlpha() == 0x80 && parsed.get("Short").equals(new Color(0xAABBCC)), "a theme's colours are read by name");
             check(Themes.drawnPreview(six) != null && Themes.drawnPreview(six).getWidth() == 560 && Themes.drawnPreview("hello") == null
@@ -2900,11 +2900,11 @@ public final class PatchbayLauncher {
         }
 
         static void selfUpdateTest() throws Exception {
-            String json = "{\"tag_name\":\"v9.9.9\",\"html_url\":\"https://github.com/fatyzzz/patchbay-launcher/releases/tag/v9.9.9\",\"assets\":["
-                + "{\"name\":\"Patchbay-Launcher-9.9.9-macos.dmg\",\"browser_download_url\":\"https://x/Patchbay-Launcher-9.9.9-macos.dmg\"},"
-                + "{\"name\":\"Patchbay-Launcher-9.9.9-macos.zip\",\"browser_download_url\":\"https://x/Patchbay-Launcher-9.9.9-macos.zip\",\"digest\":\"sha256:AB12\"},"
-                + "{\"name\":\"Patchbay-Launcher-9.9.9-windows.zip\",\"browser_download_url\":\"https://x/Patchbay-Launcher-9.9.9-windows.zip\"},"
-                + "{\"name\":\"Patchbay-Launcher-9.9.9-linux.tar.gz\",\"browser_download_url\":\"https://x/Patchbay-Launcher-9.9.9-linux.tar.gz\"},"
+            String json = "{\"tag_name\":\"v9.9.9\",\"html_url\":\"https://github.com/fatyzzz/fatyzzz-launcher/releases/tag/v9.9.9\",\"assets\":["
+                + "{\"name\":\"fatyzzz-Launcher-9.9.9-macos.dmg\",\"browser_download_url\":\"https://x/fatyzzz-Launcher-9.9.9-macos.dmg\"},"
+                + "{\"name\":\"fatyzzz-Launcher-9.9.9-macos.zip\",\"browser_download_url\":\"https://x/fatyzzz-Launcher-9.9.9-macos.zip\",\"digest\":\"sha256:AB12\"},"
+                + "{\"name\":\"fatyzzz-Launcher-9.9.9-windows.zip\",\"browser_download_url\":\"https://x/fatyzzz-Launcher-9.9.9-windows.zip\"},"
+                + "{\"name\":\"fatyzzz-Launcher-9.9.9-linux.tar.gz\",\"browser_download_url\":\"https://x/fatyzzz-Launcher-9.9.9-linux.tar.gz\"},"
                 + "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://x/SHA256SUMS.txt\"}]}";
             SelfUpdate.Release r = SelfUpdate.parse(json);
             check(r != null && r.version().equals("9.9.9") && r.url().endsWith(SelfUpdate.assetSuffix()), "launcher release: this system's package " + (r == null ? null : r.url()));
@@ -2913,12 +2913,12 @@ public final class PatchbayLauncher {
             Path tmp = Files.createTempDirectory("su");
             Path root;
             if (Platform.MAC) {
-                root = tmp.resolve("Patchbay Launcher.app");
+                root = tmp.resolve("fatyzzz Launcher.app");
                 Files.createDirectories(root.resolve("Contents/Resources"));
             } else {
                 root = tmp.resolve(SelfUpdate.packageRoot());
                 Files.createDirectories(root.resolve("app"));
-                Files.writeString(root.resolve(Platform.WINDOWS ? "Patchbay Launcher.exe" : "patchbay-launcher"), "");
+                Files.writeString(root.resolve(Platform.WINDOWS ? "fatyzzz Launcher.exe" : "fatyzzz-launcher"), "");
             }
             Path jar = SelfUpdate.jarIn(root);
             Files.writeString(jar, "");

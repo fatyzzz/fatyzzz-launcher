@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Patchbay Launcher disk image (DMG) with macOS's own tools: a window with a
+# Builds the fatyzzz Launcher disk image (DMG) with macOS's own tools: a window with a
 # background, the app and an Applications shortcut side by side, and the app icon on the disk.
 # Run ./build.sh first, then double-click this file in Finder. The result goes to build/.
 #
@@ -11,11 +11,11 @@ ROOT="$(cd .. && pwd)"
 
 SRC="$ROOT/build/mac"
 DMG="$ROOT/macos/dmg"
-[ -d "$SRC/Patchbay Launcher.app" ] || { echo "Run ./build.sh first."; exit 1; }
-APP="Patchbay Launcher.app"
+[ -d "$SRC/fatyzzz Launcher.app" ] || { echo "Run ./build.sh first."; exit 1; }
+APP="fatyzzz Launcher.app"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$SRC/$APP/Contents/Info.plist")
-VOL="Patchbay Launcher $VERSION"
-OUT="$ROOT/build/Patchbay-Launcher-$VERSION-macos.dmg"
+VOL="fatyzzz Launcher $VERSION"
+OUT="$ROOT/build/fatyzzz-Launcher-$VERSION-macos.dmg"
 WORK=$(mktemp -d /tmp/patchbay-dmg.XXXXXX)
 MNT=""
 
@@ -25,7 +25,7 @@ finish() {
 }
 trap finish EXIT
 
-echo "Patchbay Launcher $VERSION: building the disk image…"
+echo "fatyzzz Launcher $VERSION: building the disk image…"
 
 if [ -d "/Volumes/$VOL" ]; then
   echo "Ejecting the previously opened disk \"$VOL\"."
@@ -36,7 +36,7 @@ fi
 STAGE="$WORK/stage"
 mkdir -p "$STAGE/.background"
 cp -R "$SRC/$APP" "$STAGE/"
-chmod +x "$STAGE/$APP/Contents/MacOS/patchbay-launcher"
+chmod +x "$STAGE/$APP/Contents/MacOS/fatyzzz-launcher"
 xattr -cr "$STAGE/$APP"
 cp "$DMG/How to install.txt" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"

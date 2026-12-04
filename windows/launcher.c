@@ -1,5 +1,5 @@
 /*
- * Patchbay Launcher.exe: starts app\launcher.jar on the Java that ships with Bitwig Studio
+ * fatyzzz Launcher.exe: starts app\launcher.jar on the Java that ships with Bitwig Studio
  * (javaw.exe, so no console window), the way Patchbay's own bml-ui.cmd finds it. It passes its own
  * path as -Dlauncher.exe so the launcher can make Start menu and desktop shortcuts to it.
  * The Java's output goes to %LOCALAPPDATA%\PatchbayLauncher\logs\launcher.log.
@@ -7,7 +7,7 @@
  * Java, in order: PATCHBAY_LAUNCHER_JAVA; the Bitwig chosen in Patchbay's settings
  * (%LOCALAPPDATA%\BML\bml.properties, bitwig.executable); %ProgramFiles%\Bitwig Studio; JAVA_HOME.
  *
- * Build: x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s launcher.c resources.o -o "Patchbay Launcher.exe"
+ * Build: x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s launcher.c resources.o -o "fatyzzz Launcher.exe"
  */
 #ifndef UNICODE
 #define UNICODE
@@ -30,7 +30,7 @@ static int lang(void) { return PRIMARYLANGID(GetUserDefaultUILanguage()); }
 
 static void fail(const wchar_t *pl, const wchar_t *de, const wchar_t *fr, const wchar_t *en) {
     const wchar_t *m = lang() == LANG_POLISH ? pl : lang() == LANG_GERMAN ? de : lang() == LANG_FRENCH ? fr : en;
-    MessageBoxW(NULL, m, L"Patchbay Launcher", MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, m, L"fatyzzz Launcher", MB_OK | MB_ICONERROR);
 }
 
 /* The folder part of a path, without the trailing backslash. */
@@ -144,17 +144,17 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE prev, PWSTR args, int show) {
     _snwprintf(jar, LONG_PATH, L"%ls\\app\\launcher.jar", dir);
     jar[LONG_PATH - 1] = 0;
     if (!is_file(jar)) {
-        fail(L"Brakuje pliku app\\launcher.jar obok programu.\n\nRozpakuj cały plik ZIP do jednego folderu i uruchom Patchbay Launcher.exe stamtąd (nie z podglądu ZIP).",
-             L"Die Datei app\\launcher.jar fehlt neben dem Programm.\n\nEntpacke die ganze ZIP-Datei in einen Ordner und starte Patchbay Launcher.exe von dort (nicht aus der ZIP-Vorschau).",
-             L"Le fichier app\\launcher.jar est absent à côté du programme.\n\nDécompressez tout le fichier ZIP dans un dossier et lancez Patchbay Launcher.exe depuis celui-ci (pas depuis l'aperçu du ZIP).",
-             L"app\\launcher.jar is missing next to the program.\n\nUnpack the whole ZIP file into one folder and start Patchbay Launcher.exe from there (not from the ZIP preview).");
+        fail(L"Brakuje pliku app\\launcher.jar obok programu.\n\nRozpakuj cały plik ZIP do jednego folderu i uruchom fatyzzz Launcher.exe stamtąd (nie z podglądu ZIP).",
+             L"Die Datei app\\launcher.jar fehlt neben dem Programm.\n\nEntpacke die ganze ZIP-Datei in einen Ordner und starte fatyzzz Launcher.exe von dort (nicht aus der ZIP-Vorschau).",
+             L"Le fichier app\\launcher.jar est absent à côté du programme.\n\nDécompressez tout le fichier ZIP dans un dossier et lancez fatyzzz Launcher.exe depuis celui-ci (pas depuis l'aperçu du ZIP).",
+             L"app\\launcher.jar is missing next to the program.\n\nUnpack the whole ZIP file into one folder and start fatyzzz Launcher.exe from there (not from the ZIP preview).");
         return 2;
     }
     if (!find_java(java, LONG_PATH)) {
-        fail(L"Nie znaleziono Bitwig Studio.\n\nPatchbay Launcher działa na Javie wbudowanej w Bitwig Studio. Zainstaluj Bitwig Studio (domyślnie C:\\Program Files\\Bitwig Studio) i spróbuj ponownie.",
-             L"Bitwig Studio wurde nicht gefunden.\n\nPatchbay Launcher läuft mit der Java von Bitwig Studio. Installiere Bitwig Studio (standardmäßig C:\\Program Files\\Bitwig Studio) und versuche es erneut.",
-             L"Bitwig Studio est introuvable.\n\nPatchbay Launcher utilise le Java fourni avec Bitwig Studio. Installez Bitwig Studio (par défaut C:\\Program Files\\Bitwig Studio) et réessayez.",
-             L"Bitwig Studio wasn't found.\n\nPatchbay Launcher runs on the Java that comes with Bitwig Studio. Install Bitwig Studio (by default C:\\Program Files\\Bitwig Studio) and try again.");
+        fail(L"Nie znaleziono Bitwig Studio.\n\nfatyzzz Launcher działa na Javie wbudowanej w Bitwig Studio. Zainstaluj Bitwig Studio (domyślnie C:\\Program Files\\Bitwig Studio) i spróbuj ponownie.",
+             L"Bitwig Studio wurde nicht gefunden.\n\nfatyzzz Launcher läuft mit der Java von Bitwig Studio. Installiere Bitwig Studio (standardmäßig C:\\Program Files\\Bitwig Studio) und versuche es erneut.",
+             L"Bitwig Studio est introuvable.\n\nfatyzzz Launcher utilise le Java fourni avec Bitwig Studio. Installez Bitwig Studio (par défaut C:\\Program Files\\Bitwig Studio) et réessayez.",
+             L"Bitwig Studio wasn't found.\n\nfatyzzz Launcher runs on the Java that comes with Bitwig Studio. Install Bitwig Studio (by default C:\\Program Files\\Bitwig Studio) and try again.");
         return 3;
     }
     static wchar_t cmd[3 * LONG_PATH + 128];
@@ -179,7 +179,7 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE prev, PWSTR args, int show) {
         wchar_t msg[LONG_PATH + 256];
         _snwprintf(msg, sizeof msg / sizeof msg[0], L"Java could not be started (error %lu):\n%ls", GetLastError(), java);
         msg[sizeof msg / sizeof msg[0] - 1] = 0;
-        MessageBoxW(NULL, msg, L"Patchbay Launcher", MB_OK | MB_ICONERROR);
+        MessageBoxW(NULL, msg, L"fatyzzz Launcher", MB_OK | MB_ICONERROR);
         if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
         return 4;
     }

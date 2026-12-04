@@ -973,7 +973,7 @@ final class Themes {
         private boolean patchbayClosed() {
             if (!Platform.patchbayRunning()) return true;
             JOptionPane.showMessageDialog(this, PatchbayLauncher.t("Close the Patchbay window, then try again."),
-                "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
             return false;
         }
 
@@ -984,7 +984,7 @@ final class Themes {
                 status.setText(PatchbayLauncher.t("Theme set: \"") + item.name()
                     + PatchbayLauncher.t("\". Start Patchbay and click Load."));
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
             rebuild();
         }
@@ -995,7 +995,7 @@ final class Themes {
                 Themes.choose(null);
                 status.setText(PatchbayLauncher.t("Themes are off. Bitwig gets its own colours back at the next start."));
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
             rebuild();
         }
@@ -1011,7 +1011,7 @@ final class Themes {
             String question = PatchbayLauncher.t("Uninstall ") + named + "?\n\n"
                 + PatchbayLauncher.t("The files are deleted from Patchbay. To bring a theme back, install it again.");
             String remove = PatchbayLauncher.t("Uninstall"), cancel = PatchbayLauncher.t("Cancel");
-            if (JOptionPane.showOptionDialog(this, Theme.message(question), "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+            if (JOptionPane.showOptionDialog(this, Theme.message(question), "fatyzzz Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[] { remove, cancel }, cancel) != 0) return;
             boolean active = mine.stream().anyMatch(Row::active);
             if (active && !patchbayClosed()) return;
@@ -1020,7 +1020,7 @@ final class Themes {
                 if (active) Themes.choose(null);
                 status.setText(PatchbayLauncher.t("Uninstalled: ") + named);
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
             rebuild();
         }
@@ -1043,14 +1043,14 @@ final class Themes {
                 if (Files.exists(target)) {
                     int answer = JOptionPane.showConfirmDialog(this,
                         PatchbayLauncher.t("A theme with this name is already in Patchbay. Replace it?"),
-                        "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
+                        "fatyzzz Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
                     if (answer != JOptionPane.OK_OPTION) return;
                 }
                 Themes.addFile(components, file);
                 status.setText(PatchbayLauncher.t("Added. Turn it on with the switch in its row."));
                 selectNext = stem(file.getFileName().toString());
             } catch (IOException | RuntimeException ex) {
-                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
             }
             rebuild();
         }
@@ -1083,7 +1083,7 @@ final class Themes {
                     SwingUtilities.invokeLater(() -> {
                         setBusy(false, "");
                         rebuild();
-                        JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+                        JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
                     });
                 }
             }, "themes-install").start();

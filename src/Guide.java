@@ -35,7 +35,7 @@ final class Guide {
         text.setCaretPosition(0);
         JScrollPane scroll = Theme.scrolling(text); // follows the window's width, so the lines wrap
         SwingUtilities.invokeLater(() -> scroll.getVerticalScrollBar().setValue(0));
-        return Theme.page(PatchbayLauncher.t("Guide"), Theme.label("Patchbay Launcher " + PatchbayLauncher.VERSION, Theme.mono(12f), Theme.MUTED),
+        return Theme.page(PatchbayLauncher.t("Guide"), Theme.label("fatyzzz Launcher " + PatchbayLauncher.VERSION, Theme.mono(12f), Theme.MUTED),
             null, scroll, null, null);
     }
 
