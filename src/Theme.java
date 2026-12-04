@@ -145,11 +145,11 @@ public final class Theme {
             boolean selected = t.getSelectionStart() != t.getSelectionEnd();
             String cmd = Platform.MAC ? "⌘" : "Ctrl+";
             JPopupMenu menu = menu();
-            menu.add(item(PatchbayLauncher.t("Wytnij", "Cut"), cmd + "X", editable && selected, t::cut));
-            menu.add(item(PatchbayLauncher.t("Kopiuj", "Copy"), cmd + "C", selected, t::copy));
-            menu.add(item(PatchbayLauncher.t("Wklej", "Paste"), cmd + "V", editable, t::paste));
+            menu.add(item(PatchbayLauncher.t("Cut"), cmd + "X", editable && selected, t::cut));
+            menu.add(item(PatchbayLauncher.t("Copy"), cmd + "C", selected, t::copy));
+            menu.add(item(PatchbayLauncher.t("Paste"), cmd + "V", editable, t::paste));
             menu.addSeparator();
-            menu.add(item(PatchbayLauncher.t("Zaznacz wszystko", "Select all"), cmd + "A", true, () -> { t.requestFocusInWindow(); t.selectAll(); }));
+            menu.add(item(PatchbayLauncher.t("Select all"), cmd + "A", true, () -> { t.requestFocusInWindow(); t.selectAll(); }));
             menu.show(t, m.getX(), m.getY());
             m.consume();
         }, AWTEvent.MOUSE_EVENT_MASK);
@@ -552,7 +552,7 @@ public final class Theme {
             b.setFocusable(false);
             b.setBorder(new EmptyBorder(0, 0, 0, 0));
             b.setPreferredSize(new Dimension(28, 28));
-            b.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Rozwiń listę", "Open the list"));
+            b.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Open the list"));
             return b;
         }
 
@@ -896,8 +896,8 @@ public final class Theme {
         }
 
         static String title(int count) {
-            return count == 1 ? PatchbayLauncher.t("Dostępne uaktualnienie", "Update available")
-                : PatchbayLauncher.t("Dostępne uaktualnienia", "Updates available");
+            return count == 1 ? PatchbayLauncher.t("Update available")
+                : PatchbayLauncher.t("Updates available");
         }
 
         void show(int count, String detail) {
@@ -1095,7 +1095,7 @@ public final class Theme {
         list.setMinimumSize(new Dimension(420, 100));
         details.setMinimumSize(new Dimension(280, 100));
         sp.setResizeWeight(1 - detailsShare());
-        sp.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Podział między listą a szczegółami", "Divider between the list and the details"));
+        sp.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Divider between the list and the details"));
         SPLITS.add(sp);
         sp.addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override public void componentResized(java.awt.event.ComponentEvent e) { place(sp, detailsShare()); }
@@ -1409,7 +1409,7 @@ public final class Theme {
         private void light(boolean on) {
             if (isVisible() != on) { setVisible(on); revalidate(); }
             String text = label();
-            setToolTipText(text == null ? PatchbayLauncher.t("Trwa…", "Working…") : text);
+            setToolTipText(text == null ? PatchbayLauncher.t("Working…") : text);
             repaint();
         }
 
@@ -1500,10 +1500,8 @@ public final class Theme {
             Color dark = rack() ? new Color(0x2A2B2D) : DIM; // pressed: the lamp lit amber; not pressed: dark, no frame
             onKey.setIcon(new Lamp(on ? ACCENT : dark, on));
             offKey.setIcon(new Lamp(off ? ACCENT : dark, off));
-            onKey.setToolTipText(PatchbayLauncher.t(on ? "Pokazuje tylko włączone. Kliknij, żeby zdjąć ten filtr." : "Pokaż tylko włączone.",
-                on ? "Shows only the switched-on ones. Click to take this filter off." : "Show only the switched-on ones."));
-            offKey.setToolTipText(PatchbayLauncher.t(off ? "Pokazuje tylko wyłączone. Kliknij, żeby zdjąć ten filtr." : "Pokaż tylko wyłączone.",
-                off ? "Shows only the switched-off ones. Click to take this filter off." : "Show only the switched-off ones."));
+            onKey.setToolTipText(PatchbayLauncher.t(on ? "Shows only the switched-on ones. Click to take this filter off." : "Show only the switched-on ones."));
+            offKey.setToolTipText(PatchbayLauncher.t(off ? "Shows only the switched-off ones. Click to take this filter off." : "Show only the switched-off ones."));
             onKey.getAccessibleContext().setAccessibleDescription(onKey.getToolTipText());
             offKey.getAccessibleContext().setAccessibleDescription(offKey.getToolTipText());
             onKey.repaint();
@@ -1700,7 +1698,7 @@ public final class Theme {
                 boolean on = Boolean.TRUE.equals(v);
                 l.setIcon(Categories.icon(on ? "favorites-filled" : "favorites", on ? ACCENT : DIM, 16));
                 l.setHorizontalAlignment(SwingConstants.CENTER);
-                l.setToolTipText(on ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites"));
+                l.setToolTipText(on ? PatchbayLauncher.t("Remove from favourites") : PatchbayLauncher.t("Add to favourites"));
                 return l;
             }
         };
@@ -1804,10 +1802,10 @@ public final class Theme {
 
         AuthorBox(String settingsKey, Runnable changed) {
             key = settingsKey;
-            addItem(PatchbayLauncher.t("Wszyscy autorzy", "All authors"));
+            addItem(PatchbayLauncher.t("All authors"));
             setPreferredSize(new Dimension(150, 32));
-            getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Autor", "Author"));
-            setToolTipText(PatchbayLauncher.t("Autor", "Author"));
+            getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Author"));
+            setToolTipText(PatchbayLauncher.t("Author"));
             addActionListener(e -> {
                 if (filling) return;
                 I18n.remember(key, getSelectedIndex() <= 0 ? "" : (String) getSelectedItem());
@@ -1979,12 +1977,11 @@ public final class Theme {
         JPanel box = new Card(new BorderLayout(0, 6), WELL);
         Color edge = withdrawn ? FAULT_TEXT : ACCENT_SOFT;
         box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(edge, 1, true), new EmptyBorder(10, 10, 10, 10)));
-        box.add(label(withdrawn ? "!  " + PatchbayLauncher.t("Autor wycofał z powodu problemów", "Withdrawn by its author because of problems")
-            : "!  " + PatchbayLauncher.t("Usunięto z repozytorium", "Removed from the repository"), bold(13f), edge), BorderLayout.NORTH);
+        box.add(label(withdrawn ? "!  " + PatchbayLauncher.t("Withdrawn by its author because of problems")
+            : "!  " + PatchbayLauncher.t("Removed from the repository"), bold(13f), edge), BorderLayout.NORTH);
         String text = withdrawn
-            ? (reason == null || reason.isBlank() ? "" : reason + " ") + PatchbayLauncher.t("Najlepiej go wyłączyć albo odinstalować.", "Best switch it off or uninstall it.")
-            : thisOne + PatchbayLauncher.t(" działa dalej, ale nie dostanie już aktualizacji. Możesz go zostawić albo odinstalować.",
-                " still works, but won't get updates. You can keep it or uninstall it.");
+            ? (reason == null || reason.isBlank() ? "" : reason + " ") + PatchbayLauncher.t("Best switch it off or uninstall it.")
+            : thisOne + PatchbayLauncher.t(" still works, but won't get updates. You can keep it or uninstall it.");
         box.add(wrapped(text, width, SOFT, 13f), BorderLayout.CENTER);
         box.setAlignmentX(Component.LEFT_ALIGNMENT);
         box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
@@ -1995,9 +1992,8 @@ public final class Theme {
     static JComponent outsideNote(int width) {
         JPanel box = new Card(new BorderLayout(0, 6), WELL);
         box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(LINE, 1, true), new EmptyBorder(10, 10, 10, 10)));
-        box.add(label(PatchbayLauncher.t("Spoza źródeł", "Not in your sources"), bold(13f), TEXT), BorderLayout.NORTH);
-        box.add(wrapped(PatchbayLauncher.t("Tego moda nie ma w żadnym włączonym źródle: dodano go ręcznie albo jego repozytorium zostało usunięte. Działa dalej, ale Launcher go nie zaktualizuje.",
-            "No source you have switched on offers this mod: it was added by hand, or its repository is gone. It still works, but the launcher won't update it."), width, SOFT, 13f), BorderLayout.CENTER);
+        box.add(label(PatchbayLauncher.t("Not in your sources"), bold(13f), TEXT), BorderLayout.NORTH);
+        box.add(wrapped(PatchbayLauncher.t("No source you have switched on offers this mod: it was added by hand, or its repository is gone. It still works, but the launcher won't update it."), width, SOFT, 13f), BorderLayout.CENTER);
         box.setAlignmentX(Component.LEFT_ALIGNMENT);
         box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
         return box;
@@ -2007,9 +2003,8 @@ public final class Theme {
     static JComponent bundledNote(int width) {
         JPanel box = new Card(new BorderLayout(0, 6), WELL);
         box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(LINE, 1, true), new EmptyBorder(10, 10, 10, 10)));
-        box.add(label(PatchbayLauncher.t("Część Patchbay", "Part of Patchbay"), bold(13f), TEXT), BorderLayout.NORTH);
-        box.add(wrapped(PatchbayLauncher.t("Ten mod przyszedł razem z Patchbay. Potrzebują go inne mody, urządzenia albo motywy, więc zostaw go. Zaktualizuje się z nową wersją Patchbay.",
-            "This mod came with Patchbay. Other mods, devices or themes need it, so keep it. It is updated with a new Patchbay version."), width, SOFT, 13f), BorderLayout.CENTER);
+        box.add(label(PatchbayLauncher.t("Part of Patchbay"), bold(13f), TEXT), BorderLayout.NORTH);
+        box.add(wrapped(PatchbayLauncher.t("This mod came with Patchbay. Other mods, devices or themes need it, so keep it. It is updated with a new Patchbay version."), width, SOFT, 13f), BorderLayout.CENTER);
         box.setAlignmentX(Component.LEFT_ALIGNMENT);
         box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
         return box;

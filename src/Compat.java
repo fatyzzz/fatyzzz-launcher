@@ -113,9 +113,7 @@ final class Compat {
      */
     static Verdict check(Target target, String bitwig, String platform, String builtVersion, String builtPlatform, String builtArch) {
         if (bitwig == null) return new Verdict(State.UNKNOWN, "");
-        if (target == null) return new Verdict(State.UNAVAILABLE, fill(PatchbayLauncher.t(
-            "Ten Patchbay nie ma mapy dla Bitwig {mine}, więc nie uruchomi żadnego moda. Zaktualizuj Patchbay albo Bitwig.",
-            "This Patchbay has no map for Bitwig {mine}, so it can't load any mod. Update Patchbay or Bitwig."), "", bitwig + " · " + platformName(platform)));
+        if (target == null) return new Verdict(State.UNAVAILABLE, fill(PatchbayLauncher.t("This Patchbay has no map for Bitwig {mine}, so it can't load any mod. Update Patchbay or Bitwig."), "", bitwig + " · " + platformName(platform)));
         if (builtVersion == null || builtPlatform == null) return new Verdict(State.UNKNOWN, "");
         Build source = null;
         for (Build b : target.builds()) {
@@ -124,16 +122,10 @@ final class Compat {
         }
         String built = builtVersion + " · " + platformName(builtPlatform);
         String mine = target.build().label();
-        if (source == null) return new Verdict(State.UNAVAILABLE, fill(PatchbayLauncher.t(
-            "Mod jest zbudowany dla Bitwig {built}. Mapa Patchbay dla Twojego Bitwiga ({mine}) nie zna tej wersji, więc nie da się go uruchomić.",
-            "The mod is built for Bitwig {built}. Patchbay's map for your Bitwig ({mine}) doesn't know that build, so it can't run."), built, mine));
+        if (source == null) return new Verdict(State.UNAVAILABLE, fill(PatchbayLauncher.t("The mod is built for Bitwig {built}. Patchbay's map for your Bitwig ({mine}) doesn't know that build, so it can't run."), built, mine));
         if (source.key().equals(target.build().key())) return new Verdict(State.NATIVE, "");
-        if (target.remapsFrom().contains(source.key())) return new Verdict(State.TRANSLATED, fill(PatchbayLauncher.t(
-            "Zbudowany dla Bitwig {built}. Patchbay przetłumaczy go na Twój Bitwig {mine}.",
-            "Built for Bitwig {built}. Patchbay translates it to your Bitwig {mine}."), built, mine));
-        return new Verdict(State.UNAVAILABLE, fill(PatchbayLauncher.t(
-            "Mod jest zbudowany dla Bitwig {built}, a mapa Patchbay dla Twojego Bitwiga ({mine}) nie ma tłumaczenia z tej wersji.",
-            "The mod is built for Bitwig {built}, and Patchbay's map for your Bitwig ({mine}) has no translation from that build."), built, mine));
+        if (target.remapsFrom().contains(source.key())) return new Verdict(State.TRANSLATED, fill(PatchbayLauncher.t("Built for Bitwig {built}. Patchbay translates it to your Bitwig {mine}."), built, mine));
+        return new Verdict(State.UNAVAILABLE, fill(PatchbayLauncher.t("The mod is built for Bitwig {built}, and Patchbay's map for your Bitwig ({mine}) has no translation from that build."), built, mine));
     }
 
     private static String fill(String template, String built, String mine) {

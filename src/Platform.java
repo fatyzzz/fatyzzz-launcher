@@ -65,7 +65,7 @@ final class Platform {
         if (!WINDOWS && Files.isExecutable(unzip)) {
             int code = new ProcessBuilder(unzip.toString(), "-q", "-o", zip.toString(), "-d", into.toString())
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor();
-            if (code != 0) throw new IOException(PatchbayLauncher.t("Archiwum jest uszkodzone (unzip: ", "The archive is damaged (unzip: ") + code + ")");
+            if (code != 0) throw new IOException(PatchbayLauncher.t("The archive is damaged (unzip: ") + code + ")");
             return;
         }
         Path root = into.toAbsolutePath().normalize();
@@ -83,7 +83,7 @@ final class Platform {
                 if (!WINDOWS && out.getFileName().toString().endsWith(".sh")) out.toFile().setExecutable(true, false);
             }
         } catch (java.util.zip.ZipException bad) {
-            throw new IOException(PatchbayLauncher.t("Archiwum jest uszkodzone (unzip: ", "The archive is damaged (unzip: ") + bad.getMessage() + ")");
+            throw new IOException(PatchbayLauncher.t("The archive is damaged (unzip: ") + bad.getMessage() + ")");
         }
     }
 
@@ -95,7 +95,7 @@ final class Platform {
         if (WINDOWS) {
             // what bml-ui.cmd does, without a console window: the window's jar on a Java without a console
             Path java = windowsJava();
-            if (java == null) throw new IOException(PatchbayLauncher.t("Nie znaleziono Javy z Bitwig Studio.", "Bitwig Studio's Java wasn't found."));
+            if (java == null) throw new IOException(PatchbayLauncher.t("Bitwig Studio's Java wasn't found."));
             pb = new ProcessBuilder(java.toString(), "--enable-native-access=ALL-UNNAMED", "-Dbml.root=" + root,
                 "-jar", root.resolve("loader").resolve("app").resolve("bml-control.jar").toString());
         } else {
@@ -458,29 +458,27 @@ final class Platform {
     }
 
     static String pinLabel() {
-        if (LINUX) return PatchbayLauncher.t("Dodaj do menu aplikacji", "Add to the applications menu");
-        return WINDOWS ? PatchbayLauncher.t("Dodaj skrót do menu Start", "Add to the Start menu") : PatchbayLauncher.t("Dodaj do Docka", "Add to Dock");
+        if (LINUX) return PatchbayLauncher.t("Add to the applications menu");
+        return WINDOWS ? PatchbayLauncher.t("Add to the Start menu") : PatchbayLauncher.t("Add to Dock");
     }
 
     static String pinQuestion() {
-        if (LINUX) return PatchbayLauncher.t("Dodać Patchbay Launcher do menu aplikacji?", "Add Patchbay Launcher to the applications menu?");
+        if (LINUX) return PatchbayLauncher.t("Add Patchbay Launcher to the applications menu?");
         return WINDOWS
-            ? PatchbayLauncher.t("Dodać skrót do Patchbay Launcher w menu Start i na pulpicie?", "Add Patchbay Launcher to the Start menu and the desktop?")
-            : PatchbayLauncher.t("Dodać Patchbay Launcher do Docka, żeby był pod jednym kliknięciem?", "Add Patchbay Launcher to the Dock, so it's one click away?");
+            ? PatchbayLauncher.t("Add Patchbay Launcher to the Start menu and the desktop?")
+            : PatchbayLauncher.t("Add Patchbay Launcher to the Dock, so it's one click away?");
     }
 
     static String pinnedMessage() {
-        if (LINUX) return PatchbayLauncher.t("Patchbay Launcher jest teraz w menu aplikacji.", "Patchbay Launcher is in the applications menu now.");
-        return WINDOWS ? PatchbayLauncher.t("Skrót jest w menu Start i na pulpicie.", "The shortcut is in the Start menu and on the desktop.")
-            : PatchbayLauncher.t("Patchbay Launcher jest teraz w Docku.", "Patchbay Launcher is in the Dock now.");
+        if (LINUX) return PatchbayLauncher.t("Patchbay Launcher is in the applications menu now.");
+        return WINDOWS ? PatchbayLauncher.t("The shortcut is in the Start menu and on the desktop.")
+            : PatchbayLauncher.t("Patchbay Launcher is in the Dock now.");
     }
 
     static String pinFailedMessage() {
-        if (LINUX) return PatchbayLauncher.t("Nie udało się dodać do menu aplikacji.", "Couldn't add it to the applications menu.");
-        return WINDOWS ? PatchbayLauncher.t("Nie udało się utworzyć skrótu. Kliknij Patchbay Launcher.exe prawym przyciskiem i wybierz „Przypnij do menu Start”.",
-                "Couldn't create the shortcut. Right-click Patchbay Launcher.exe and choose \"Pin to Start\".")
-            : PatchbayLauncher.t("Nie udało się dodać do Docka. Przeciągnij Patchbay Launcher z Aplikacji na Dock.",
-                "Couldn't add it to the Dock. Drag Patchbay Launcher from Applications onto the Dock instead.");
+        if (LINUX) return PatchbayLauncher.t("Couldn't add it to the applications menu.");
+        return WINDOWS ? PatchbayLauncher.t("Couldn't create the shortcut. Right-click Patchbay Launcher.exe and choose \"Pin to Start\".")
+            : PatchbayLauncher.t("Couldn't add it to the Dock. Drag Patchbay Launcher from Applications onto the Dock instead.");
     }
 
     /** null when pinning can go ahead, else why not (macOS: the app must be in Applications). */
@@ -488,8 +486,7 @@ final class Platform {
         if (!MAC) return launcherExe() == null ? "" : null;
         Path app = appBundle();
         if (app == null) return "";
-        return inApplications(app) ? null : PatchbayLauncher.t("Najpierw przenieś Patchbay Launcher do folderu Aplikacje, a potem dodaj go do Docka.",
-            "Move Patchbay Launcher to the Applications folder first, then add it to the Dock.");
+        return inApplications(app) ? null : PatchbayLauncher.t("Move Patchbay Launcher to the Applications folder first, then add it to the Dock.");
     }
 
     static Path startMenuShortcut() {

@@ -34,7 +34,7 @@ final class Themes {
         boolean isFolder() { return !folder.isEmpty(); }
         /** Added from a file on this computer, not from a repository: repo is empty. */
         boolean isLocal() { return repo.isEmpty(); }
-        String source() { return isLocal() ? PatchbayLauncher.t("plik lokalny", "local file") : repo; }
+        String source() { return isLocal() ? PatchbayLauncher.t("local file") : repo; }
         long size() { return files.stream().mapToLong(File::size).sum(); }
     }
 
@@ -193,8 +193,8 @@ final class Themes {
     /** The line under the list when some sources could not be read; empty when all were. */
     static String failedNote(List<String> failed) {
         if (failed.isEmpty()) return "";
-        return (failed.size() == 1 ? PatchbayLauncher.t("Nie udało się wczytać źródła ", "Couldn't read the source ")
-            : PatchbayLauncher.t("Nie udało się wczytać źródeł: ", "Couldn't read these sources: ")) + String.join(" · ", failed);
+        return (failed.size() == 1 ? PatchbayLauncher.t("Couldn't read the source ")
+            : PatchbayLauncher.t("Couldn't read these sources: ")) + String.join(" · ", failed);
     }
 
     // ---------- themes added from a file ----------
@@ -211,11 +211,9 @@ final class Themes {
             java.util.regex.Matcher m = COLOUR_LINE.matcher(line);
             if (m.matches()) names.add(m.group(1));
         }
-        if (names.size() < 10) return PatchbayLauncher.t("To nie jest motyw: w pliku nie ma kolorów w formacie .bte.",
-            "This isn't a theme: the file holds no colours in the .bte format.");
+        if (names.size() < 10) return PatchbayLauncher.t("This isn't a theme: the file holds no colours in the .bte format.");
         boolean six = names.contains("Grey 0") && names.stream().anyMatch(n -> n.startsWith("Accent"));
-        return six ? null : PatchbayLauncher.t("Ten motyw jest dla starszego Bitwiga: nie ma głównych kolorów Bitwiga 6, więc zmieniłby niewiele. Nie został dodany.",
-            "This theme is for an older Bitwig: it lacks Bitwig 6's main colours, so it would change very little. It wasn't added.");
+        return six ? null : PatchbayLauncher.t("This theme is for an older Bitwig: it lacks Bitwig 6's main colours, so it would change very little. It wasn't added.");
     }
 
     /** The colours of a .bte file's text by name, in the file's order; lines that aren't "Name: #colour" are skipped. */
@@ -297,10 +295,9 @@ final class Themes {
     static Path addFile(Path components, Path file) throws IOException {
         String name = file.getFileName().toString();
         if (!name.toLowerCase(Locale.ROOT).endsWith(".bte") || stem(name).isBlank())
-            throw new IOException(PatchbayLauncher.t("Motyw musi być plikiem .bte.", "A theme must be a .bte file."));
+            throw new IOException(PatchbayLauncher.t("A theme must be a .bte file."));
         if (!Files.isRegularFile(file) || Files.size(file) > 1024 * 1024)
-            throw new IOException(PatchbayLauncher.t("To nie jest motyw: w pliku nie ma kolorów w formacie .bte.",
-                "This isn't a theme: the file holds no colours in the .bte format."));
+            throw new IOException(PatchbayLauncher.t("This isn't a theme: the file holds no colours in the .bte format."));
         String text;
         try { text = Files.readString(file, StandardCharsets.UTF_8); }
         catch (java.nio.charset.CharacterCodingException e) { text = Files.readString(file, StandardCharsets.ISO_8859_1); }
@@ -391,9 +388,7 @@ final class Themes {
                 Files.createDirectories(out.getParent());
                 fetcher.fetch(item.repo(), f.path(), out);
                 if (!Devices.gitBlobSha(out).equals(f.sha()))
-                    throw new IOException(item.name() + ": " + PatchbayLauncher.t(
-                        "plik różni się od wersji z listy. Kliknij Odśwież i spróbuj ponownie.",
-                        "the file differs from the listed version. Click Refresh and try again."));
+                    throw new IOException(item.name() + ": " + PatchbayLauncher.t("the file differs from the listed version. Click Refresh and try again."));
             }
             Path target = target(components, item);
             remove(target);
@@ -517,7 +512,7 @@ final class Themes {
         private final List<Row> rows = new ArrayList<>();
         private final SidePanel side = new SidePanel("themesSide", key -> refilter());
         private final AbstractTableModel model = new AbstractTableModel() {
-            private final String[] columns = { PatchbayLauncher.t("Motyw", "Theme"), PatchbayLauncher.t("Wersja", "Version"), "" };
+            private final String[] columns = { PatchbayLauncher.t("Theme"), PatchbayLauncher.t("Version"), "" };
             @Override public int getRowCount() { return rows.size(); }
             @Override public int getColumnCount() { return columns.length; }
             @Override public String getColumnName(int c) { return columns[c]; }
@@ -527,7 +522,7 @@ final class Themes {
         private final JTable table = new JTable(model);
         /** Author: the account the theme's repository belongs to. */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("themesAuthor", this::refilter);
-        private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Szukaj", "Search"));
+        private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Search"));
         /** "N themes need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(Rows.PROBLEMS));
         private final JLabel subtitle = Theme.label(" ", Theme.text(14f), Theme.MUTED);
@@ -537,8 +532,8 @@ final class Themes {
         private final JComponent batchRow = Rows.spaced(batchBar), problemRow = Rows.spaced(problemBar);
         private final JButton updateAllButton = Theme.button(" ", "secondary");
         private final JButton selectAllButton = Rows.selectAll(table);
-        private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
-        private final JButton addFileButton = Theme.button(PatchbayLauncher.t("Dodaj plik…", "Add a file…"), "secondary");
+        private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Refresh"), "secondary");
+        private final JButton addFileButton = Theme.button(PatchbayLauncher.t("Add a file…"), "secondary");
         private final JLabel status = Theme.label(" ", Theme.text(14f), Theme.MUTED);
         /** The progress meter under the list. */
         private final Theme.Leds leds = new Theme.Leds();
@@ -567,23 +562,23 @@ final class Themes {
         }
 
         private static String versionLine(Row r) {
-            return r.rank() == 0 ? PatchbayLauncher.t("nowa wersja", "new version")
-                : r.rank() == 1 ? PatchbayLauncher.t("zainstalowany", "installed") : "";
+            return r.rank() == 0 ? PatchbayLauncher.t("new version")
+                : r.rank() == 1 ? PatchbayLauncher.t("installed") : "";
         }
 
         private static String stateOf(Row r) {
-            return r.active() ? PatchbayLauncher.t("Aktywny w Patchbay", "Active in Patchbay")
-                : r.rank() == 2 ? PatchbayLauncher.t("Niezainstalowany", "Not installed") : PatchbayLauncher.t("Zainstalowany, nieaktywny", "Installed, not active");
+            return r.active() ? PatchbayLauncher.t("Active in Patchbay")
+                : r.rank() == 2 ? PatchbayLauncher.t("Not installed") : PatchbayLauncher.t("Installed, not active");
         }
 
         private Rows.Look look(int r) {
             Row row = rows.get(r);
             Item i = row.item();
-            String chip = row.active() ? PatchbayLauncher.t("aktywny", "active") : i.isLocal() ? PatchbayLauncher.t("lokalny", "local") : null;
+            String chip = row.active() ? PatchbayLauncher.t("active") : i.isLocal() ? PatchbayLauncher.t("local") : null;
             return new Rows.Look(i.name(), chip, row.active() ? Theme.ACCENT : Theme.MUTED, null,
                 row.fault() != null ? row.fault() : placeOf(i), authorOf(i), row.fault() != null, false, versionLine(row), row.rank() == 0,
                 row.rank() == 2 ? Rows.INSTALL : row.active() ? Rows.ON : Rows.OFF,
-                row.rank() == 2 ? null : row.active() ? PatchbayLauncher.t("Wyłącz motywy", "Turn themes off") : PatchbayLauncher.t("Ustaw jako motyw", "Use this theme"));
+                row.rank() == 2 ? null : row.active() ? PatchbayLauncher.t("Turn themes off") : PatchbayLauncher.t("Use this theme"));
         }
 
         Panel() {
@@ -614,21 +609,20 @@ final class Themes {
 
             details.setBorder(new EmptyBorder(18, 18, 18, 18));
             batchBar.setBorder(new EmptyBorder(0, 6, 0, 6));
-            problemBar.head = n -> n == 1 ? PatchbayLauncher.t("1 motyw wymaga uwagi", "1 theme needs attention")
-                : PatchbayLauncher.t("Motywy wymagające uwagi: {n}", "{n} themes need attention").replace("{n}", String.valueOf(n));
+            problemBar.head = n -> n == 1 ? PatchbayLauncher.t("1 theme needs attention")
+                : PatchbayLauncher.t("{n} themes need attention").replace("{n}", String.valueOf(n));
 
             searchField.setPreferredSize(new Dimension(220, 32));
             Rows.onTyping(searchField, this::refilter);
             JPanel tools = Theme.toolbar(8, authorBox, searchField, addFileButton); // after every part has its size
             JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, problemRow, batchRow)),
                 refreshButton, details, status, leds);
-            add(Theme.listPage(PatchbayLauncher.t("Motywy", "Themes"), subtitle, null, body, null, null), BorderLayout.CENTER);
+            add(Theme.listPage(PatchbayLauncher.t("Themes"), subtitle, null, body, null, null), BorderLayout.CENTER);
 
             updateAllButton.addActionListener(e -> installItems(allRows.stream().filter(r -> r.rank() == 0).map(Row::item).toList()));
             updateAllButton.setVisible(false);
             refreshButton.addActionListener(e -> { PatchbayLauncher.refreshNow(); reload(); });
-            addFileButton.setToolTipText(PatchbayLauncher.t("Dodaj motyw z pliku .bte na tym komputerze (tylko motywy dla Bitwiga 6)",
-                "Add a theme from a .bte file on this computer (themes for Bitwig 6 only)"));
+            addFileButton.setToolTipText(PatchbayLauncher.t("Add a theme from a .bte file on this computer (themes for Bitwig 6 only)"));
             addFileButton.addActionListener(e -> addFile());
             showSelected();
             refreshButtons();
@@ -656,7 +650,7 @@ final class Themes {
         void reload() {
             if (busy) return;
             loaded = true;
-            setBusy(true, PatchbayLauncher.t("Pobieranie listy motywów…", "Loading the theme list…"));
+            setBusy(true, PatchbayLauncher.t("Loading the theme list…"));
             new Thread(() -> {
                 try {
                     List<String> failed = new ArrayList<>();
@@ -674,7 +668,7 @@ final class Themes {
             if (file == null) return null;
             try {
                 return refusal(Files.readString(file, StandardCharsets.ISO_8859_1)) == null ? null
-                    : PatchbayLauncher.t("Dla starszego Bitwiga: nie ma głównych kolorów Bitwiga 6, zmieni niewiele", "For an older Bitwig: lacks Bitwig 6's main colours, changes very little");
+                    : PatchbayLauncher.t("For an older Bitwig: lacks Bitwig 6's main colours, changes very little");
             } catch (IOException | RuntimeException unread) {
                 return null;
             }
@@ -733,11 +727,11 @@ final class Themes {
             Rows.versionWidth(table, rows.stream().anyMatch(r -> r.rank() == 0));
             long have = allRows.stream().filter(r -> r.rank() != 2).count();
             String activeName = allRows.stream().filter(Row::active).map(r -> r.item().name()).findFirst().orElse(null);
-            subtitle.setText(components == null ? PatchbayLauncher.t("Najpierw zainstaluj Patchbay.", "Install Patchbay first.")
-                : !loaded ? " " : PatchbayLauncher.t("Na liście: ", "Listed: ") + allRows.size()
-                    + " · " + PatchbayLauncher.t("zainstalowane: ", "installed: ") + have
-                    + " · " + (activeName == null ? PatchbayLauncher.t("brak aktywnego motywu", "no active theme")
-                        : PatchbayLauncher.t("aktywny: ", "active: ") + activeName));
+            subtitle.setText(components == null ? PatchbayLauncher.t("Install Patchbay first.")
+                : !loaded ? " " : PatchbayLauncher.t("Listed: ") + allRows.size()
+                    + " · " + PatchbayLauncher.t("installed: ") + have
+                    + " · " + (activeName == null ? PatchbayLauncher.t("no active theme")
+                        : PatchbayLauncher.t("active: ") + activeName));
 
             String select = System.getProperty("launcher.select"); // offline test: show this theme's details
             if (select == null) select = selectNext;
@@ -753,10 +747,10 @@ final class Themes {
             }
             if (first < 0 && !rows.isEmpty()) { first = 0; table.setRowSelectionInterval(0, 0); }
             if (first >= 0) table.scrollRectToVisible(table.getCellRect(first, 0, true));
-            updateAllButton.setText(PatchbayLauncher.t("Aktualizuj wszystkie (", "Update all (") + updates + ")");
+            updateAllButton.setText(PatchbayLauncher.t("Update all (") + updates + ")");
             updateAllButton.setVisible(updates > 0);
             int problems = (int) allRows.stream().filter(r -> r.fault() != null).count();
-            problemBar.show(problems, PatchbayLauncher.t("dla starszego Bitwiga", "for an older Bitwig"));
+            problemBar.show(problems, PatchbayLauncher.t("for an older Bitwig"));
             problemRow.setVisible(problems > 0 && !list.equals(Rows.PROBLEMS));
             showSelected();
             refreshButtons();
@@ -774,17 +768,17 @@ final class Themes {
             List<Row> mine = chosen.stream().filter(r -> r.rank() != 2).toList();
             Row row = chosen.get(0);
             if (n == 1 && row.rank() != 2)
-                menu.add(Theme.item(row.active() ? PatchbayLauncher.t("Wyłącz motywy", "Turn themes off") : PatchbayLauncher.t("Użyj tego motywu", "Use this theme"), null, ready, () -> flip(row)));
+                menu.add(Theme.item(row.active() ? PatchbayLauncher.t("Turn themes off") : PatchbayLauncher.t("Use this theme"), null, ready, () -> flip(row)));
             if (!toUpdate.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.updateWord(), toUpdate.size()), null, ready, () -> installItems(toUpdate)));
             if (!toInstall.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.installWord(), toInstall.size()), null, ready, () -> installItems(toInstall)));
-            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Odinstaluj", "Uninstall"), mine.size()), null, ready, () -> removeThemes(mine)));
+            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Uninstall"), mine.size()), null, ready, () -> removeThemes(mine)));
             if (n == 1 && !row.item().isLocal()) {
                 menu.addSeparator();
-                menu.add(Theme.item(PatchbayLauncher.t("Strona projektu", "Project page"), null, true,
+                menu.add(Theme.item(PatchbayLauncher.t("Project page"), null, true,
                     () -> Platform.open("https://github.com/" + row.item().repo() + (row.item().isFolder() ? "/tree/HEAD/" + row.item().folder().replace(" ", "%20") : ""))));
             }
             menu.addSeparator();
-            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj nazwę", "Copy name") : PatchbayLauncher.t("Kopiuj nazwy", "Copy names"), null, true,
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Copy name") : PatchbayLauncher.t("Copy names"), null, true,
                 () -> Rows.copy(String.join("\n", chosen.stream().map(r -> r.item().name()).toList()))));
             return menu;
         }
@@ -798,10 +792,10 @@ final class Themes {
                 List<Item> toInstall = chosen.stream().filter(r -> r.rank() == 2).map(Row::item).toList();
                 List<Item> toUpdate = chosen.stream().filter(r -> r.rank() == 0).map(Row::item).toList();
                 List<Row> mine = chosen.stream().filter(r -> r.rank() != 2).toList();
-                batchBar.add(Theme.label(PatchbayLauncher.t("Zaznaczone: {n}", "{n} selected").replace("{n}", String.valueOf(chosen.size())), Theme.medium(13f), Theme.TEXT));
+                batchBar.add(Theme.label(PatchbayLauncher.t("{n} selected").replace("{n}", String.valueOf(chosen.size())), Theme.medium(13f), Theme.TEXT));
                 if (!toInstall.isEmpty()) batchBar.add(Rows.small(Rows.installWord() + " (" + toInstall.size() + ")", "primary", ready, () -> installItems(toInstall)));
                 if (!toUpdate.isEmpty()) batchBar.add(Rows.small(Rows.updateWord() + " (" + toUpdate.size() + ")", "primary", ready, () -> installItems(toUpdate)));
-                if (!mine.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger", ready, () -> removeThemes(mine)));
+                if (!mine.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Uninstall"), "danger", ready, () -> removeThemes(mine)));
             }
             batchRow.setVisible(chosen.size() >= 2);
             batchBar.revalidate();
@@ -829,9 +823,7 @@ final class Themes {
             col.setOpaque(false);
             col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
             if (r < 0 || r >= rows.size()) {
-                col.add(Theme.wrapped(PatchbayLauncher.t(
-                    "Motyw zmienia kolory Bitwiga. Kliknij motyw na liście, żeby zobaczyć podgląd.",
-                    "A theme changes Bitwig's colours. Click a theme in the list to see a preview."), 226, Theme.MUTED, 13f));
+                col.add(Theme.wrapped(PatchbayLauncher.t("A theme changes Bitwig's colours. Click a theme in the list to see a preview."), 226, Theme.MUTED, 13f));
                 details.add(col, BorderLayout.NORTH);
                 details.revalidate();
                 details.repaint();
@@ -843,7 +835,7 @@ final class Themes {
             boolean ready = !busy && components != null;
             Theme.Picture preview = new Theme.Picture(282, 280);
             preview.setAlignmentX(LEFT_ALIGNMENT);
-            preview.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Podgląd motywu: ", "Theme preview: ") + item.name());
+            preview.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Theme preview: ") + item.name());
             col.add(preview);
             col.add(Box.createVerticalStrut(14));
             col.add(Rows.left(Theme.label(item.name(), Theme.bold(20f), Theme.TEXT)));
@@ -854,7 +846,7 @@ final class Themes {
             // the state, with the switch at the card's edge: on makes it the theme
             Theme.Switch sw = null;
             if (row.rank() != 2 && components != null) {
-                sw = new Theme.Switch(row.active(), PatchbayLauncher.t("Ustaw jako motyw albo wyłącz motywy", "Use this theme, or turn themes off"),
+                sw = new Theme.Switch(row.active(), PatchbayLauncher.t("Use this theme, or turn themes off"),
                     on -> { flip(row); SwingUtilities.invokeLater(this::showSelected); });
                 sw.setEnabled(!busy);
             }
@@ -863,7 +855,7 @@ final class Themes {
             List<JButton> keys = new ArrayList<>();
             if (row.rank() == 0) keys.add(Rows.small(Rows.updateWord(), "primary", ready, () -> installItems(List.of(item))));
             if (row.rank() == 2) keys.add(Rows.small(Rows.installWord(), "primary", ready, () -> installItems(List.of(item))));
-            if (row.rank() != 2) keys.add(Rows.small(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger", ready, () -> removeThemes(List.of(row))));
+            if (row.rank() != 2) keys.add(Rows.small(PatchbayLauncher.t("Uninstall"), "danger", ready, () -> removeThemes(List.of(row))));
             col.add(Rows.line(Rows.keys(keys)));
             col.add(Box.createVerticalStrut(14));
 
@@ -871,14 +863,12 @@ final class Themes {
                 col.add(Rows.left(Theme.wrapped(row.fault() + ".", 226, Theme.FAULT_TEXT, 13f)));
                 col.add(Box.createVerticalStrut(12));
             }
-            col.add(Rows.left(Theme.wrapped(PatchbayLauncher.t(
-                "Po zmianie motywu uruchom Bitwiga ponownie z Patchbay (Load).",
-                "After changing the theme, start Bitwig again from Patchbay (Load)."), 226, Theme.SOFT, 13f)));
+            col.add(Rows.left(Theme.wrapped(PatchbayLauncher.t("After changing the theme, start Bitwig again from Patchbay (Load)."), 226, Theme.SOFT, 13f)));
             col.add(Box.createVerticalStrut(10));
             List<JButton> links = new ArrayList<>();
-            if (!item.isLocal()) links.add(Rows.small(PatchbayLauncher.t("Strona projektu", "Project page"), "secondary", true,
+            if (!item.isLocal()) links.add(Rows.small(PatchbayLauncher.t("Project page"), "secondary", true,
                 () -> Platform.open("https://github.com/" + item.repo() + (item.isFolder() ? "/tree/HEAD/" + item.folder().replace(" ", "%20") : ""))));
-            links.add(Rows.small(PatchbayLauncher.t("Pokaż folder", "Show folder"), "secondary", components != null, () -> {
+            links.add(Rows.small(PatchbayLauncher.t("Show folder"), "secondary", components != null, () -> {
                 try { Files.createDirectories(components); } catch (IOException ignored) { }
                 Platform.open(components.toString());
             }));
@@ -887,11 +877,11 @@ final class Themes {
 
             // compatibility is known once the theme's file is on this computer: Bitwig 6's main colours are in it or not
             List<String[]> facts = new ArrayList<>();
-            if (row.rank() != 2) facts.add(new String[] { PatchbayLauncher.t("Zgodność", "Compatibility"),
-                row.fault() == null ? "Bitwig 6" : PatchbayLauncher.t("starszy Bitwig", "an older Bitwig") });
-            facts.add(new String[] { PatchbayLauncher.t("Pliki", "Files"), String.valueOf(item.files().size()) });
-            facts.add(new String[] { PatchbayLauncher.t("Rozmiar", "Size"), Math.max(1, item.size() / 1024) + " KB" });
-            facts.add(new String[] { PatchbayLauncher.t("Źródło", "Source"), item.source() });
+            if (row.rank() != 2) facts.add(new String[] { PatchbayLauncher.t("Compatibility"),
+                row.fault() == null ? "Bitwig 6" : PatchbayLauncher.t("an older Bitwig") });
+            facts.add(new String[] { PatchbayLauncher.t("Files"), String.valueOf(item.files().size()) });
+            facts.add(new String[] { PatchbayLauncher.t("Size"), Math.max(1, item.size() / 1024) + " KB" });
+            facts.add(new String[] { PatchbayLauncher.t("Source"), item.source() });
             col.add(Rows.line(Theme.facts(facts.toArray(new String[0][]))));
             details.add(Theme.scrolling(col), BorderLayout.CENTER);
             details.revalidate();
@@ -945,8 +935,7 @@ final class Themes {
         /** Patchbay reads its settings when it starts and writes them when it closes, so it must be closed here. */
         private boolean patchbayClosed() {
             if (!Platform.patchbayRunning()) return true;
-            JOptionPane.showMessageDialog(this, PatchbayLauncher.t(
-                    "Zamknij okno Patchbay, a potem spróbuj ponownie.", "Close the Patchbay window, then try again."),
+            JOptionPane.showMessageDialog(this, PatchbayLauncher.t("Close the Patchbay window, then try again."),
                 "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
             return false;
         }
@@ -955,8 +944,8 @@ final class Themes {
             if (!patchbayClosed()) return;
             try {
                 Themes.choose(idOf(components, item));
-                status.setText(PatchbayLauncher.t("Ustawiono motyw „", "Theme set: \"") + item.name()
-                    + PatchbayLauncher.t("”. Uruchom Patchbay i kliknij Load.", "\". Start Patchbay and click Load."));
+                status.setText(PatchbayLauncher.t("Theme set: \"") + item.name()
+                    + PatchbayLauncher.t("\". Start Patchbay and click Load."));
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
             }
@@ -967,8 +956,7 @@ final class Themes {
             if (!patchbayClosed()) return;
             try {
                 Themes.choose(null);
-                status.setText(PatchbayLauncher.t("Motywy wyłączone. Bitwig wróci do swoich kolorów po ponownym starcie.",
-                    "Themes are off. Bitwig gets its own colours back at the next start."));
+                status.setText(PatchbayLauncher.t("Themes are off. Bitwig gets its own colours back at the next start."));
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
             }
@@ -982,11 +970,10 @@ final class Themes {
             if (mine.isEmpty() || components == null) return;
             List<String> names = mine.stream().map(r -> r.item().name()).limit(8).toList();
             String named = mine.size() == 1 ? names.get(0)
-                : mine.size() + PatchbayLauncher.t(" motywów: ", " themes: ") + String.join(", ", names) + (mine.size() > 8 ? ", …" : "");
-            String question = PatchbayLauncher.t("Odinstalować ", "Uninstall ") + named + "?\n\n"
-                + PatchbayLauncher.t("Pliki zostaną usunięte z Patchbay. Żeby przywrócić motyw, trzeba go zainstalować ponownie.",
-                    "The files are deleted from Patchbay. To bring a theme back, install it again.");
-            String remove = PatchbayLauncher.t("Odinstaluj", "Uninstall"), cancel = PatchbayLauncher.t("Anuluj", "Cancel");
+                : mine.size() + PatchbayLauncher.t(" themes: ") + String.join(", ", names) + (mine.size() > 8 ? ", …" : "");
+            String question = PatchbayLauncher.t("Uninstall ") + named + "?\n\n"
+                + PatchbayLauncher.t("The files are deleted from Patchbay. To bring a theme back, install it again.");
+            String remove = PatchbayLauncher.t("Uninstall"), cancel = PatchbayLauncher.t("Cancel");
             if (JOptionPane.showOptionDialog(this, Theme.message(question), "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[] { remove, cancel }, cancel) != 0) return;
             boolean active = mine.stream().anyMatch(Row::active);
@@ -994,7 +981,7 @@ final class Themes {
             try {
                 for (Row r : mine) Themes.remove(target(components, r.item()));
                 if (active) Themes.choose(null);
-                status.setText(PatchbayLauncher.t("Odinstalowano: ", "Uninstalled: ") + named);
+                status.setText(PatchbayLauncher.t("Uninstalled: ") + named);
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
             }
@@ -1006,7 +993,7 @@ final class Themes {
             Path components = components();
             if (busy || components == null) return;
             FileDialog pick = new FileDialog((Frame) SwingUtilities.getWindowAncestor(this),
-                PatchbayLauncher.t("Wybierz plik motywu (.bte)", "Choose a theme file (.bte)"), FileDialog.LOAD);
+                PatchbayLauncher.t("Choose a theme file (.bte)"), FileDialog.LOAD);
             pick.setFilenameFilter((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".bte"));
             if (Platform.WINDOWS) pick.setFile("*.bte");
             pick.setVisible(true);
@@ -1018,12 +1005,12 @@ final class Themes {
                 Path target = localTarget(components, file);
                 if (Files.exists(target)) {
                     int answer = JOptionPane.showConfirmDialog(this,
-                        PatchbayLauncher.t("Motyw o tej nazwie już jest w Patchbay. Zastąpić go?", "A theme with this name is already in Patchbay. Replace it?"),
+                        PatchbayLauncher.t("A theme with this name is already in Patchbay. Replace it?"),
                         "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
                     if (answer != JOptionPane.OK_OPTION) return;
                 }
                 Themes.addFile(components, file);
-                status.setText(PatchbayLauncher.t("Dodano. Włącz go przełącznikiem w wierszu.", "Added. Turn it on with the switch in its row."));
+                status.setText(PatchbayLauncher.t("Added. Turn it on with the switch in its row."));
                 selectNext = stem(file.getFileName().toString());
             } catch (IOException | RuntimeException ex) {
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
@@ -1042,7 +1029,7 @@ final class Themes {
                         Item item = picks.get(n - 1);
                         int at = n;
                         SwingUtilities.invokeLater(() -> {
-                            status.setText(PatchbayLauncher.t("Instalowanie: ", "Installing: ") + item.name());
+                            status.setText(PatchbayLauncher.t("Installing: ") + item.name());
                             leds.count(at, picks.size());
                         });
                         install(components, item, (repo, path, target) -> {
@@ -1052,7 +1039,7 @@ final class Themes {
                         });
                     }
                     SwingUtilities.invokeLater(() -> {
-                        setBusy(false, PatchbayLauncher.t("Zainstalowano. Włącz motyw przełącznikiem w wierszu.", "Installed. Turn a theme on with the switch in its row."));
+                        setBusy(false, PatchbayLauncher.t("Installed. Turn a theme on with the switch in its row."));
                         rebuild();
                     });
                 } catch (Exception ex) {

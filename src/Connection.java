@@ -63,7 +63,7 @@ final class Connection {
     /** A sentence for the status line when GitHub can't be asked (the kept lists are shown), else "". */
     static String trouble() {
         return switch (state) {
-            case OFFLINE -> PatchbayLauncher.t("Brak połączenia z GitHubem: Launcher pokazuje zapamiętane listy.", "GitHub can't be reached: the launcher shows the lists it kept.");
+            case OFFLINE -> PatchbayLauncher.t("GitHub can't be reached: the launcher shows the lists it kept.");
             case LIMIT -> new PatchbayLauncher.RateLimited().getMessage();
             default -> "";
         };

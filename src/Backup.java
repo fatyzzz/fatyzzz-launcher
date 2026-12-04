@@ -80,8 +80,7 @@ final class Backup {
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) names.add(e.getName());
         }
-        if (!names.contains(MARK)) throw new IOException(PatchbayLauncher.t("To nie jest kopia ustawień Patchbay Launchera.",
-            "This isn't a Patchbay Launcher settings backup."));
+        if (!names.contains(MARK)) throw new IOException(PatchbayLauncher.t("This isn't a Patchbay Launcher settings backup."));
         int count = 0;
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) {

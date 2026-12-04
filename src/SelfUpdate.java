@@ -134,21 +134,20 @@ final class SelfUpdate {
     static void prepare(Release r, Path root, Consumer<String> status) throws IOException, InterruptedException {
         Path parent = root.getParent();
         if (parent == null || !Files.isWritable(parent))
-            throw new IOException(PatchbayLauncher.t("Brak uprawnień do zapisu w folderze ", "No permission to write in the folder ") + parent
-                + PatchbayLauncher.t(". Pobierz nową wersję ze strony projektu.", ". Download the new version from the project page."));
+            throw new IOException(PatchbayLauncher.t("No permission to write in the folder ") + parent
+                + PatchbayLauncher.t(". Download the new version from the project page."));
         Path stage = parent.resolve(".patchbay-launcher-update");
         Themes.remove(stage);
         Files.createDirectories(stage);
         String name = r.url().substring(r.url().lastIndexOf('/') + 1);
         Path archive = stage.resolve(name);
-        status.accept(PatchbayLauncher.t("Pobieranie Launchera ", "Downloading the launcher ") + r.version() + "…");
+        status.accept(PatchbayLauncher.t("Downloading the launcher ") + r.version() + "…");
         String f = System.getProperty("launcher.fixtures");
         if (f != null && Files.isRegularFile(Path.of(f).resolve(name))) Files.copy(Path.of(f).resolve(name), archive);
         else PatchbayLauncher.download(r.url(), archive, null);
         if (r.sha256() != null && !r.sha256().equals(sha256(archive)))
-            throw new IOException(PatchbayLauncher.t("Pobrany plik różni się od wydania na GitHubie. Spróbuj ponownie.",
-                "The downloaded file differs from the release on GitHub. Try again."));
-        status.accept(PatchbayLauncher.t("Rozpakowywanie…", "Unpacking…"));
+            throw new IOException(PatchbayLauncher.t("The downloaded file differs from the release on GitHub. Try again."));
+        status.accept(PatchbayLauncher.t("Unpacking…"));
         Path unpacked = stage.resolve("new");
         Files.createDirectories(unpacked);
         if (name.endsWith(".tar.gz")) {
@@ -160,7 +159,7 @@ final class SelfUpdate {
         }
         Path fresh = unpacked.resolve(packageRoot());
         if (!Files.isRegularFile(jarIn(fresh)))
-            throw new IOException(PatchbayLauncher.t("W pobranym pliku nie ma Launchera.", "The downloaded file holds no launcher."));
+            throw new IOException(PatchbayLauncher.t("The downloaded file holds no launcher."));
         Files.deleteIfExists(archive);
         Path script = stage.resolve(Platform.WINDOWS ? "swap.ps1" : "swap.sh");
         long pid = ProcessHandle.current().pid();

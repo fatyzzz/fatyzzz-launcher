@@ -336,9 +336,7 @@ final class Devices {
         try {
             fetcher.fetch(item, temp);
             if (!gitBlobSha(temp).equals(item.sha()))
-                throw new IOException(item.name() + ": " + PatchbayLauncher.t(
-                    "plik różni się od wersji z listy. Kliknij Odśwież i spróbuj ponownie.",
-                    "the file differs from the listed version. Click Refresh and try again."));
+                throw new IOException(item.name() + ": " + PatchbayLauncher.t("the file differs from the listed version. Click Refresh and try again."));
             Files.move(temp, folder.resolve(item.fileName()), StandardCopyOption.REPLACE_EXISTING);
             Files.deleteIfExists(offFile(item));
         } finally {
@@ -375,7 +373,7 @@ final class Devices {
             try {
                 config = Mods.Json.object(Mods.Json.parse(Files.readString(file)));
             } catch (RuntimeException bad) {
-                throw new IOException(PatchbayLauncher.t("Nie można odczytać listy folderów Patchbay: ", "Patchbay's folder list can't be read: ") + file);
+                throw new IOException(PatchbayLauncher.t("Patchbay's folder list can't be read: ") + file);
             }
         } else {
             config = new LinkedHashMap<>();
@@ -419,7 +417,7 @@ final class Devices {
         /** Downloads that failed this session: the device's key to why. */
         private final Map<String, String> failed = new HashMap<>();
         private final AbstractTableModel model = new AbstractTableModel() {
-            private final String[] columns = { "", PatchbayLauncher.t("Urządzenie", "Device"), PatchbayLauncher.t("Wersja", "Version"), "" };
+            private final String[] columns = { "", PatchbayLauncher.t("Device"), PatchbayLauncher.t("Version"), "" };
             @Override public int getRowCount() { return rows.size(); }
             @Override public int getColumnCount() { return columns.length; }
             @Override public String getColumnName(int c) { return columns[c]; }
@@ -432,7 +430,7 @@ final class Devices {
         private int sort;
         /** Author: the device's maker from its file, else the account its source belongs to. */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("devicesAuthor", this::refilter);
-        private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Szukaj", "Search"));
+        private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Search"));
         /** "N devices need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(Rows.PROBLEMS));
         private final JLabel subtitle = Theme.label(" ", Theme.text(14f), Theme.MUTED);
@@ -442,7 +440,7 @@ final class Devices {
         private final JComponent batchRow = Rows.spaced(batchBar), problemRow = Rows.spaced(problemBar);
         private final JButton updateAllButton = Theme.button(" ", "secondary");
         private final JButton selectAllButton = Rows.selectAll(table);
-        private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
+        private final JButton refreshButton = Theme.button(PatchbayLauncher.t("Refresh"), "secondary");
         private final JLabel status = Theme.label(" ", Theme.text(14f), Theme.MUTED);
         /** The progress meter under the list. */
         private final Theme.Leds leds = new Theme.Leds();
@@ -470,23 +468,23 @@ final class Devices {
         /** What needs attention about a device, or null. */
         private Problem problemOf(Row r) {
             String why = failed.get(key(r.item()));
-            if (why != null) return new Problem(FAILED, PatchbayLauncher.t("Instalacja nie powiodła się: ", "Install failed: ") + why);
+            if (why != null) return new Problem(FAILED, PatchbayLauncher.t("Install failed: ") + why);
             if (r.rank() == 2) return null;
             String pulled = pulledReason(r.item());
-            if (pulled != null) return new Problem(WITHDRAWN, PatchbayLauncher.t("Wycofany przez autora", "Withdrawn by its author") + (pulled.isEmpty() ? "" : ": " + pulled));
-            if (isLeftover(r.item())) return new Problem(REMOVED, PatchbayLauncher.t("Usunięte z repozytorium", "Removed from its repository"));
+            if (pulled != null) return new Problem(WITHDRAWN, PatchbayLauncher.t("Withdrawn by its author") + (pulled.isEmpty() ? "" : ": " + pulled));
+            if (isLeftover(r.item())) return new Problem(REMOVED, PatchbayLauncher.t("Removed from its repository"));
             return null;
         }
 
         /** The build the file is for ("6.1.7" for Bitwig-6.1.7), or the note that the repository has another version of it. */
         private static String versionLine(Row r) {
-            if (r.rank() == 0) return PatchbayLauncher.t("nowa wersja", "new version");
+            if (r.rank() == 0) return PatchbayLauncher.t("new version");
             return r.item().build().startsWith("Bitwig-") ? r.item().build().substring(7) : r.item().build();
         }
 
         private static String stateOf(Row r) {
-            return r.rank() == 2 ? PatchbayLauncher.t("Niezainstalowane", "Not installed")
-                : r.rank() == 3 ? PatchbayLauncher.t("Wyłączone", "Switched off") : PatchbayLauncher.t("Włączone", "Switched on");
+            return r.rank() == 2 ? PatchbayLauncher.t("Not installed")
+                : r.rank() == 3 ? PatchbayLauncher.t("Switched off") : PatchbayLauncher.t("Switched on");
         }
 
         private Rows.Look look(int r) {
@@ -532,25 +530,25 @@ final class Devices {
                     refilter();
                 }
             });
-            table.getTableHeader().setToolTipText(PatchbayLauncher.t("Kliknij nagłówek, żeby posortować", "Click a column's head to sort"));
+            table.getTableHeader().setToolTipText(PatchbayLauncher.t("Click a column's head to sort"));
             try { sort = Math.floorMod(Integer.parseInt(String.valueOf(I18n.setting("devicesSort"))), 3); } catch (RuntimeException none) { sort = 0; }
             Theme.focusSearch(this, searchField);
 
             details.setBorder(new EmptyBorder(18, 18, 18, 18));
             batchBar.setBorder(new EmptyBorder(0, 6, 0, 6));
-            problemBar.head = n -> n == 1 ? PatchbayLauncher.t("1 urządzenie wymaga uwagi", "1 device needs attention")
-                : PatchbayLauncher.t("Urządzenia wymagające uwagi: {n}", "{n} devices need attention").replace("{n}", String.valueOf(n));
+            problemBar.head = n -> n == 1 ? PatchbayLauncher.t("1 device needs attention")
+                : PatchbayLauncher.t("{n} devices need attention").replace("{n}", String.valueOf(n));
 
             buildBox.setPreferredSize(new Dimension(140, 32));
             buildBox.setFont(Theme.mono(13f));
-            buildBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Wersja plików", "Build"));
-            buildBox.setToolTipText(PatchbayLauncher.t("Wersja plików", "Build"));
+            buildBox.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Build"));
+            buildBox.setToolTipText(PatchbayLauncher.t("Build"));
             searchField.setPreferredSize(new Dimension(220, 32));
             Rows.onTyping(searchField, this::refilter);
             JPanel tools = Theme.toolbar(8, buildBox, authorBox, searchField); // after every part has its size
             JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, problemRow, batchRow)),
                 refreshButton, details, status, leds);
-            add(Theme.listPage(PatchbayLauncher.t("Urządzenia", "Devices"), subtitle, null, body, null, null), BorderLayout.CENTER);
+            add(Theme.listPage(PatchbayLauncher.t("Devices"), subtitle, null, body, null, null), BorderLayout.CENTER);
 
             buildBox.addActionListener(e -> { if (!filling) rebuild(); });
             updateAllButton.addActionListener(e -> installItems(allRows.stream().filter(r -> r.rank() == 0).map(Row::item).toList()));
@@ -582,7 +580,7 @@ final class Devices {
         void reload() {
             if (busy) return;
             loaded = true;
-            setBusy(true, PatchbayLauncher.t("Pobieranie listy urządzeń…", "Loading the device list…"));
+            setBusy(true, PatchbayLauncher.t("Loading the device list…"));
             new Thread(() -> {
                 try {
                     List<Item> listed = fetch();
@@ -699,11 +697,11 @@ final class Devices {
             int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();
             Rows.versionWidth(table, rows.stream().anyMatch(r -> r.rank() == 0));
             long have = allRows.stream().filter(r -> r.rank() != 2).count();
-            subtitle.setText(!loaded ? " " : PatchbayLauncher.t("Na liście: ", "Listed: ") + allRows.size()
-                + " · " + PatchbayLauncher.t("pobrane: ", "downloaded: ") + have
-                + " · " + PatchbayLauncher.t("aktualizacje: ", "updates: ") + updates
-                + " · " + (bitwig == null ? PatchbayLauncher.t("nie wykryto Bitwiga", "Bitwig not detected")
-                    : PatchbayLauncher.t("wykryty Bitwig ", "detected Bitwig ") + bitwig));
+            subtitle.setText(!loaded ? " " : PatchbayLauncher.t("Listed: ") + allRows.size()
+                + " · " + PatchbayLauncher.t("downloaded: ") + have
+                + " · " + PatchbayLauncher.t("updates: ") + updates
+                + " · " + (bitwig == null ? PatchbayLauncher.t("Bitwig not detected")
+                    : PatchbayLauncher.t("detected Bitwig ") + bitwig));
 
             String select = System.getProperty("launcher.select"); // offline test: show this device's details
             table.clearSelection();
@@ -715,15 +713,15 @@ final class Devices {
                 }
             if (first < 0 && !rows.isEmpty()) { first = 0; table.setRowSelectionInterval(0, 0); }
             if (first >= 0) table.scrollRectToVisible(table.getCellRect(first, 0, true));
-            updateAllButton.setText(PatchbayLauncher.t("Aktualizuj wszystkie (", "Update all (") + updates + ")");
+            updateAllButton.setText(PatchbayLauncher.t("Update all (") + updates + ")");
             updateAllButton.setVisible(updates > 0);
 
             // what is wrong, by reason; the banner goes once its list is the one shown
             int[] kinds = new int[3];
             int problems = 0;
             for (Row r : allRows) { Problem p = problemOf(r); if (p != null) { kinds[p.kind()]++; problems++; } }
-            String[] reasons = { PatchbayLauncher.t("nieudana instalacja", "failed install"), PatchbayLauncher.t("wycofane przez autora", "withdrawn by the author"),
-                PatchbayLauncher.t("usunięte z repozytorium", "removed from the repository") };
+            String[] reasons = { PatchbayLauncher.t("failed install"), PatchbayLauncher.t("withdrawn by the author"),
+                PatchbayLauncher.t("removed from the repository") };
             List<String> why = new ArrayList<>();
             for (int k = 0; k < kinds.length; k++) if (kinds[k] > 0) why.add(kinds[k] + " " + reasons[k]);
             problemBar.show(problems, String.join(" · ", why));
@@ -755,14 +753,14 @@ final class Devices {
             List<Item> mine = chosen.stream().filter(r -> r.rank() != 2).map(Row::item).toList();
             List<Item> off = chosen.stream().filter(r -> r.rank() == 3).map(Row::item).toList();
             List<Item> on = chosen.stream().filter(r -> r.rank() == 0 || r.rank() == 1).map(Row::item).toList();
-            if (!off.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Włącz", "Switch on"), off.size()), null, !busy, () -> switchDevices(off, true)));
-            if (!on.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Wyłącz", "Switch off"), on.size()), null, !busy, () -> switchDevices(on, false)));
+            if (!off.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Switch on"), off.size()), null, !busy, () -> switchDevices(off, true)));
+            if (!on.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Switch off"), on.size()), null, !busy, () -> switchDevices(on, false)));
             if (!toUpdate.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.updateWord(), toUpdate.size()), null, !busy, () -> installItems(toUpdate)));
             if (!toInstall.isEmpty()) menu.add(Theme.item(Rows.counted(Rows.installWord(), toInstall.size()), null, !busy, () -> installItems(toInstall)));
-            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Odinstaluj", "Uninstall"), mine.size()), null, !busy, () -> removeDevices(mine)));
+            if (!mine.isEmpty()) menu.add(Theme.item(Rows.counted(PatchbayLauncher.t("Uninstall"), mine.size()), null, !busy, () -> removeDevices(mine)));
             menu.addSeparator();
             boolean starred = chosen.stream().allMatch(r -> favourites.contains(key(r.item())));
-            menu.add(Theme.item(starred ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites"), null, true, () -> {
+            menu.add(Theme.item(starred ? PatchbayLauncher.t("Remove from favourites") : PatchbayLauncher.t("Add to favourites"), null, true, () -> {
                 for (Row r : chosen) { if (starred) favourites.remove(key(r.item())); else favourites.add(key(r.item())); }
                 I18n.remember("favouriteDevices", String.join(",", new java.util.TreeSet<>(favourites)));
                 refilter();
@@ -770,11 +768,11 @@ final class Devices {
             if (n == 1) {
                 Row row = chosen.get(0);
                 menu.addSeparator();
-                menu.add(Theme.item(PatchbayLauncher.t("Strona projektu", "Project page"), null, true, () -> Platform.open("https://github.com/" + row.item().repo())));
-                if (row.rank() != 2) menu.add(Theme.item(PatchbayLauncher.t("Pokaż folder", "Show folder"), null, true, () -> Platform.open(folderOf(row.item()).toString())));
+                menu.add(Theme.item(PatchbayLauncher.t("Project page"), null, true, () -> Platform.open("https://github.com/" + row.item().repo())));
+                if (row.rank() != 2) menu.add(Theme.item(PatchbayLauncher.t("Show folder"), null, true, () -> Platform.open(folderOf(row.item()).toString())));
             }
             menu.addSeparator();
-            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Kopiuj nazwę", "Copy name") : PatchbayLauncher.t("Kopiuj nazwy", "Copy names"), null, true,
+            menu.add(Theme.item(n == 1 ? PatchbayLauncher.t("Copy name") : PatchbayLauncher.t("Copy names"), null, true,
                 () -> Rows.copy(String.join("\n", chosen.stream().map(r -> r.item().name()).toList()))));
             return menu;
         }
@@ -789,12 +787,12 @@ final class Devices {
                 List<Item> mine = chosen.stream().filter(r -> r.rank() != 2).map(Row::item).toList();
                 List<Item> off = chosen.stream().filter(r -> r.rank() == 3).map(Row::item).toList();
                 List<Item> on = chosen.stream().filter(r -> r.rank() == 0 || r.rank() == 1).map(Row::item).toList();
-                batchBar.add(Theme.label(PatchbayLauncher.t("Zaznaczone: {n}", "{n} selected").replace("{n}", String.valueOf(chosen.size())), Theme.medium(13f), Theme.TEXT));
+                batchBar.add(Theme.label(PatchbayLauncher.t("{n} selected").replace("{n}", String.valueOf(chosen.size())), Theme.medium(13f), Theme.TEXT));
                 if (!toInstall.isEmpty()) batchBar.add(Rows.small(Rows.installWord() + " (" + toInstall.size() + ")", "primary", !busy, () -> installItems(toInstall)));
                 if (!toUpdate.isEmpty()) batchBar.add(Rows.small(Rows.updateWord() + " (" + toUpdate.size() + ")", "primary", !busy, () -> installItems(toUpdate)));
-                if (!off.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Włącz", "Switch on"), "secondary", !busy, () -> switchDevices(off, true)));
-                if (!on.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Wyłącz", "Switch off"), "secondary", !busy, () -> switchDevices(on, false)));
-                if (!mine.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger", !busy, () -> removeDevices(mine)));
+                if (!off.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Switch on"), "secondary", !busy, () -> switchDevices(off, true)));
+                if (!on.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Switch off"), "secondary", !busy, () -> switchDevices(on, false)));
+                if (!mine.isEmpty()) batchBar.add(Rows.small(PatchbayLauncher.t("Uninstall"), "danger", !busy, () -> removeDevices(mine)));
             }
             batchRow.setVisible(chosen.size() >= 2);
             batchBar.revalidate();
@@ -822,7 +820,7 @@ final class Devices {
             col.setOpaque(false);
             col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
             if (r < 0 || r >= rows.size()) {
-                col.add(Theme.wrapped(PatchbayLauncher.t("Kliknij urządzenie na liście, żeby zobaczyć podgląd i opis.", "Click a device in the list to see its panel and description."), 226, Theme.MUTED, 13f));
+                col.add(Theme.wrapped(PatchbayLauncher.t("Click a device in the list to see its panel and description."), 226, Theme.MUTED, 13f));
                 details.add(col, BorderLayout.NORTH);
                 details.revalidate();
                 details.repaint();
@@ -832,7 +830,7 @@ final class Devices {
             Item item = row.item();
             Theme.Picture preview = new Theme.Picture(282, 280);
             preview.setAlignmentX(LEFT_ALIGNMENT);
-            preview.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Podgląd panelu: ", "Panel preview: ") + item.name());
+            preview.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Panel preview: ") + item.name());
             col.add(preview);
             col.add(Box.createVerticalStrut(14));
             JLabel type = Theme.label(item.type(), Theme.text(13f), categories.colour(item.type()));
@@ -848,7 +846,7 @@ final class Devices {
             // the state, with the switch at the card's edge
             Theme.Switch sw = null;
             if (row.rank() != 2) {
-                sw = new Theme.Switch(row.rank() != 3, PatchbayLauncher.t("Włącz albo wyłącz to urządzenie", "Switch this device on or off"),
+                sw = new Theme.Switch(row.rank() != 3, PatchbayLauncher.t("Switch this device on or off"),
                     on -> { switchDevices(List.of(item), on); SwingUtilities.invokeLater(this::showSelected); });
                 sw.setEnabled(!busy);
             }
@@ -857,7 +855,7 @@ final class Devices {
             List<JButton> keys = new ArrayList<>();
             if (row.rank() == 0) keys.add(Rows.small(Rows.updateWord(), "primary", !busy, () -> installItems(List.of(item))));
             if (row.rank() == 2) keys.add(Rows.small(Rows.installWord(), "primary", !busy, () -> installItems(List.of(item))));
-            if (row.rank() != 2) keys.add(Rows.small(PatchbayLauncher.t("Odinstaluj", "Uninstall"), "danger", !busy, () -> removeDevices(List.of(item))));
+            if (row.rank() != 2) keys.add(Rows.small(PatchbayLauncher.t("Uninstall"), "danger", !busy, () -> removeDevices(List.of(item))));
             col.add(Rows.line(Rows.keys(keys)));
             col.add(Box.createVerticalStrut(14));
 
@@ -868,7 +866,7 @@ final class Devices {
             }
             String why = pulledReason(item);
             if (why != null || isLeftover(item)) {
-                col.add(Theme.goneNote(why != null, why, PatchbayLauncher.t("To urządzenie", "This device"), 210));
+                col.add(Theme.goneNote(why != null, why, PatchbayLauncher.t("This device"), 210));
                 col.add(Box.createVerticalStrut(12));
             }
             if (!item.description().isEmpty()) {
@@ -876,8 +874,8 @@ final class Devices {
                 col.add(Box.createVerticalStrut(10));
             }
             List<JButton> links = new ArrayList<>();
-            links.add(Rows.small(PatchbayLauncher.t("Strona projektu", "Project page"), "secondary", true, () -> Platform.open("https://github.com/" + item.repo())));
-            links.add(Rows.small(PatchbayLauncher.t("Pokaż folder", "Show folder"), "secondary", true, () -> {
+            links.add(Rows.small(PatchbayLauncher.t("Project page"), "secondary", true, () -> Platform.open("https://github.com/" + item.repo())));
+            links.add(Rows.small(PatchbayLauncher.t("Show folder"), "secondary", true, () -> {
                 Path folder = row.rank() == 2 ? root() : folderOf(item);
                 try { Files.createDirectories(folder); } catch (Exception ignored) { }
                 Platform.open(folder.toString());
@@ -887,18 +885,18 @@ final class Devices {
 
             // compatibility: the build this file belongs to against the Bitwig found on this computer
             List<String[]> facts = new ArrayList<>();
-            facts.add(new String[] { PatchbayLauncher.t("Zbudowany dla", "Built for"),
-                item.build().isEmpty() ? PatchbayLauncher.t("wszystkie", "all") : item.build().replace("Bitwig-", "Bitwig "), "mono" });
-            if (bitwig != null) facts.add(new String[] { PatchbayLauncher.t("Twój Bitwig", "Your Bitwig"), bitwig, "mono" });
-            facts.add(new String[] { PatchbayLauncher.t("Rozmiar", "Size"), Math.max(1, item.size() / 1024) + " KB" });
-            facts.add(new String[] { PatchbayLauncher.t("Źródło", "Source"), item.repo() });
+            facts.add(new String[] { PatchbayLauncher.t("Built for"),
+                item.build().isEmpty() ? PatchbayLauncher.t("all") : item.build().replace("Bitwig-", "Bitwig "), "mono" });
+            if (bitwig != null) facts.add(new String[] { PatchbayLauncher.t("Your Bitwig"), bitwig, "mono" });
+            facts.add(new String[] { PatchbayLauncher.t("Size"), Math.max(1, item.size() / 1024) + " KB" });
+            facts.add(new String[] { PatchbayLauncher.t("Source"), item.repo() });
             col.add(Rows.line(Theme.facts(facts.toArray(new String[0][]))));
             if (bitwig != null && !item.build().isEmpty()) {
                 Set<String> builds = new TreeSet<>();
                 for (Item i : items) if (!i.build().isEmpty()) builds.add(i.build());
                 if (!item.build().equals(pickBuild(builds, bitwig))) {
                     col.add(Box.createVerticalStrut(10));
-                    col.add(Rows.left(Theme.wrapped(PatchbayLauncher.t("Ta wersja plików jest dla innego Bitwiga niż Twój.", "This build is for another Bitwig than yours."), 226, Theme.FAULT_TEXT, 13f)));
+                    col.add(Rows.left(Theme.wrapped(PatchbayLauncher.t("This build is for another Bitwig than yours."), 226, Theme.FAULT_TEXT, 13f)));
                 }
             }
             details.add(Theme.scrolling(col), BorderLayout.CENTER);
@@ -945,7 +943,7 @@ final class Devices {
         private boolean bitwigClosed() {
             if (!PatchbayLauncher.bitwigRunning()) return true;
             JOptionPane.showMessageDialog(this,
-                PatchbayLauncher.t("Zamknij Bitwig Studio, a potem spróbuj ponownie.", "Quit Bitwig Studio, then try again."),
+                PatchbayLauncher.t("Quit Bitwig Studio, then try again."),
                 "Patchbay Launcher", JOptionPane.WARNING_MESSAGE);
             return false;
         }
@@ -954,7 +952,7 @@ final class Devices {
         private static String named(List<Item> chosen) {
             if (chosen.size() == 1) return chosen.get(0).name();
             List<String> names = chosen.stream().map(Item::name).limit(8).toList();
-            return chosen.size() + PatchbayLauncher.t(" urządzeń: ", " devices: ") + String.join(", ", names) + (chosen.size() > 8 ? ", …" : "");
+            return chosen.size() + PatchbayLauncher.t(" devices: ") + String.join(", ", names) + (chosen.size() > 8 ? ", …" : "");
         }
 
         /**
@@ -971,17 +969,16 @@ final class Devices {
             asked.remove("null");
             I18n.remember("devicesGoneSeen", String.join(",", asked));
             if (!fresh.isEmpty()) {
-                String text = PatchbayLauncher.t("Usunięte z repozytorium (działają dalej, bez aktualizacji): ", "Removed from their repository (still work, no updates): ") + named(fresh);
+                String text = PatchbayLauncher.t("Removed from their repository (still work, no updates): ") + named(fresh);
                 status.setText(text);
                 PatchbayLauncher.notifyUser(text);
             }
             if (pulled.isEmpty()) return;
             StringBuilder why = new StringBuilder();
             for (Item i : pulled) why.append("\n• ").append(i.name()).append(pulledReason(i).isEmpty() ? "" : ": " + pulledReason(i));
-            Object[] choice = { PatchbayLauncher.t("Wyłącz", "Switch off"), PatchbayLauncher.t("Zostaw", "Keep") };
-            int pick = JOptionPane.showOptionDialog(this, Theme.message(PatchbayLauncher.t("Autor wycofał z powodu problemów:", "The author withdrew because of problems:") + why
-                    + "\n\n" + PatchbayLauncher.t("Wyłączyć teraz? Pliki zostaną na dysku, możesz je potem włączyć albo odinstalować.",
-                        "Switch off now? The files stay on disk; you can switch them on or uninstall them later.")),
+            Object[] choice = { PatchbayLauncher.t("Switch off"), PatchbayLauncher.t("Keep") };
+            int pick = JOptionPane.showOptionDialog(this, Theme.message(PatchbayLauncher.t("The author withdrew because of problems:") + why
+                    + "\n\n" + PatchbayLauncher.t("Switch off now? The files stay on disk; you can switch them on or uninstall them later.")),
                 "Patchbay Launcher", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, choice, choice[0]);
             if (pick == 0) switchDevices(pulled, false);
         }
@@ -991,7 +988,7 @@ final class Devices {
             if (chosen.isEmpty() || !bitwigClosed()) return;
             try {
                 for (Item item : chosen) if ((rank(item) == 3) == on) setOn(item, on);
-                status.setText((on ? PatchbayLauncher.t("Włączono: ", "Switched on: ") : PatchbayLauncher.t("Wyłączono: ", "Switched off: ")) + named(chosen));
+                status.setText((on ? PatchbayLauncher.t("Switched on: ") : PatchbayLauncher.t("Switched off: ")) + named(chosen));
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
             }
@@ -1000,16 +997,15 @@ final class Devices {
 
         private void removeDevices(List<Item> chosen) {
             if (chosen.isEmpty() || !bitwigClosed()) return;
-            String question = PatchbayLauncher.t("Odinstalować ", "Uninstall ") + named(chosen) + "?\n\n"
-                + PatchbayLauncher.t("Pliki zostaną usunięte z dysku. Żeby przywrócić urządzenie, trzeba je pobrać ponownie. Żeby tylko go nie pokazywać, wybierz Wyłącz.",
-                    "The files are deleted from disk. To bring a device back, download it again. To only hide it, choose Switch off.");
-            String remove = PatchbayLauncher.t("Odinstaluj", "Uninstall"), cancel = PatchbayLauncher.t("Anuluj", "Cancel");
+            String question = PatchbayLauncher.t("Uninstall ") + named(chosen) + "?\n\n"
+                + PatchbayLauncher.t("The files are deleted from disk. To bring a device back, download it again. To only hide it, choose Switch off.");
+            String remove = PatchbayLauncher.t("Uninstall"), cancel = PatchbayLauncher.t("Cancel");
             if (JOptionPane.showOptionDialog(this, Theme.message(question), "Patchbay Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[] { remove, cancel }, cancel) != 0) return;
             try {
                 for (Item item : chosen) { Devices.remove(item); failed.remove(key(item)); }
                 register(foldersFor(visible(items, build())));
-                status.setText(PatchbayLauncher.t("Odinstalowano: ", "Uninstalled: ") + named(chosen));
+                status.setText(PatchbayLauncher.t("Uninstalled: ") + named(chosen));
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
             }
@@ -1030,7 +1026,7 @@ final class Devices {
                         int at = n;
                         current.set(item);
                         SwingUtilities.invokeLater(() -> {
-                            status.setText(PatchbayLauncher.t("Pobieranie: ", "Downloading: ") + item.name());
+                            status.setText(PatchbayLauncher.t("Downloading: ") + item.name());
                             leds.count(at, picks.size());
                         });
                         download(item, (i, target) -> PatchbayLauncher.download(rawUrl(i.repo(), i.path()), target, null));
@@ -1038,9 +1034,7 @@ final class Devices {
                     register(foldersFor(shown));
                     SwingUtilities.invokeLater(() -> {
                         for (Item i : picks) failed.remove(key(i));
-                        setBusy(false, PatchbayLauncher.t(
-                            "Gotowe. W Patchbay włącz „Framework: Nitro Devices” i kliknij Load.",
-                            "Done. In Patchbay tick \"Framework: Nitro Devices\" and click Load."));
+                        setBusy(false, PatchbayLauncher.t("Done. In Patchbay tick \"Framework: Nitro Devices\" and click Load."));
                         rebuild();
                     });
                 } catch (Exception ex) {

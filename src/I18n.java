@@ -83,9 +83,8 @@ final class I18n {
         return lang;
     }
 
-    static String t(String pl, String en) {
+    static String t(String en) {
         return switch (lang()) {
-            case "pl" -> pl;
             case "de" -> other(en, 0);
             case "fr" -> other(en, 1);
             default -> en;

@@ -58,7 +58,7 @@ final class Doctor {
      * under the system's temp folder; the install, its prepared runtime and a running Bitwig stay as they are.
      */
     static Check check(Path root, Collection<String> ids) throws IOException, InterruptedException {
-        if (Platform.WINDOWS) return new Check(Map.of(), PatchbayLauncher.t("Sprawdzanie modów działa na razie na macOS i Linuksie.", "Checking mods works on macOS and Linux for now."));
+        if (Platform.WINDOWS) return new Check(Map.of(), PatchbayLauncher.t("Checking mods works on macOS and Linux for now."));
         Path tmp = Files.createTempDirectory("fatyzzz-check");
         try {
             Path loader = tmp.resolve("loader");

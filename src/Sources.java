@@ -306,18 +306,18 @@ final class Sources {
     static String groupName(String group) {
         return switch (group) {
             case PATCHBAY -> "Patchbay";
-            case MODS -> PatchbayLauncher.t("Mody", "Mods");
-            case THEMES -> PatchbayLauncher.t("Motywy", "Themes");
-            default -> PatchbayLauncher.t("Urządzenia", "Devices");
+            case MODS -> PatchbayLauncher.t("Mods");
+            case THEMES -> PatchbayLauncher.t("Themes");
+            default -> PatchbayLauncher.t("Devices");
         };
     }
 
     static String describe(Source s) {
         String where = inRepository(s.group())
-            ? PatchbayLauncher.t("Pliki w repozytorium", "Files in the repository")
+            ? PatchbayLauncher.t("Files in the repository")
                 + (s.filter().isBlank() ? "" : " · " + s.filter())
-            : PatchbayLauncher.t("Wydania", "Releases") + " · " + s.filter();
-        return (s.builtin() ? changed(s) ? PatchbayLauncher.t("Zmienione przez Ciebie · ", "Changed by you · ") : "" : PatchbayLauncher.t("Dodane przez Ciebie · ", "Added by you · ")) + where;
+            : PatchbayLauncher.t("Releases") + " · " + s.filter();
+        return (s.builtin() ? changed(s) ? PatchbayLauncher.t("Changed by you · ") : "" : PatchbayLauncher.t("Added by you · ")) + where;
     }
 
     /** Devices and themes are files in the repository itself; Patchbay and mods come from releases. */
@@ -361,34 +361,34 @@ final class Sources {
                     List<PatchbayLauncher.Release> found = PatchbayLauncher.parseReleases(
                         PatchbayLauncher.releasesJson(s.repo()), glob(s.filter()));
                     return found.isEmpty()
-                        ? PatchbayLauncher.t("Repozytorium istnieje, ale w jego wydaniach nie ma plików pasujących do wzoru.", "The repository exists, but its releases have no files matching the pattern.")
-                        : PatchbayLauncher.t("Znaleziono wersje Patchbay: ", "Patchbay versions found: ") + found.size()
-                            + PatchbayLauncher.t(". Najnowsza: ", ". Latest: ") + found.get(0).version();
+                        ? PatchbayLauncher.t("The repository exists, but its releases have no files matching the pattern.")
+                        : PatchbayLauncher.t("Patchbay versions found: ") + found.size()
+                            + PatchbayLauncher.t(". Latest: ") + found.get(0).version();
                 }
                 case MODS -> {
                     int n = Mods.parseCatalog(PatchbayLauncher.releasesJson(s.repo()),
                         s.repo(), glob(s.filter())).size();
                     return n == 0
-                        ? PatchbayLauncher.t("Repozytorium istnieje, ale w jego wydaniach nie ma ZIP-ów modów (nazwa-wersja.zip).", "The repository exists, but its releases have no mod ZIPs (name-version.zip).")
-                        : PatchbayLauncher.t("Znaleziono mody: ", "Mods found: ") + n;
+                        ? PatchbayLauncher.t("The repository exists, but its releases have no mod ZIPs (name-version.zip).")
+                        : PatchbayLauncher.t("Mods found: ") + n;
                 }
                 case THEMES -> {
                     int n = Themes.fetchRepo(s.repo(), s.filter()).size();
                     return n == 0
-                        ? PatchbayLauncher.t("Repozytorium istnieje, ale nie ma w nim motywów (plików .bte).", "The repository exists, but it holds no themes (.bte files).")
-                        : PatchbayLauncher.t("Znaleziono motywy: ", "Themes found: ") + n;
+                        ? PatchbayLauncher.t("The repository exists, but it holds no themes (.bte files).")
+                        : PatchbayLauncher.t("Themes found: ") + n;
                 }
                 default -> {
                     List<Devices.Item> items = Devices.fetchRepo(s.repo(), s.filter());
                     return items.isEmpty()
-                        ? PatchbayLauncher.t("Repozytorium istnieje, ale nie ma w nim plików .bwdevice, .bwmodulator ani .bwmodule.", "The repository exists, but it holds no .bwdevice, .bwmodulator or .bwmodule files.")
-                        : PatchbayLauncher.t("Znaleziono pliki urządzeń: ", "Device files found: ") + items.size();
+                        ? PatchbayLauncher.t("The repository exists, but it holds no .bwdevice, .bwmodulator or .bwmodule files.")
+                        : PatchbayLauncher.t("Device files found: ") + items.size();
                 }
             }
         } catch (IOException | RuntimeException ex) {
             String m = String.valueOf(ex.getMessage());
             if (m.contains("HTTP 404"))
-                return PatchbayLauncher.t("Nie ma takiego repozytorium albo jest prywatne.", "There is no such repository, or it is private.");
+                return PatchbayLauncher.t("There is no such repository, or it is private.");
             return m;
         }
     }
@@ -409,14 +409,14 @@ final class Sources {
         private final JTextField filterField = new JTextField();
         private final JLabel message = new JLabel();
         /** Brings back the built-in sources as the launcher ships them; shown while one is removed or changed. */
-        private final JButton restoreButton = Theme.button(PatchbayLauncher.t("Przywróć wbudowane", "Restore built-in"), "secondary");
+        private final JButton restoreButton = Theme.button(PatchbayLauncher.t("Restore built-in"), "secondary");
         private int nextId;
         /** "Lista źródeł" (the user's sources) or "Polecane" (recommended ones to add), switched by the tabs above. */
         private final CardLayout views = new CardLayout();
         private final JPanel viewCards = new JPanel(views);
-        private final JButton activeTab = Theme.button(PatchbayLauncher.t("Aktywne", "Active"), "nav");
-        private final JButton foundTab = Theme.button(PatchbayLauncher.t("Lista źródeł", "Source list"), "nav");
-        private final JButton recommendedTab = Theme.button(PatchbayLauncher.t("Polecane", "Recommended"), "nav");
+        private final JButton activeTab = Theme.button(PatchbayLauncher.t("Active"), "nav");
+        private final JButton foundTab = Theme.button(PatchbayLauncher.t("Source list"), "nav");
+        private final JButton recommendedTab = Theme.button(PatchbayLauncher.t("Recommended"), "nav");
         private final JPanel foundList = new JPanel();
         private final JPanel recommended = new JPanel();
         private JComponent listActions;
@@ -459,10 +459,10 @@ final class Sources {
             body.setOpaque(false);
             body.add(scroll, BorderLayout.CENTER);
             body.add(form, BorderLayout.EAST);
-            JButton add = Theme.button(PatchbayLauncher.t("Dodaj źródło", "Add source"), "secondary");
+            JButton add = Theme.button(PatchbayLauncher.t("Add source"), "secondary");
             add.addActionListener(e -> startNew(MODS));
             restoreButton.addActionListener(e -> restoreBuiltins());
-            JButton refresh = Theme.button(PatchbayLauncher.t("Odśwież", "Refresh"), "secondary");
+            JButton refresh = Theme.button(PatchbayLauncher.t("Refresh"), "secondary");
             refresh.addActionListener(e -> { PatchbayLauncher.refreshNow(); refreshOnline(); });
             refreshOnline = refresh;
             listActions = Theme.row(8, restoreButton, add);
@@ -472,7 +472,7 @@ final class Sources {
             viewCards.add(body, "active");
             viewCards.add(withCard(foundList, foundCard), "found");
             viewCards.add(withCard(recommended, recommendedCard), "recommended");
-            JPanel tabs = Theme.tabStrip(PatchbayLauncher.t("Widok źródeł", "Sources view"));
+            JPanel tabs = Theme.tabStrip(PatchbayLauncher.t("Sources view"));
             activeTab.addActionListener(e -> showView("active"));
             foundTab.addActionListener(e -> showView("found"));
             recommendedTab.addActionListener(e -> showView("recommended"));
@@ -490,9 +490,8 @@ final class Sources {
             tabsRow.add(actionsBox, BorderLayout.EAST);
             both.add(tabsRow, BorderLayout.NORTH);
             both.add(viewCards, BorderLayout.CENTER);
-            add(Theme.page(PatchbayLauncher.t("Źródła", "Sources"),
-                prose(Theme.label(PatchbayLauncher.t("Repozytoria GitHub, z których Launcher pobiera Patchbay, mody, urządzenia i motywy.",
-                    "GitHub repositories the launcher gets Patchbay, mods, devices and themes from."), Theme.text(13f), Theme.MUTED)),
+            add(Theme.page(PatchbayLauncher.t("Sources"),
+                prose(Theme.label(PatchbayLauncher.t("GitHub repositories the launcher gets Patchbay, mods, devices and themes from."), Theme.text(13f), Theme.MUTED)),
                 null, both, null, null), BorderLayout.CENTER);
             showView("active");
             buildOnline();
@@ -596,7 +595,7 @@ final class Sources {
             List<Suggestion> fresh = recommendedNow();
             int n = fresh == null ? 0 : (int) fresh.stream().filter(x -> !seen.contains(x.repo())).count();
             recommendedTab.putClientProperty("badge", n);
-            recommendedTab.getAccessibleContext().setAccessibleDescription(n > 0 ? PatchbayLauncher.t("Nowe: ", "New: ") + n : null);
+            recommendedTab.getAccessibleContext().setAccessibleDescription(n > 0 ? PatchbayLauncher.t("New: ") + n : null);
             recommendedTab.revalidate();
             recommendedTab.repaint();
             unseen.accept(n + (int) sources.stream().filter(x -> x.enabled() && missing(x)).count());
@@ -645,12 +644,11 @@ final class Sources {
                 everything.sort(Comparator.comparing((Suggestion x) -> GROUPS.indexOf(x.group())).thenComparing(x -> x.repo().toLowerCase(Locale.ROOT)));
             }
             List<Suggestion> fresh = recommendedNow();
-            fill(foundList, PatchbayLauncher.t("Lista źródeł", "Source list"),
-                PatchbayLauncher.t("lista ", "the list ") + LIST_REPO + PatchbayLauncher.t(" i repozytoria z tematem patchbay-mod, patchbay-devices albo patchbay-themes",
-                    " and repositories with the topic patchbay-mod, patchbay-devices or patchbay-themes"),
+            fill(foundList, PatchbayLauncher.t("Source list"),
+                PatchbayLauncher.t("the list ") + LIST_REPO + PatchbayLauncher.t(" and repositories with the topic patchbay-mod, patchbay-devices or patchbay-themes"),
                 everything, discoveredFailed && listedFailed, picked, active, true);
-            fill(recommended, PatchbayLauncher.t("Polecane", "Recommended"),
-                PatchbayLauncher.t("z listy ", "from the list ") + LIST_REPO + PatchbayLauncher.t(", jeszcze nie w aktywnych", ", not active yet"),
+            fill(recommended, PatchbayLauncher.t("Recommended"),
+                PatchbayLauncher.t("from the list ") + LIST_REPO + PatchbayLauncher.t(", not active yet"),
                 fresh, listedFailed, picked, active, false);
             fillCard(foundCard, find(everything, pickedFound), picked, active);
             fillCard(recommendedCard, find(fresh, pickedRecommended), picked, active);
@@ -676,9 +674,9 @@ final class Sources {
             list.setOpaque(false);
             list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
             if (items == null || items.isEmpty()) {
-                String text = items == null ? PatchbayLauncher.t("Sprawdzam źródła na GitHubie…", "Checking the sources on GitHub…")
-                    : failed ? PatchbayLauncher.t("Nie udało się pobrać listy źródeł z GitHuba.", "Couldn't get the list of sources from GitHub.")
-                    : PatchbayLauncher.t("Brak nowych źródeł. Masz już wszystkie.", "No new sources. You have them all.");
+                String text = items == null ? PatchbayLauncher.t("Checking the sources on GitHub…")
+                    : failed ? PatchbayLauncher.t("Couldn't get the list of sources from GitHub.")
+                    : PatchbayLauncher.t("No new sources. You have them all.");
                 JLabel none = Theme.label(text, Theme.text(12f), Theme.MUTED);
                 none.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.HAIR), new EmptyBorder(10, 14, 10, 12)));
                 none.setAlignmentX(LEFT_ALIGNMENT);
@@ -699,8 +697,8 @@ final class Sources {
             List<Component> parts = new ArrayList<>();
             if (repo != null) parts.add(Theme.label(repo, Theme.mono(13f), Theme.TEXT));
             parts.add(badge(groupName(group)));
-            if (picked) parts.add(badge(PatchbayLauncher.t("polecane", "recommended")));
-            if (active) parts.add(badge(PatchbayLauncher.t("w aktywnych", "active")));
+            if (picked) parts.add(badge(PatchbayLauncher.t("recommended")));
+            if (active) parts.add(badge(PatchbayLauncher.t("active")));
             return Theme.row(8, parts.toArray(new Component[0]));
         }
 
@@ -734,8 +732,8 @@ final class Sources {
                 private void menu(java.awt.event.MouseEvent e) {
                     if (!e.isPopupTrigger()) return;
                     JPopupMenu menu = Theme.menu();
-                    menu.add(Theme.item(PatchbayLauncher.t("Strona projektu", "Project page"), null, true, () -> Platform.open("https://github.com/" + x.repo())));
-                    menu.add(Theme.item(PatchbayLauncher.t("Kopiuj nazwę", "Copy name"), null, true, () -> Rows.copy(x.repo())));
+                    menu.add(Theme.item(PatchbayLauncher.t("Project page"), null, true, () -> Platform.open("https://github.com/" + x.repo())));
+                    menu.add(Theme.item(PatchbayLauncher.t("Copy name"), null, true, () -> Rows.copy(x.repo())));
                     menu.show(e.getComponent(), e.getX(), e.getY());
                 }
             };
@@ -781,9 +779,8 @@ final class Sources {
             col.setOpaque(false);
             col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
             if (x == null) {
-                add(col, Theme.label(PatchbayLauncher.t("Repozytorium", "Repository"), Theme.bold(18f), Theme.TEXT), 10);
-                add(col, Theme.wrapped(PatchbayLauncher.t("Kliknij repozytorium na liście, żeby zobaczyć, kto je zrobił i co w nim jest, i dodać je do aktywnych.",
-                    "Click a repository in the list to see who made it and what's in it, and to add it to the active sources."), 230, Theme.MUTED, 13f), 0);
+                add(col, Theme.label(PatchbayLauncher.t("Repository"), Theme.bold(18f), Theme.TEXT), 10);
+                add(col, Theme.wrapped(PatchbayLauncher.t("Click a repository in the list to see who made it and what's in it, and to add it to the active sources."), 230, Theme.MUTED, 13f), 0);
                 card.add(col, BorderLayout.NORTH);
                 card.revalidate();
                 card.repaint();
@@ -798,26 +795,26 @@ final class Sources {
             add(col, Theme.wrapped(x.repo().replace("/", "/\u200B"), 230, Theme.TEXT, 18f), 10);
             String about = info != null && info.description() != null && !info.description().isBlank() ? info.description() : x.note();
             if (about != null && !about.isBlank()) add(col, Theme.wrapped(about, 230, Theme.SOFT, 14f), 12);
-            String holds = count == null ? PatchbayLauncher.t("sprawdzam…", "checking…")
-                : count < 0 ? PatchbayLauncher.t("nie udało się sprawdzić", "couldn't check")
-                : count == 0 ? PatchbayLauncher.t("nic, co Launcher umie pobrać", "nothing the launcher can get")
-                : held.list() ? PatchbayLauncher.t("lista: ", "a list: ") + count + PatchbayLauncher.t(" repozytoriów z motywami", " theme repositories")
+            String holds = count == null ? PatchbayLauncher.t("checking…")
+                : count < 0 ? PatchbayLauncher.t("couldn't check")
+                : count == 0 ? PatchbayLauncher.t("nothing the launcher can get")
+                : held.list() ? PatchbayLauncher.t("a list: ") + count + PatchbayLauncher.t(" theme repositories")
                 : groupName(x.group()) + ": " + count;
             List<String[]> facts = new ArrayList<>();
-            facts.add(new String[] { PatchbayLauncher.t("Autor", "Author"), info != null ? info.owner() : x.repo().substring(0, x.repo().indexOf('/')) });
-            facts.add(new String[] { PatchbayLauncher.t("Zawiera", "Holds"), holds });
-            if (info != null && info.changed() != null) facts.add(new String[] { PatchbayLauncher.t("Ostatnia zmiana", "Last change"), info.changed(), "mono" });
-            if (info != null && info.license() != null && !"NOASSERTION".equals(info.license())) facts.add(new String[] { PatchbayLauncher.t("Licencja", "Licence"), info.license() });
-            if (info != null) facts.add(new String[] { PatchbayLauncher.t("Gwiazdki", "Stars"), String.valueOf(info.stars()), "mono" });
+            facts.add(new String[] { PatchbayLauncher.t("Author"), info != null ? info.owner() : x.repo().substring(0, x.repo().indexOf('/')) });
+            facts.add(new String[] { PatchbayLauncher.t("Holds"), holds });
+            if (info != null && info.changed() != null) facts.add(new String[] { PatchbayLauncher.t("Last change"), info.changed(), "mono" });
+            if (info != null && info.license() != null && !"NOASSERTION".equals(info.license())) facts.add(new String[] { PatchbayLauncher.t("Licence"), info.license() });
+            if (info != null) facts.add(new String[] { PatchbayLauncher.t("Stars"), String.valueOf(info.stars()), "mono" });
             JPanel table = Theme.facts(facts.toArray(new String[0][]));
             add(col, table, 0);
             card.add(Theme.scrolling(col), BorderLayout.CENTER);
 
-            JButton addIt = Theme.button(on ? PatchbayLauncher.t("Już w aktywnych", "Already active") : PatchbayLauncher.t("Dodaj do aktywnych", "Add to active"), "primary");
+            JButton addIt = Theme.button(on ? PatchbayLauncher.t("Already active") : PatchbayLauncher.t("Add to active"), "primary");
             // one on the author's list can be added even when GitHub couldn't be asked; one found by topic only when it holds something
             addIt.setEnabled(!on && count != null && (count > 0 || count < 0 && picked.contains(k)));
             addIt.addActionListener(e -> addOnline(x, card));
-            JButton page = Theme.button(PatchbayLauncher.t("Strona repozytorium", "Repository page"), "secondary");
+            JButton page = Theme.button(PatchbayLauncher.t("Repository page"), "secondary");
             page.addActionListener(e -> Platform.open("https://github.com/" + x.repo()));
             JPanel south = new JPanel(new GridLayout(0, 1, 0, 8));
             south.setOpaque(false);
@@ -867,15 +864,15 @@ final class Sources {
             head.setBackground(Theme.FRAME);
             head.setBorder(new EmptyBorder(6, 14, 6, 10));
             String hint = switch (group) {
-                case PATCHBAY -> PatchbayLauncher.t("jedno aktywne źródło", "one active source");
-                case MODS -> PatchbayLauncher.t("ZIP-y modów z wydań", "mod ZIPs from releases");
-                case THEMES -> PatchbayLauncher.t("motywy .bte", ".bte themes");
-                default -> PatchbayLauncher.t("pliki .bwdevice i .bwmodulator", ".bwdevice and .bwmodulator files");
+                case PATCHBAY -> PatchbayLauncher.t("one active source");
+                case MODS -> PatchbayLauncher.t("mod ZIPs from releases");
+                case THEMES -> PatchbayLauncher.t(".bte themes");
+                default -> PatchbayLauncher.t(".bwdevice and .bwmodulator files");
             };
             head.add(Theme.row(10, Theme.label(groupName(group), Theme.bold(15f), Theme.TEXT), Theme.label(hint, Theme.text(12f), Theme.MUTED)), BorderLayout.WEST);
-            JButton add = Theme.button(PatchbayLauncher.t("+ Dodaj", "+ Add"), "secondary");
+            JButton add = Theme.button(PatchbayLauncher.t("+ Add"), "secondary");
             add.putClientProperty("small", true);
-            add.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Dodaj źródło: ", "Add source: ") + groupName(group));
+            add.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Add source: ") + groupName(group));
             add.addActionListener(e -> startNew(group));
             head.add(add, BorderLayout.EAST);
             box.add(head, BorderLayout.NORTH);
@@ -884,7 +881,7 @@ final class Sources {
             list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
             for (Source s : sources) if (s.group().equals(group)) list.add(sourceRow(s));
             if (list.getComponentCount() == 0) {
-                JLabel none = Theme.label(PatchbayLauncher.t("Brak źródeł. Kliknij + Dodaj albo Przywróć wbudowane.", "No sources. Click + Add or Restore built-in."), Theme.text(12f), Theme.MUTED);
+                JLabel none = Theme.label(PatchbayLauncher.t("No sources. Click + Add or Restore built-in."), Theme.text(12f), Theme.MUTED);
                 none.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.HAIR), new EmptyBorder(10, 14, 10, 12)));
                 none.setAlignmentX(LEFT_ALIGNMENT);
                 none.setMaximumSize(new Dimension(Integer.MAX_VALUE, none.getPreferredSize().height));
@@ -904,7 +901,7 @@ final class Sources {
                 selected ? BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 3, 0, 0, Theme.ACCENT), new EmptyBorder(8, 11, 8, 12))
                     : new EmptyBorder(8, 14, 8, 12)));
             Theme.Switch sw = new Theme.Switch(s.enabled(),
-                (s.enabled() ? PatchbayLauncher.t("Wyłącz ", "Turn off ") : PatchbayLauncher.t("Włącz ", "Turn on ")) + s.repo(),
+                (s.enabled() ? PatchbayLauncher.t("Turn off ") : PatchbayLauncher.t("Turn on ")) + s.repo(),
                 on -> toggle(s, on));
             JPanel left = new JPanel(new GridBagLayout());
             left.setOpaque(false);
@@ -915,8 +912,8 @@ final class Sources {
             text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
             JLabel repo = Theme.label(s.repo(), Theme.mono(13f), s.enabled() ? Theme.TEXT : Theme.MUTED);
             List<Component> parts = new ArrayList<>(List.of(repo));
-            if (s.builtin()) parts.add(badge(changed(s) ? PatchbayLauncher.t("wbudowane · zmienione", "built-in · changed") : PatchbayLauncher.t("wbudowane", "built-in")));
-            if (missing(s)) parts.add(fault(PatchbayLauncher.t("nie istnieje", "doesn't exist")));
+            if (s.builtin()) parts.add(badge(changed(s) ? PatchbayLauncher.t("built-in · changed") : PatchbayLauncher.t("built-in")));
+            if (missing(s)) parts.add(fault(PatchbayLauncher.t("doesn't exist")));
             JPanel top = Theme.row(8, parts.toArray(new Component[0]));
             top.setAlignmentX(LEFT_ALIGNMENT);
             text.add(top);
@@ -925,10 +922,10 @@ final class Sources {
             meta.setAlignmentX(LEFT_ALIGNMENT);
             text.add(meta);
             row.add(text, BorderLayout.CENTER);
-            JButton edit = Theme.button(PatchbayLauncher.t("Edytuj", "Edit"), "secondary");
+            JButton edit = Theme.button(PatchbayLauncher.t("Edit"), "secondary");
             edit.putClientProperty("small", true);
             edit.setFont(Theme.text(12f));
-            edit.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Edytuj ", "Edit ") + s.repo());
+            edit.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Edit ") + s.repo());
             edit.addActionListener(e -> { idle = false; draft = s; draftGroup = s.group(); message.setText(""); rebuild(); });
             JPanel right = new JPanel(new GridBagLayout());
             right.setOpaque(false);
@@ -976,7 +973,7 @@ final class Sources {
                 else next.add(x);
             }
             if (s.group().equals(PATCHBAY) && next.stream().noneMatch(x -> x.group().equals(PATCHBAY) && x.enabled())) {
-                message.setText(PatchbayLauncher.t("Patchbay potrzebuje jednego włączonego źródła.", "Patchbay needs one source switched on."));
+                message.setText(PatchbayLauncher.t("Patchbay needs one source switched on."));
                 rebuild();
                 return;
             }
@@ -1000,10 +997,8 @@ final class Sources {
                 JPanel col = new JPanel();
                 col.setOpaque(false);
                 col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
-                add(col, Theme.label(PatchbayLauncher.t("Źródło", "Source"), Theme.bold(18f), Theme.TEXT), 10);
-                add(col, Theme.wrapped(PatchbayLauncher.t(
-                    "Kliknij Edytuj przy źródle, żeby zmienić jego ustawienia, albo + Dodaj, żeby dodać nowe. Przełącznikiem włączasz i wyłączasz źródło.",
-                    "Click Edit beside a source to change its settings, or + Add to add a new one. The switch turns a source on and off."), 230, Theme.MUTED, 13f), 12);
+                add(col, Theme.label(PatchbayLauncher.t("Source"), Theme.bold(18f), Theme.TEXT), 10);
+                add(col, Theme.wrapped(PatchbayLauncher.t("Click Edit beside a source to change its settings, or + Add to add a new one. The switch turns a source on and off."), 230, Theme.MUTED, 13f), 12);
                 if (message.getText() != null && !message.getText().isEmpty()) add(col, note(message.getText()), 10);
                 form.add(col, BorderLayout.NORTH);
                 form.revalidate();
@@ -1020,18 +1015,17 @@ final class Sources {
             JPanel col = new JPanel();
             col.setOpaque(false);
             col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
-            add(col, Theme.label(isNew ? PatchbayLauncher.t("Nowe źródło: ", "New source: ") + groupName(draftGroup) : PatchbayLauncher.t("Edytuj źródło", "Edit source"), Theme.bold(18f), Theme.TEXT), 14);
+            add(col, Theme.label(isNew ? PatchbayLauncher.t("New source: ") + groupName(draftGroup) : PatchbayLauncher.t("Edit source"), Theme.bold(18f), Theme.TEXT), 14);
             if (!isNew && missing(draft)) {
-                add(col, note(PatchbayLauncher.t("Repozytorium zostało usunięte, jest prywatne albo zmieniło nazwę. Mody i urządzenia z niego działają dalej, ale nie dostaną aktualizacji. Sprawdź konto autora albo usuń źródło z listy.",
-                    "The repository was deleted, made private or renamed. Mods and devices from it still work, but won't get updates. Check the author's account, or remove the source from the list.")), 8);
+                add(col, note(PatchbayLauncher.t("The repository was deleted, made private or renamed. Mods and devices from it still work, but won't get updates. Check the author's account, or remove the source from the list.")), 8);
                 String owner = draft.repo().substring(0, draft.repo().indexOf('/'));
-                JButton author = Theme.button(PatchbayLauncher.t("Strona autora", "Author's page"), "secondary");
+                JButton author = Theme.button(PatchbayLauncher.t("Author's page"), "secondary");
                 author.addActionListener(e -> Platform.open("https://github.com/" + owner));
                 author.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
                 add(col, author, 14);
             }
 
-            add(col, Theme.label(PatchbayLauncher.t("Grupa", "Group"), Theme.text(12f), Theme.MUTED), 6);
+            add(col, Theme.label(PatchbayLauncher.t("Group"), Theme.text(12f), Theme.MUTED), 6);
             JPanel picks = new JPanel(new GridLayout(2, 2, 2, 2));
             picks.setBackground(Theme.WELL);
             picks.setBorder(new EmptyBorder(3, 3, 3, 3));
@@ -1046,32 +1040,29 @@ final class Sources {
             }
             add(col, picks, 14);
 
-            add(col, Theme.label(PatchbayLauncher.t("Repozytorium GitHub (właściciel/nazwa)", "GitHub repository (owner/name)"), Theme.text(12f), Theme.MUTED), 6);
+            add(col, Theme.label(PatchbayLauncher.t("GitHub repository (owner/name)"), Theme.text(12f), Theme.MUTED), 6);
             repoField.putClientProperty("JTextField.placeholderText", "polarity/bitwig-mods");
-            repoField.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Repozytorium GitHub", "GitHub repository"));
+            repoField.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("GitHub repository"));
             add(col, repoField, 14);
 
-            add(col, Theme.label(PatchbayLauncher.t("Skąd brać pliki", "Where files come from"), Theme.text(12f), Theme.MUTED), 6);
+            add(col, Theme.label(PatchbayLauncher.t("Where files come from"), Theme.text(12f), Theme.MUTED), 6);
             add(col, Theme.label(inRepository(draftGroup)
-                ? PatchbayLauncher.t("Pliki w repozytorium", "Files in the repository")
-                : PatchbayLauncher.t("Wydania (pliki ZIP)", "Releases (ZIP files)"), Theme.text(14f), Theme.TEXT), 14);
+                ? PatchbayLauncher.t("Files in the repository")
+                : PatchbayLauncher.t("Releases (ZIP files)"), Theme.text(14f), Theme.TEXT), 14);
 
             String filterLabel = switch (draftGroup) {
-                case PATCHBAY -> PatchbayLauncher.t("Plik z wydania (* = wersja)", "Release file (* = version)");
-                case MODS -> PatchbayLauncher.t("Które pliki z wydania", "Which release files");
-                default -> PatchbayLauncher.t("Folder w repozytorium (puste = wszystkie)", "Folder in the repository (empty = all)");
+                case PATCHBAY -> PatchbayLauncher.t("Release file (* = version)");
+                case MODS -> PatchbayLauncher.t("Which release files");
+                default -> PatchbayLauncher.t("Folder in the repository (empty = all)");
             };
             add(col, Theme.label(filterLabel, Theme.text(12f), Theme.MUTED), 6);
             filterField.getAccessibleContext().setAccessibleName(filterLabel);
             add(col, filterField, 12);
 
             if (builtin) add(col, Theme.wrapped(changed(draft)
-                ? PatchbayLauncher.t("Źródło wbudowane, zmienione przez Ciebie. „Przywróć domyślne” wraca do ustawień z Launchera.",
-                    "A built-in source you changed. \"Restore default\" goes back to the launcher's settings.")
-                : PatchbayLauncher.t("Źródło wbudowane w Launcher. Możesz je zmienić albo usunąć; „Przywróć wbudowane” na górze przywraca je w każdej chwili.",
-                    "A source built into the launcher. You can change or remove it; \"Restore built-in\" at the top brings it back at any time."), 214, Theme.MUTED, 12f), 10);
-            if (draftGroup.equals(PATCHBAY) && !builtin) add(col, Theme.wrapped(PatchbayLauncher.t("Patchbay pobierany jest z jednego źródła naraz. Włączenie tego wyłączy pozostałe.",
-                "Patchbay comes from one source at a time. Switching this one on switches the others off."), 214, Theme.MUTED, 12f), 10);
+                ? PatchbayLauncher.t("A built-in source you changed. \"Restore default\" goes back to the launcher's settings.")
+                : PatchbayLauncher.t("A source built into the launcher. You can change or remove it; \"Restore built-in\" at the top brings it back at any time."), 214, Theme.MUTED, 12f), 10);
+            if (draftGroup.equals(PATCHBAY) && !builtin) add(col, Theme.wrapped(PatchbayLauncher.t("Patchbay comes from one source at a time. Switching this one on switches the others off."), 214, Theme.MUTED, 12f), 10);
             if (message.getText() != null && !message.getText().isEmpty()) {
                 add(col, note(message.getText()), 10);
             }
@@ -1082,9 +1073,9 @@ final class Sources {
             buttons.setLayout(new BoxLayout(buttons, BoxLayout.Y_AXIS));
             JPanel pair = new JPanel(new GridLayout(1, 2, 8, 0));
             pair.setOpaque(false);
-            JButton check = Theme.button(PatchbayLauncher.t("Sprawdź", "Check"), "secondary");
+            JButton check = Theme.button(PatchbayLauncher.t("Check"), "secondary");
             check.addActionListener(e -> runCheck());
-            JButton save = Theme.button(isNew ? PatchbayLauncher.t("Dodaj", "Add") : PatchbayLauncher.t("Zapisz", "Save"), "primary");
+            JButton save = Theme.button(isNew ? PatchbayLauncher.t("Add") : PatchbayLauncher.t("Save"), "primary");
             save.addActionListener(e -> saveDraft());
             pair.add(check);
             pair.add(save);
@@ -1092,7 +1083,7 @@ final class Sources {
             buttons.add(pair);
             if (builtin && changed(draft)) {
                 buttons.add(Box.createVerticalStrut(8));
-                JButton reset = Theme.button(PatchbayLauncher.t("Przywróć domyślne", "Restore default"), "secondary");
+                JButton reset = Theme.button(PatchbayLauncher.t("Restore default"), "secondary");
                 reset.setAlignmentX(LEFT_ALIGNMENT);
                 reset.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
                 reset.addActionListener(e -> resetDraft());
@@ -1100,7 +1091,7 @@ final class Sources {
             }
             if (!isNew) {
                 buttons.add(Box.createVerticalStrut(8));
-                JButton remove = Theme.button(PatchbayLauncher.t("Usuń źródło", "Remove source"), "danger");
+                JButton remove = Theme.button(PatchbayLauncher.t("Remove source"), "danger");
                 remove.setAlignmentX(LEFT_ALIGNMENT);
                 remove.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
                 remove.addActionListener(e -> removeDraft());
@@ -1123,8 +1114,7 @@ final class Sources {
         private Source fromForm() {
             String repo = normalizeRepo(repoField.getText());
             if (repo == null) {
-                message.setText(PatchbayLauncher.t("Wpisz repozytorium w postaci właściciel/nazwa, np. polarity/bitwig-mods.",
-                    "Type the repository as owner/name, for example polarity/bitwig-mods."));
+                message.setText(PatchbayLauncher.t("Type the repository as owner/name, for example polarity/bitwig-mods."));
                 buildForm();
                 return null;
             }
@@ -1137,7 +1127,7 @@ final class Sources {
         private void runCheck() {
             Source s = fromForm();
             if (s == null) return;
-            message.setText(PatchbayLauncher.t("Sprawdzanie…", "Checking…"));
+            message.setText(PatchbayLauncher.t("Checking…"));
             buildForm();
             new Thread(() -> {
                 String result = check(s);
@@ -1151,8 +1141,7 @@ final class Sources {
             boolean isNew = draft == null;
             if (isNew) {
                 int ok = JOptionPane.showConfirmDialog(this,
-                    PatchbayLauncher.t("Mody i urządzenia to kod uruchamiany wewnątrz Bitwiga, a motywy zmieniają jego wygląd. Dodawaj tylko repozytoria, którym ufasz.\n\nDodać ",
-                        "Mods and devices are code that runs inside Bitwig, and themes change how it looks. Only add repositories you trust.\n\nAdd ") + s.repo() + "?",
+                    PatchbayLauncher.t("Mods and devices are code that runs inside Bitwig, and themes change how it looks. Only add repositories you trust.\n\nAdd ") + s.repo() + "?",
                     "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (ok != JOptionPane.OK_OPTION) return;
             }
@@ -1166,7 +1155,7 @@ final class Sources {
             if (s.group().equals(PATCHBAY) && s.enabled())
                 next.replaceAll(x -> x.group().equals(PATCHBAY) && !x.id().equals(s.id()) ? x.withEnabled(false) : x);
             draft = s;
-            message.setText(isNew ? PatchbayLauncher.t("Dodano.", "Added.") : PatchbayLauncher.t("Zapisano.", "Saved."));
+            message.setText(isNew ? PatchbayLauncher.t("Added.") : PatchbayLauncher.t("Saved."));
             commit(next);
         }
 
@@ -1176,14 +1165,13 @@ final class Sources {
             List<Source> next = new ArrayList<>(sources);
             next.removeIf(x -> x.id().equals(gone.id()));
             if (gone.group().equals(PATCHBAY) && next.stream().noneMatch(x -> x.group().equals(PATCHBAY))) {
-                message.setText(PatchbayLauncher.t("Patchbay potrzebuje co najmniej jednego źródła. Dodaj inne, zanim usuniesz to.",
-                    "Patchbay needs at least one source. Add another one before you remove this one."));
+                message.setText(PatchbayLauncher.t("Patchbay needs at least one source. Add another one before you remove this one."));
                 buildForm();
                 return;
             }
             int ok = JOptionPane.showConfirmDialog(this,
-                PatchbayLauncher.t("Usunąć źródło ", "Remove the source ") + gone.repo() + "?"
-                    + (gone.builtin() ? PatchbayLauncher.t("\n\nTo źródło wbudowane: „Przywróć wbudowane” przywróci je później.", "\n\nIt is built in: \"Restore built-in\" brings it back later.") : ""),
+                PatchbayLauncher.t("Remove the source ") + gone.repo() + "?"
+                    + (gone.builtin() ? PatchbayLauncher.t("\n\nIt is built in: \"Restore built-in\" brings it back later.") : ""),
                 "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
             if (ok != JOptionPane.OK_OPTION) return;
             if (gone.group().equals(PATCHBAY) && gone.enabled() && next.stream().noneMatch(x -> x.group().equals(PATCHBAY) && x.enabled())) {
@@ -1192,7 +1180,7 @@ final class Sources {
             }
             idle = true;
             draft = null;
-            message.setText(PatchbayLauncher.t("Usunięto ", "Removed ") + gone.repo() + ".");
+            message.setText(PatchbayLauncher.t("Removed ") + gone.repo() + ".");
             commit(next);
         }
 
@@ -1205,15 +1193,13 @@ final class Sources {
             next.replaceAll(x -> x.id().equals(back.id()) ? back : x);
             draft = back;
             draftGroup = back.group();
-            message.setText(PatchbayLauncher.t("Przywrócono ustawienia z Launchera.", "Back to the launcher's settings."));
+            message.setText(PatchbayLauncher.t("Back to the launcher's settings."));
             commit(next);
         }
 
         /** Every built-in source as shipped, removed ones back; the user's own stay. Patchbay keeps a single source on. */
         private void restoreBuiltins() {
-            int ok = JOptionPane.showConfirmDialog(this, PatchbayLauncher.t(
-                    "Przywrócić wbudowane źródła tak, jak są w Launcherze? Twoje zmiany w nich znikną; źródła dodane przez Ciebie zostaną.",
-                    "Bring back the built-in sources as the launcher ships them? Your changes to them are dropped; sources you added stay."),
+            int ok = JOptionPane.showConfirmDialog(this, PatchbayLauncher.t("Bring back the built-in sources as the launcher ships them? Your changes to them are dropped; sources you added stay."),
                 "Patchbay Launcher", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
             if (ok != JOptionPane.OK_OPTION) return;
             List<Source> own = sources.stream().filter(x -> !x.builtin()).toList();
@@ -1229,7 +1215,7 @@ final class Sources {
                 next.replaceAll(x -> x.id().equals(BUILTIN.get(0).id()) ? x.withEnabled(true) : x);
             idle = true;
             draft = null;
-            message.setText(PatchbayLauncher.t("Przywrócono wbudowane źródła.", "Built-in sources restored."));
+            message.setText(PatchbayLauncher.t("Built-in sources restored."));
             commit(next);
         }
 

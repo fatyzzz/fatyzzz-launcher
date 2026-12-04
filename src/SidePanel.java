@@ -23,7 +23,7 @@ final class SidePanel extends JPanel {
     private final String setting;
     private final Consumer<String> picked;
     private final JPanel items = new JPanel();
-    private final JLabel heading = Theme.label(Theme.caps(PatchbayLauncher.t("Kategorie", "Categories")), Theme.bold(11f), Theme.MUTED);
+    private final JLabel heading = Theme.label(Theme.caps(PatchbayLauncher.t("Categories")), Theme.bold(11f), Theme.MUTED);
     private final JButton fold = Theme.button("«", "secondary");
     /** narrow: folded by the user (remembered); tight: folded because the list has too little room; opened: unfolded by hand while tight. */
     private boolean narrow, tight, opened;
@@ -71,7 +71,7 @@ final class SidePanel extends JPanel {
     private void layoutHead() {
         heading.setVisible(!folded());
         fold.setText(folded() ? "»" : "«");
-        fold.setToolTipText(folded() ? PatchbayLauncher.t("Rozwiń panel", "Open the panel") : PatchbayLauncher.t("Zwiń panel do ikon", "Fold the panel to icons"));
+        fold.setToolTipText(folded() ? PatchbayLauncher.t("Open the panel") : PatchbayLauncher.t("Fold the panel to icons"));
     }
 
     private void relayout() {
@@ -93,8 +93,8 @@ final class SidePanel extends JPanel {
     /** All and Favourites with their counts. */
     static List<Entry> top(int all, int favourites) {
         return List.of(
-            new Entry(ALL, PatchbayLauncher.t("Wszystkie", "All"), Categories.icon("all", Theme.TEXT, 20), all),
-            new Entry(FAVOURITES, PatchbayLauncher.t("Ulubione", "Favourites"), Categories.icon("favorites", Theme.ACCENT, 20), favourites));
+            new Entry(ALL, PatchbayLauncher.t("All"), Categories.icon("all", Theme.TEXT, 20), all),
+            new Entry(FAVOURITES, PatchbayLauncher.t("Favourites"), Categories.icon("favorites", Theme.ACCENT, 20), favourites));
     }
 
     /** The panel at the list's left, the list beside it. */

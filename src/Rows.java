@@ -29,8 +29,8 @@ final class Rows {
     record Look(String name, String chip, Color chipColour, String chipIcon, String second, String by, boolean fault, boolean dim,
                 String version, boolean update, int end, String tip) { }
 
-    static String updateWord() { return PatchbayLauncher.t("Aktualizuj", "Update"); }
-    static String installWord() { return PatchbayLauncher.t("Zainstaluj", "Install"); }
+    static String updateWord() { return PatchbayLauncher.t("Update"); }
+    static String installWord() { return PatchbayLauncher.t("Install"); }
 
     /** The width of a key with this word, for painting it and for finding clicks on it. */
     static int keyWidth(Component c, String word) { return c.getFontMetrics(Theme.medium(12f)).stringWidth(word) + 24; }
@@ -70,7 +70,7 @@ final class Rows {
             star = starred != null && starred.test(r);
             hover = Integer.valueOf(r).equals(t.getClientProperty("hoverRow"));
             setToolTipText(switch (role) {
-                case 0 -> star ? PatchbayLauncher.t("Usuń z ulubionych", "Remove from favourites") : PatchbayLauncher.t("Dodaj do ulubionych", "Add to favourites");
+                case 0 -> star ? PatchbayLauncher.t("Remove from favourites") : PatchbayLauncher.t("Add to favourites");
                 case 1 -> look.fault() ? look.second() : look.name();
                 case 3 -> look.tip();
                 default -> null;
@@ -195,7 +195,7 @@ final class Rows {
 
     /** A quiet link: "Select all" (every row the list shows now), or "Clear selection (N)" while several rows are selected. */
     static JButton selectAll(JTable table) {
-        JButton b = Theme.button(PatchbayLauncher.t("Zaznacz wszystkie", "Select all"), "link");
+        JButton b = Theme.button(PatchbayLauncher.t("Select all"), "link");
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.setToolTipText(Platform.MAC ? "⌘A, Esc" : "Ctrl+A, Esc");
         b.addActionListener(e -> {
@@ -204,7 +204,7 @@ final class Rows {
         });
         table.getSelectionModel().addListSelectionListener(e -> {
             int n = table.getSelectedRowCount();
-            b.setText(n > 1 ? PatchbayLauncher.t("Wyczyść zaznaczenie ({n})", "Clear selection ({n})").replace("{n}", String.valueOf(n)) : PatchbayLauncher.t("Zaznacz wszystkie", "Select all"));
+            b.setText(n > 1 ? PatchbayLauncher.t("Clear selection ({n})").replace("{n}", String.valueOf(n)) : PatchbayLauncher.t("Select all"));
         });
         return b;
     }
@@ -246,12 +246,12 @@ final class Rows {
         for (String key : keys) {
             int n = count.applyAsInt(key);
             top.add(switch (key) {
-                case SidePanel.ALL -> new SidePanel.Entry(key, PatchbayLauncher.t("Wszystkie", "All"), Categories.icon("all", Theme.TEXT, 20), n);
-                case INSTALLED -> new SidePanel.Entry(key, PatchbayLauncher.t("Zainstalowane", "Installed"), Theme.glyph("installed", Theme.SOFT), n);
-                case UPDATES -> new SidePanel.Entry(key, PatchbayLauncher.t("Aktualizacje", "Updates"), Theme.glyph("update", n > 0 ? Theme.ACCENT : Theme.DIM), n);
-                case PROBLEMS -> new SidePanel.Entry(key, PatchbayLauncher.t("Problemy", "Problems"), Theme.glyph("problem", n > 0 ? Theme.FAULT_TEXT : Theme.DIM), n);
-                case NEW -> new SidePanel.Entry(key, PatchbayLauncher.t("Niezainstalowane", "Not installed"), Theme.glyph("new", Theme.SOFT), n);
-                default -> new SidePanel.Entry(key, PatchbayLauncher.t("Ulubione", "Favourites"), Categories.icon("favorites", Theme.ACCENT, 20), n);
+                case SidePanel.ALL -> new SidePanel.Entry(key, PatchbayLauncher.t("All"), Categories.icon("all", Theme.TEXT, 20), n);
+                case INSTALLED -> new SidePanel.Entry(key, PatchbayLauncher.t("Installed"), Theme.glyph("installed", Theme.SOFT), n);
+                case UPDATES -> new SidePanel.Entry(key, PatchbayLauncher.t("Updates"), Theme.glyph("update", n > 0 ? Theme.ACCENT : Theme.DIM), n);
+                case PROBLEMS -> new SidePanel.Entry(key, PatchbayLauncher.t("Problems"), Theme.glyph("problem", n > 0 ? Theme.FAULT_TEXT : Theme.DIM), n);
+                case NEW -> new SidePanel.Entry(key, PatchbayLauncher.t("Not installed"), Theme.glyph("new", Theme.SOFT), n);
+                default -> new SidePanel.Entry(key, PatchbayLauncher.t("Favourites"), Categories.icon("favorites", Theme.ACCENT, 20), n);
             });
         }
         return top;
