@@ -79,7 +79,7 @@ final class Rows {
         }
 
         private void key(Graphics2D g2, String word, int x, boolean accent) {
-            int w = keyWidth(this, word), y = (getHeight() - KEY_H) / 2, arc = Theme.pill(KEY_H, 8);
+            int w = keyWidth(this, word), y = (getHeight() - KEY_H) / 2, arc = KEY_H;
             boolean off = busy.getAsBoolean();
             g2.setColor(off ? Theme.DISABLED : accent ? Theme.ACCENT : Theme.CONTROL_HOVER);
             g2.fillRoundRect(x, y, w, KEY_H, arc, arc);

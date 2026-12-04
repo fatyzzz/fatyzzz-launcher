@@ -1003,7 +1003,7 @@ final class Mods {
             static int keyWidth(Component c, String word) { return c.getFontMetrics(Theme.medium(12f)).stringWidth(word) + 24; }
 
             private void key(Graphics2D g2, String word, int x, boolean accent) {
-                int w = keyWidth(this, word), y = (getHeight() - KEY_H) / 2, arc = Theme.pill(KEY_H, 8);
+                int w = keyWidth(this, word), y = (getHeight() - KEY_H) / 2, arc = KEY_H;
                 g2.setColor(busy ? Theme.DISABLED : accent ? Theme.ACCENT : Theme.CONTROL_HOVER);
                 g2.fillRoundRect(x, y, w, KEY_H, arc, arc);
                 g2.setFont(Theme.medium(12f));

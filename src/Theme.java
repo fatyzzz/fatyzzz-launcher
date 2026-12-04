@@ -24,7 +24,7 @@ import java.util.function.Consumer;
 public final class Theme {
     private Theme() { }
 
-    // The palette: dark is Patchbay's PatchbayStyle; light is the same layout on warm off-white. Set by palette() before any window is built.
+    // The palette: dark is Minimal Dark; light is the same look on Bitwig-like soft greys (only the colours differ). Set by palette() before any window is built.
     static Color TITLE, FRAME, HEAD, WELL, LINE, HAIR, TEXT, STRONG, SOFT, MUTED, DIM, FAULT, FAULT_TEXT, DANGER_HOVER, DISABLED;
     /** Bitwig's orange: the accent for everything you can do (ticks, the main button of a section, selection). */
     static Color ACCENT, ACCENT_INK, ACCENT_SEL, ACCENT_SOFT;
@@ -45,13 +45,6 @@ public final class Theme {
      */
     static boolean rack() { return false; } // 0.9.8's rack look gave way to Minimal Dark; its drawing code is unused
 
-    /** Corner arc of a control: a full pill in dark (Minimal Dark), the given small corner in light. */
-    static int pill(int height, int lightArc) { return light ? lightArc : height; }
-    /** Corner arc of cards and panels: 14 in dark, the given corner in light. */
-    static int soft(int lightArc) { return light ? lightArc : 14; }
-    /** Labels in capitals in light; sentence case in dark. */
-    static String caps(String s) { return light ? s.toUpperCase(Locale.ROOT) : s; }
-
     /** The user's choice, kept in the launcher's settings: "light" or dark (the default). */
     static boolean lightChosen() { return "light".equals(I18n.setting("appearance")); }
 
@@ -68,14 +61,15 @@ public final class Theme {
             BADGE = new Color(0xFF453A); UPDATE = new Color(0xFF5F1F);
             CONTROL = new Color(0x242424); CONTROL_HOVER = new Color(0x2E2E2E); EDGE = new Color(0x0A0A0A); NAV_ON = new Color(0x242424);
         } else {
-            TITLE = new Color(0xFBFBF9); FRAME = new Color(0xFFFFFF); HEAD = new Color(0xF1F1EE);
-            WELL = new Color(0xF4F4F1); LINE = new Color(0xCFCFC9); HAIR = new Color(0xE6E6E1);
-            TEXT = new Color(0x1D1E20); STRONG = new Color(0x0F1011); SOFT = new Color(0x33353A); MUTED = new Color(0x5C5F64); DIM = new Color(0x9A9CA1);
-            FAULT = new Color(0xD93A30); FAULT_TEXT = new Color(0xB3261E); DANGER_HOVER = new Color(0xFCE8E6); DISABLED = new Color(0xECECE8);
-            ACCENT = new Color(0xF2600F); ACCENT_INK = new Color(0x17181A); ACCENT_SEL = new Color(0xFCE6D8); ACCENT_SOFT = new Color(0xC2470A);
-            START = new Color(0x2EC4B6); START_INK = new Color(0x06201D);
-            BADGE = new Color(0xE5372E); UPDATE = new Color(0xC7362E);
-            CONTROL = new Color(0xECECE7); CONTROL_HOVER = new Color(0xE2E2DC); EDGE = new Color(0xDEDED9); NAV_ON = new Color(0xFCE3D2);
+            // the same roles and steps as dark, on soft neutral greys: the window base darkest, panels lighter, keys lightest
+            TITLE = new Color(0xCFCFCC); FRAME = new Color(0xE4E4E1); HEAD = new Color(0xEBEBE8);
+            WELL = new Color(0xDCDCD9); LINE = new Color(0xB7B7B3); HAIR = new Color(0xD0D0CD);
+            TEXT = new Color(0x1E1E1E); STRONG = new Color(0x0C0C0C); SOFT = new Color(0x363636); MUTED = new Color(0x555553); DIM = new Color(0x9A9A97);
+            FAULT = new Color(0xD4352B); FAULT_TEXT = new Color(0xAF2419); DANGER_HOVER = new Color(0xF2D3CF); DISABLED = new Color(0xDADAD7);
+            ACCENT = new Color(0xFF5F1F); ACCENT_INK = new Color(0x101010); ACCENT_SEL = new Color(0xF5CDB8); ACCENT_SOFT = new Color(0xA83C08);
+            START = new Color(0xFF5F1F); START_INK = new Color(0x101010);
+            BADGE = new Color(0xE5372E); UPDATE = new Color(0xB8430A);
+            CONTROL = new Color(0xF4F4F2); CONTROL_HOVER = new Color(0xFBFBF9); EDGE = new Color(0xBDBDB9); NAV_ON = new Color(0xF4F4F2);
         }
     }
 
@@ -370,28 +364,20 @@ public final class Theme {
                 case "start" -> !b.isEnabled() ? CONTROL : m.isPressed() ? START.darker() : m.isRollover() ? START.brighter() : START;
                 case "nav" -> on ? NAV_ON : m.isRollover() ? FRAME : null;
                 case "link" -> null; // words alone, brighter under the pointer
-                case "danger" -> !b.isEnabled() ? DISABLED : m.isRollover() ? DANGER_HOVER : light ? null : CONTROL;
+                case "danger" -> !b.isEnabled() ? DISABLED : m.isRollover() ? DANGER_HOVER : CONTROL;
                 default -> !b.isEnabled() ? DISABLED : m.isPressed() ? LINE : m.isRollover() ? CONTROL_HOVER : CONTROL;
             };
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             if (bg != null) {
                 g2.setColor(bg);
-                int arc = pill(c.getHeight(), k.equals("nav") ? 6 : 8);
+                int arc = c.getHeight();
                 g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), arc, arc);
-            }
-            if (light && k.equals("secondary") && b.isEnabled()) {
-                g2.setColor(LINE);
-                g2.drawRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 8, 8);
-            }
-            if (light && k.equals("danger") && b.isEnabled()) {
-                g2.setColor(FAULT);
-                g2.drawRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 8, 8);
             }
             if (b.isFocusOwner()) {
                 g2.setColor(ACCENT);
                 g2.setStroke(new BasicStroke(2f));
-                g2.drawRoundRect(1, 1, c.getWidth() - 3, c.getHeight() - 3, pill(c.getHeight() - 3, 6), pill(c.getHeight() - 3, 6));
+                g2.drawRoundRect(1, 1, c.getWidth() - 3, c.getHeight() - 3, c.getHeight() - 3, c.getHeight() - 3);
             }
             if (c.getClientProperty("badge") instanceof Integer n && n > 0 && Boolean.TRUE.equals(c.getClientProperty("iconOnly"))) {
                 g2.setColor(BADGE); // an icon key has no room for a count: a dot on its top right corner
@@ -530,7 +516,7 @@ public final class Theme {
         @Override protected void installDefaults() {
             super.installDefaults();
             comboBox.setOpaque(false);
-            comboBox.setBorder(new EmptyBorder(0, light ? 10 : 14, 0, light ? 4 : 8));
+            comboBox.setBorder(new EmptyBorder(0, 14, 0, 8));
             comboBox.setBackground(CONTROL);
             comboBox.setForeground(TEXT);
             comboBox.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -563,11 +549,11 @@ public final class Theme {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(!c.isEnabled() ? FRAME : comboBox.isPopupVisible() ? CONTROL_HOVER : CONTROL);
-            int arc = pill(c.getHeight(), 8);
+            int arc = c.getHeight();
             g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), arc, arc);
-            if (light || comboBox.hasFocus()) {
-                g2.setColor(comboBox.hasFocus() ? ACCENT : LINE);
-                g2.setStroke(new BasicStroke(comboBox.hasFocus() ? 1.5f : 1f));
+            if (comboBox.hasFocus()) {
+                g2.setColor(ACCENT);
+                g2.setStroke(new BasicStroke(1.5f));
                 g2.drawRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, arc, arc);
             }
             g2.dispose();
@@ -644,7 +630,7 @@ public final class Theme {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(isThumbRollover() ? LINE : thumbColor);
-            g2.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, pill(6, 6), pill(6, 6));
+            g2.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 6, 6);
             g2.dispose();
         }
     }
@@ -683,7 +669,7 @@ public final class Theme {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(c.isFocusOwner() ? ACCENT : color);
-            g2.drawRoundRect(x, y, w - 1, h - 1, Math.min(h, soft(radius * 2) * (light ? 1 : 2)), Math.min(h, soft(radius * 2) * (light ? 1 : 2)));
+            g2.drawRoundRect(x, y, w - 1, h - 1, Math.min(h, 28), Math.min(h, 28));
             g2.dispose();
         }
         @Override public Insets getBorderInsets(Component c) { return new Insets(pad.top, pad.left, pad.bottom, pad.right); }
@@ -714,12 +700,8 @@ public final class Theme {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(fill);
-            int arc = soft(8) * (light ? 1 : 2); // radius 14 in dark
+            int arc = 28; // radius 14
             g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
-            if (light) {
-                g2.setColor(EDGE);
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
-            }
             g2.dispose();
         }
     }
@@ -943,11 +925,11 @@ public final class Theme {
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int w = getWidth(), h = getHeight();
             g2.setColor(getModel().isRollover() ? CONTROL : FRAME);
-            int arc = soft(8) * (light ? 1 : 2);
+            int arc = 28;
             g2.fillRoundRect(0, 0, w, h, arc, arc);
-            if (light || isFocusOwner()) {
-                g2.setColor(isFocusOwner() ? ACCENT : getModel().isRollover() ? LINE : EDGE);
-                g2.setStroke(new BasicStroke(isFocusOwner() ? 2f : 1f));
+            if (isFocusOwner()) {
+                g2.setColor(ACCENT);
+                g2.setStroke(new BasicStroke(2f));
                 g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
             }
             // right: count and chevron
@@ -1224,12 +1206,8 @@ public final class Theme {
                 Graphics2D g2 = (Graphics2D) gr.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(WELL);
-                int arc = pill(getHeight(), 8);
+                int arc = getHeight();
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
-                if (light) {
-                    g2.setColor(EDGE);
-                    g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
-                }
                 g2.dispose();
             }
         };
@@ -1623,10 +1601,10 @@ public final class Theme {
         h.setPreferredSize(new Dimension(10, 28));
         h.setDefaultRenderer(new DefaultTableCellRenderer() {
             @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int r, int c) {
-                JLabel l = (JLabel) super.getTableCellRendererComponent(t, v == null ? "" : caps(v.toString()), false, false, r, c);
+                JLabel l = (JLabel) super.getTableCellRendererComponent(t, v == null ? "" : v.toString(), false, false, r, c);
                 l.setBackground(FRAME);
                 l.setForeground(MUTED);
-                l.setFont(light ? mono(11f) : text(12f));
+                l.setFont(text(12f));
                 l.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, EDGE), new EmptyBorder(0, 10, 0, 6)));
                 return l;
             }

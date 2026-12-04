@@ -611,7 +611,7 @@ final class Store extends JPanel {
             Rectangle k = keyBounds(i, c);
             if (k != null) {
                 boolean update = c.state() == UPDATE;
-                int karc = Theme.pill(KEY_H, 8);
+                int karc = KEY_H;
                 g.setColor(update ? Theme.ACCENT : selected ? Theme.CONTROL : Theme.CONTROL_HOVER);
                 g.fillRoundRect(k.x, k.y, k.width, k.height, karc, karc);
                 g.setFont(Theme.medium(12f));

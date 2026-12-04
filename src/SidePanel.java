@@ -202,7 +202,7 @@ final class SidePanel extends JPanel {
             boolean on = entry.key().equals(selected);
             if (on || over) {
                 g2.setColor(on ? Theme.CONTROL_HOVER : Theme.CONTROL);
-                g2.fillRoundRect(0, 1, getWidth(), getHeight() - 2, Theme.pill(getHeight() - 2, 8), Theme.pill(getHeight() - 2, 8));
+                g2.fillRoundRect(0, 1, getWidth(), getHeight() - 2, getHeight() - 2, getHeight() - 2);
             }
             // the icon keeps its place folded or open: centred in the folded width, so nothing jumps while it slides
             int iconX = ICON_CENTRE - entry.icon().getIconWidth() / 2;
@@ -264,7 +264,7 @@ final class SidePanel extends JPanel {
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             if (over) {
                 g2.setColor(Theme.CONTROL);
-                g2.fillRoundRect(0, 1, getWidth(), getHeight() - 2, Theme.pill(getHeight() - 2, 8), Theme.pill(getHeight() - 2, 8));
+                g2.fillRoundRect(0, 1, getWidth(), getHeight() - 2, getHeight() - 2, getHeight() - 2);
             }
             if (isFocusOwner()) {
                 g2.setColor(Theme.ACCENT);
@@ -279,7 +279,7 @@ final class SidePanel extends JPanel {
             if (wide()) {
                 g2.setFont(Theme.bold(11f));
                 FontMetrics fm = g2.getFontMetrics();
-                g2.drawString(Theme.caps(PatchbayLauncher.t("Categories")), LABEL_X, (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
+                g2.drawString(PatchbayLauncher.t("Categories"), LABEL_X, (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
             }
             g2.dispose();
         }
