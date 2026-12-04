@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0
+
+The first public release of fatyzzz Launcher, a fork of Patchbay Launcher by Marius R. It installs, updates and starts Bitwig mods, and updates itself from github.com/fatyzzz/fatyzzz-launcher.
+
+- **Browse as a store:** mods, devices and themes as cards, with sorting (date added, updated, popular, name) and filters (categories, authors, installed or not).
+- **My gear:** what you have in a compact table, with switches, updates, problems and requirements.
+- **Start Bitwig** from the launcher, with mods prepared ahead for a faster start.
+- **Automap:** for a Bitwig version Patchbay has no map for yet, the launcher downloads a map made by automap, so Patchbay still starts.
+- **Doctor:** a mod check that finds the mod behind a problem, from Patchbay's own check and Bitwig's log.
+- **Fast BML by default:** on open the launcher offers our Patchbay build (fatyzzz/Patchbay, about 5 times faster mod preparation). Not now is remembered until a newer build is out.
+- **Bitwig-style dark and light themes**, with animations and a new icon.
+- **New name:** fatyzzz Launcher. Settings, Patchbay versions and mods from Patchbay Launcher stay where they are.
+
 ## 0.9.11
 
 This build is fatyzzz's fork of Patchbay Launcher 0.9.11 by Marius R (github.com/fatyzzz/fatyzzz-launcher). It updates itself from that repository and takes Patchbay from fatyzzz/Patchbay.
