@@ -538,6 +538,8 @@ final class Themes {
         /** The progress meter under the list. */
         private final Theme.Leds leds = new Theme.Leds();
         private final Map<String, BufferedImage> previews = new HashMap<>();
+        /** Browse: the list's rows as cards. */
+        private final Store store;
         private List<Item> items = List.of();
         private boolean busy, loaded;
         /** My gear (false): only what is installed, with Add from file; Browse (true): everything the sources offer. */
@@ -545,6 +547,7 @@ final class Themes {
 
         void browseMode(boolean on) {
             addFileButton.setVisible(!on);
+            store.browse(on);
             if (on == browse) return;
             browse = on;
             refilter();
@@ -615,7 +618,9 @@ final class Themes {
             searchField.setPreferredSize(new Dimension(220, 32));
             Rows.onTyping(searchField, this::refilter);
             JPanel tools = Theme.toolbar(8, authorBox, searchField, addFileButton); // after every part has its size
-            JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, problemRow, batchRow)),
+            store = new Store(table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
+            Store.askRecommended(this::refilter);
+            JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, store, problemRow, batchRow)),
                 refreshButton, details, status, leds);
             add(Theme.listPage(PatchbayLauncher.t("Themes"), subtitle, null, body, null, null), BorderLayout.CENTER);
 
@@ -724,6 +729,7 @@ final class Themes {
             rows.clear();
             for (Row r : found) if (inList(list, r)) rows.add(r);
             model.fireTableDataChanged();
+            if (browse) store.recommend(recommended(list));
             int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();
             Rows.versionWidth(table, rows.stream().anyMatch(r -> r.rank() == 0));
             long have = allRows.stream().filter(r -> r.rank() != 2).count();
@@ -908,6 +914,30 @@ final class Themes {
                     if (k.equals(shownPreview)) { preview.setImage(icon); details.revalidate(); }
                 });
             }, "themes-preview").start();
+        }
+
+        /** The Recommended strip: themes not installed yet from the sources on the author's list; only over the whole list. */
+        private List<Integer> recommended(String list) {
+            if (!list.equals(SidePanel.ALL) || !searchField.getText().isBlank()) return List.of();
+            List<Integer> out = new ArrayList<>();
+            for (int i = 0; i < rows.size() && out.size() < 8; i++)
+                if (rows.get(i).rank() == 2 && Store.recommended(Sources.THEMES, rows.get(i).item().repo())) out.add(i);
+            return out;
+        }
+
+        /** A theme as a card in Browse: its screenshot, or a picture of its own colours when it is on this computer. */
+        private Store.Card card(int index) {
+            Row r = rows.get(index);
+            Item it = r.item();
+            Path file = it.preview() == null ? bteOnDisk(components(), it) : null;
+            java.util.function.Supplier<BufferedImage> picture = it.preview() != null ? () -> loadPreview(it) : file == null ? null : () -> {
+                try { return drawnPreview(Files.readString(file, StandardCharsets.ISO_8859_1)); }
+                catch (IOException e) { return null; }
+            };
+            int state = r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED;
+            String about = r.fault() != null ? r.fault() : r.active() ? PatchbayLauncher.t("In use") : placeOf(it);
+            return new Store.Card(it.name(), "", null, "interface", it.isLocal() ? it.source() : authorOf(it), about, -1, state,
+                picture == null ? null : key(it) + "|" + it.preview(), picture);
         }
 
         private BufferedImage loadPreview(Item item) {

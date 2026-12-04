@@ -1,0 +1,601 @@
+import java.awt.*;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.util.*;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
+import javax.accessibility.AccessibleContext;
+import javax.accessibility.AccessibleRole;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+
+/**
+ * Browse as a store: the rows of a section's list as cards in a grid, a Recommended strip and category chips
+ * over it. The cards are the list's own rows and share its selection, so the details card, the batch bar and
+ * the right-click menu work as they do for the list.
+ */
+final class Store extends JPanel {
+    /**
+     * One card. tag: the category ("" for none) in tagColour; glyph: the icon in res/icons for the drawn tile;
+     * downloads: below 0 when the source can't say; state: what the card's key does; picture: loaded in the
+     * background, once per pictureKey (null: the drawn tile).
+     */
+    record Card(String name, String tag, Color tagColour, String glyph, String by, String about, long downloads, int state,
+                String pictureKey, Supplier<BufferedImage> picture) { }
+    static final int NONE = 0, INSTALL = 1, INSTALLED = 2, UPDATE = 3;
+    /** The narrowest a card gets before a column goes, and the gap between cards. */
+    static final int MIN_W = 220, GAP = 14;
+    private static final int TEXT_H = 150, KEY_H = 26;
+
+    /** How many cards fit side by side in this width. */
+    static int columns(int width) { return Math.max(1, (width + GAP) / (MIN_W + GAP)); }
+
+    /** The first line of a text with something in it, for a card's short description. */
+    static String firstLine(String text) {
+        if (text == null) return "";
+        for (String line : text.split("\\R")) {
+            String s = line.replaceAll("^[#>*\\-\\s]+", "").strip();
+            if (!s.isEmpty()) return s;
+        }
+        return "";
+    }
+
+    /** "873", "1.2k", "3.4M" downloads; "" when the source can't say. */
+    static String shortCount(long n) {
+        if (n < 0) return "";
+        if (n < 1000) return String.valueOf(n);
+        if (n < 1_000_000) return String.format(Locale.ROOT, n < 10_000 ? "%.1fk" : "%.0fk", n / 1000.0).replace(".0k", "k");
+        return String.format(Locale.ROOT, "%.1fM", n / 1_000_000.0).replace(".0M", "M");
+    }
+
+    private final JTable table;
+    private final IntFunction<Card> cardOf;
+    private final IntConsumer act;
+    private final Supplier<JPopupMenu> menu;
+    private final Runnable chipChosen;
+    private final Grid grid, strip;
+    private final JLabel stripHead = Theme.label(PatchbayLauncher.t("Recommended"), Theme.bold(15f), Theme.STRONG);
+    private final JLabel gridHead = Theme.label(" ", Theme.bold(15f), Theme.STRONG);
+    private final JLabel empty = Theme.label(" ", Theme.text(14f), Theme.MUTED);
+    private final JPanel chips = new JPanel(new Wrap());
+    private List<String> tags = List.of();
+    private String tag = "";
+    private final Map<String, BufferedImage> pictures = new ConcurrentHashMap<>();
+    private final Set<String> asked = ConcurrentHashMap.newKeySet();
+    private static final BufferedImage NO_PICTURE = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+    private static final ExecutorService LOADER = Executors.newFixedThreadPool(2, r -> { Thread t = new Thread(r, "store-pictures"); t.setDaemon(true); return t; });
+
+    /**
+     * table: the section's list (its rows and selection); cardOf: the card for a row; act: the card's key
+     * (Install or Update) on a row; menu: the right-click menu for the selection; chipChosen: a chip was clicked.
+     */
+    Store(JTable table, IntFunction<Card> cardOf, IntConsumer act, Supplier<JPopupMenu> menu, Runnable chipChosen) {
+        super(new BorderLayout());
+        this.table = table;
+        this.cardOf = cardOf;
+        this.act = act;
+        this.menu = menu;
+        this.chipChosen = chipChosen;
+        grid = new Grid(false);
+        strip = new Grid(true);
+        setOpaque(false);
+        chips.setOpaque(false);
+        JPanel content = new Content();
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        content.setOpaque(false);
+        content.setBorder(new EmptyBorder(2, 2, 12, 2));
+        for (JComponent c : new JComponent[] { chips, gap(14), stripHead, gap(10), strip, gap(20), gridHead, gap(10), grid, empty }) {
+            c.setAlignmentX(LEFT_ALIGNMENT);
+            content.add(c);
+        }
+        empty.setBorder(new EmptyBorder(30, 4, 0, 0));
+        JScrollPane scroll = new JScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getVerticalScrollBar().setUnitIncrement(24);
+        add(scroll, BorderLayout.CENTER);
+        table.getSelectionModel().addListSelectionListener(e -> {
+            grid.repaint();
+            strip.repaint();
+            grid.getAccessibleContext().firePropertyChange(AccessibleContext.ACCESSIBLE_NAME_PROPERTY, null, grid.getAccessibleContext().getAccessibleName());
+        });
+        table.getModel().addTableModelListener(e -> SwingUtilities.invokeLater(this::refresh));
+        recommend(List.of());
+    }
+
+    /** "group repo" of the sources on the launcher author's list (Sources' Recommended), once it has come. */
+    private static final Set<String> RECOMMENDED = ConcurrentHashMap.newKeySet();
+    private static final List<Runnable> WAITING = new ArrayList<>();
+    private static boolean asking, known;
+
+    /** Fetches the author's list of sources once, in the background; then whenKnown runs on the event thread. */
+    static void askRecommended(Runnable whenKnown) {
+        if (known) { whenKnown.run(); return; }
+        WAITING.add(whenKnown);
+        if (asking) return;
+        asking = true;
+        new Thread(() -> {
+            try {
+                for (Sources.Suggestion s : Sources.listed()) RECOMMENDED.add(s.group() + " " + s.repo().toLowerCase(Locale.ROOT));
+            } catch (java.io.IOException | RuntimeException none) { /* no list: no strip */ }
+            SwingUtilities.invokeLater(() -> { known = true; WAITING.forEach(Runnable::run); WAITING.clear(); });
+        }, "store-recommended").start();
+    }
+
+    /** True when an item's source is on the author's list of sources (Sources' Recommended): what the Recommended strip shows. */
+    static boolean recommended(String group, String repo) {
+        return repo != null && RECOMMENDED.contains(group + " " + repo.toLowerCase(Locale.ROOT));
+    }
+
+    /** The store (Browse) or the list (My gear) in the place Rows.listWith made. */
+    void browse(boolean on) {
+        if (getParent() != null && getParent().getLayout() instanceof CardLayout views) views.show(getParent(), on ? "store" : "list");
+    }
+
+    private static JComponent gap(int h) { return (JComponent) Box.createRigidArea(new Dimension(0, h)); }
+
+    /** The chosen category chip, "" for All. */
+    String tag() { return tag; }
+
+    /** The chosen category chip ("" for all) lets this row's tag through. */
+    boolean accepts(String rowTag) { return tag.isEmpty() || tag.equals(rowTag); }
+
+    /** The chips over the grid: All, then these tags (in this order). A chosen tag that is gone goes back to All. */
+    void tags(List<String> found) {
+        if (!found.contains(tag)) tag = "";
+        if (found.equals(tags) && chips.getComponentCount() > 0) { showChips(); return; }
+        tags = List.copyOf(found);
+        chips.removeAll();
+        List<String> all = new ArrayList<>();
+        all.add("");
+        all.addAll(tags);
+        for (String t : all) {
+            JButton b = Theme.button(t.isEmpty() ? PatchbayLauncher.t("All") : t, "nav");
+            b.putClientProperty("tag", t);
+            b.getAccessibleContext().setAccessibleDescription(PatchbayLauncher.t("Category"));
+            b.addActionListener(e -> { tag = t; showChips(); chipChosen.run(); });
+            chips.add(b);
+        }
+        chips.setVisible(tags.size() > 1);
+        showChips();
+        chips.revalidate();
+    }
+
+    private void showChips() {
+        for (Component c : chips.getComponents())
+            if (c instanceof JButton b) { b.putClientProperty("current", tag.equals(b.getClientProperty("tag"))); b.repaint(); }
+    }
+
+    /** The rows (by index in the list) for the Recommended strip; empty hides it. */
+    void recommend(List<Integer> rows) {
+        strip.only = rows;
+        refresh();
+    }
+
+    private void refresh() {
+        int n = table.getRowCount();
+        boolean any = !strip.only.isEmpty() && n > 0;
+        stripHead.setVisible(any);
+        strip.setVisible(any);
+        gridHead.setText(tag.isEmpty() ? PatchbayLauncher.t("All") + "  ·  " + n : tag + "  ·  " + n);
+        gridHead.setVisible(n > 0);
+        empty.setText(PatchbayLauncher.t("Nothing here. Try another category, list or search."));
+        empty.setVisible(n == 0);
+        grid.revalidate();
+        strip.revalidate();
+        revalidate();
+        repaint();
+    }
+
+    /** The card's picture when it is in hand; else null, and it is fetched once in the background. */
+    private BufferedImage picture(Card c) {
+        if (c.pictureKey() == null || c.picture() == null) return null;
+        BufferedImage have = pictures.get(c.pictureKey());
+        if (have != null) return have == NO_PICTURE ? null : have;
+        if (asked.add(c.pictureKey())) LOADER.submit(() -> {
+            BufferedImage img = null;
+            try { img = c.picture().get(); } catch (RuntimeException unreadable) { /* the drawn tile */ }
+            pictures.put(c.pictureKey(), img == null ? NO_PICTURE : Theme.shrink(img, 640));
+            SwingUtilities.invokeLater(() -> { grid.repaint(); strip.repaint(); });
+        });
+        return null;
+    }
+
+    /** "Name, category, by author, 1.2k downloads, installed": what a screen reader says for a card. */
+    private String spoken(int row) {
+        if (row < 0 || row >= table.getRowCount()) return PatchbayLauncher.t("Nothing selected");
+        Card c = cardOf.apply(row);
+        List<String> parts = new ArrayList<>(List.of(c.name()));
+        if (!c.tag().isEmpty()) parts.add(c.tag());
+        if (!c.by().isEmpty()) parts.add(c.by());
+        if (c.downloads() >= 0) parts.add(PatchbayLauncher.t("{n} downloads").replace("{n}", String.valueOf(c.downloads())));
+        String key = keyWord(c.state());
+        if (!key.isEmpty()) parts.add(key);
+        return String.join(", ", parts);
+    }
+
+    private static String keyWord(int state) {
+        return switch (state) {
+            case INSTALL -> PatchbayLauncher.t("Install");
+            case UPDATE -> PatchbayLauncher.t("Update");
+            case INSTALLED -> PatchbayLauncher.t("Installed");
+            default -> "";
+        };
+    }
+
+    /** As wide as the scroll pane, so the grid wraps its cards instead of scrolling sideways. */
+    private static final class Content extends JPanel implements Scrollable {
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 24; }
+        @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return Math.max(24, r.height - 48); }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+        @Override public void setBounds(int x, int y, int w, int h) {
+            boolean wider = w != getWidth();
+            super.setBounds(x, y, w, h);
+            if (wider) SwingUtilities.invokeLater(this::revalidate);
+        }
+    }
+
+    /** The chips in lines, as many on each as fit. */
+    private static final class Wrap implements LayoutManager {
+        private static final int H = 6, V = 6;
+        @Override public void addLayoutComponent(String name, Component c) { }
+        @Override public void removeLayoutComponent(Component c) { }
+        @Override public Dimension minimumLayoutSize(Container p) { return new Dimension(0, 0); }
+        @Override public Dimension preferredLayoutSize(Container p) { return new Dimension(1, place(p, false)); }
+        @Override public void layoutContainer(Container p) { place(p, true); }
+        private int place(Container p, boolean move) {
+            int width = p.getParent() != null && p.getParent().getWidth() > 0 ? p.getParent().getWidth() - 4 : 600, x = 0, y = 0, line = 0;
+            for (Component c : p.getComponents()) {
+                if (!c.isVisible()) continue;
+                Dimension d = c.getPreferredSize();
+                if (x > 0 && x + d.width > width) { x = 0; y += line + V; line = 0; }
+                if (move) c.setBounds(x, y, d.width, d.height);
+                x += d.width + H;
+                line = Math.max(line, d.height);
+            }
+            return y + line;
+        }
+    }
+
+    /** The cards, painted: all the list's rows, or (strip) the recommended ones in one line. */
+    private final class Grid extends JComponent {
+        private final boolean stripOnly;
+        List<Integer> only = List.of();
+        private int hover = -1, anchor = -1;
+
+        Grid(boolean stripOnly) {
+            this.stripOnly = stripOnly;
+            setFocusable(true);
+            setOpaque(false);
+            setToolTipText("");
+            ToolTipManager.sharedInstance().registerComponent(this);
+            java.awt.event.MouseAdapter mouse = new java.awt.event.MouseAdapter() {
+                @Override public void mousePressed(MouseEvent e) {
+                    requestFocusInWindow();
+                    int i = at(e.getPoint());
+                    if (i < 0) return;
+                    int row = rowOf(i);
+                    if (e.isPopupTrigger()) { popup(e, row); return; }
+                    if (!SwingUtilities.isLeftMouseButton(e)) return;
+                    if (onKey(i, e.getPoint())) { select(i, false, false); act.accept(row); return; }
+                    select(i, e.isShiftDown(), (e.getModifiersEx() & Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()) != 0);
+                }
+                @Override public void mouseReleased(MouseEvent e) { int i = at(e.getPoint()); if (i >= 0 && e.isPopupTrigger()) popup(e, rowOf(i)); }
+                @Override public void mouseMoved(MouseEvent e) {
+                    int i = at(e.getPoint());
+                    setCursor(Cursor.getPredefinedCursor(i >= 0 && onKey(i, e.getPoint()) ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+                    if (i != hover) { hover = i; repaint(); }
+                }
+                @Override public void mouseExited(MouseEvent e) { if (hover != -1) { hover = -1; repaint(); } }
+            };
+            addMouseListener(mouse);
+            addMouseMotionListener(mouse);
+            addFocusListener(new java.awt.event.FocusAdapter() {
+                @Override public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
+                @Override public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
+            });
+            key(KeyEvent.VK_LEFT, 0, () -> move(-1, false));
+            key(KeyEvent.VK_RIGHT, 0, () -> move(1, false));
+            key(KeyEvent.VK_UP, 0, () -> move(-cols(), false));
+            key(KeyEvent.VK_DOWN, 0, () -> move(cols(), false));
+            key(KeyEvent.VK_LEFT, KeyEvent.SHIFT_DOWN_MASK, () -> move(-1, true));
+            key(KeyEvent.VK_RIGHT, KeyEvent.SHIFT_DOWN_MASK, () -> move(1, true));
+            key(KeyEvent.VK_UP, KeyEvent.SHIFT_DOWN_MASK, () -> move(-cols(), true));
+            key(KeyEvent.VK_DOWN, KeyEvent.SHIFT_DOWN_MASK, () -> move(cols(), true));
+            key(KeyEvent.VK_HOME, 0, () -> { if (count() > 0) select(0, false, false); });
+            key(KeyEvent.VK_END, 0, () -> { if (count() > 0) select(count() - 1, false, false); });
+            key(KeyEvent.VK_ENTER, 0, () -> { int i = lead(); if (i >= 0 && keyOf(cardOf.apply(rowOf(i))) != null) act.accept(rowOf(i)); });
+            key(KeyEvent.VK_A, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx(), () -> { if (!stripOnly) table.selectAll(); });
+            key(KeyEvent.VK_ESCAPE, 0, table::clearSelection);
+            key(KeyEvent.VK_CONTEXT_MENU, 0, () -> { int i = lead(); if (i >= 0) { Rectangle r = bounds(i); popupAt(r.x + 20, r.y + 20); } });
+        }
+
+        private void key(int code, int mods, Runnable action) {
+            String name = "store-" + code + "-" + mods;
+            getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(code, mods), name);
+            getActionMap().put(name, new AbstractAction() {
+                @Override public void actionPerformed(java.awt.event.ActionEvent e) { action.run(); }
+            });
+        }
+
+        int count() {
+            if (!stripOnly) return table.getRowCount();
+            int n = 0;
+            for (int r : only) if (r < table.getRowCount()) n++;
+            return Math.min(n, cols());
+        }
+
+        int rowOf(int i) { return stripOnly ? only.get(i) : i; }
+
+        /** The card (index here) of the list's lead row, or of the first selected one shown here; -1 for none. */
+        int lead() {
+            int lead = table.getSelectionModel().getLeadSelectionIndex();
+            for (int i = 0; i < count(); i++) if (rowOf(i) == lead && table.isRowSelected(lead)) return i;
+            for (int i = 0; i < count(); i++) if (table.isRowSelected(rowOf(i))) return i;
+            return -1;
+        }
+
+        int cols() { return columns(width()); }
+
+        private int width() {
+            Container p = getParent();
+            int w = p == null ? 0 : p.getWidth() - p.getInsets().left - p.getInsets().right;
+            return w > 0 ? w : Math.max(getWidth(), MIN_W);
+        }
+
+        int cardW() { int c = cols(); return (width() - (c - 1) * GAP) / c; }
+        int pictureH() { return Math.max(96, Math.min(170, cardW() * 9 / 20)); }
+        int cardH() { return pictureH() + TEXT_H; }
+
+        Rectangle bounds(int i) {
+            int c = cols(), w = cardW();
+            return new Rectangle((i % c) * (w + GAP), (i / c) * (cardH() + GAP), w, cardH());
+        }
+
+        int at(Point p) {
+            for (int i = 0; i < count(); i++) if (bounds(i).contains(p)) return i;
+            return -1;
+        }
+
+        @Override public Dimension getPreferredSize() {
+            int n = count(), lines = n == 0 ? 0 : (n + cols() - 1) / cols();
+            return new Dimension(width(), lines == 0 ? 0 : lines * cardH() + (lines - 1) * GAP);
+        }
+        @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+
+        private void select(int i, boolean extend, boolean toggle) {
+            int row = rowOf(i);
+            ListSelectionModel s = table.getSelectionModel();
+            if (extend && anchor >= 0 && !stripOnly) s.setSelectionInterval(Math.min(anchor, row), Math.max(anchor, row));
+            else if (toggle) { if (table.isRowSelected(row)) s.removeSelectionInterval(row, row); else s.addSelectionInterval(row, row); anchor = row; }
+            else { s.setSelectionInterval(row, row); anchor = row; }
+            scrollRectToVisible(bounds(i));
+        }
+
+        private void move(int by, boolean extend) {
+            int n = count();
+            if (n == 0) return;
+            int i = lead();
+            int to = i < 0 ? 0 : Math.max(0, Math.min(n - 1, i + by));
+            if (extend && anchor < 0 && i >= 0) anchor = rowOf(i);
+            select(to, extend, false);
+        }
+
+        private void popup(MouseEvent e, int row) { if (!table.isRowSelected(row)) table.setRowSelectionInterval(row, row); popupAt(e.getX(), e.getY()); }
+
+        private void popupAt(int x, int y) {
+            JPopupMenu m = menu.get();
+            if (m.getComponentCount() > 0) m.show(this, x, y);
+        }
+
+        /** The key's word for a card, or null when it has no key to press. */
+        private String keyOf(Card c) {
+            return c.state() == INSTALL ? PatchbayLauncher.t("Install") : c.state() == UPDATE ? PatchbayLauncher.t("Update") : null;
+        }
+
+        private Rectangle keyBounds(int i, Card c) {
+            String word = keyOf(c);
+            if (word == null) return null;
+            Rectangle b = bounds(i);
+            int w = getFontMetrics(Theme.medium(12f)).stringWidth(word) + 28;
+            return new Rectangle(b.x + b.width - 12 - w, b.y + b.height - 12 - KEY_H, w, KEY_H);
+        }
+
+        private boolean onKey(int i, Point p) {
+            Rectangle k = keyBounds(i, cardOf.apply(rowOf(i)));
+            return k != null && k.contains(p);
+        }
+
+        @Override public String getToolTipText(MouseEvent e) {
+            int i = at(e.getPoint());
+            if (i < 0) return null;
+            Card c = cardOf.apply(rowOf(i));
+            if (onKey(i, e.getPoint())) return keyOf(c);
+            String about = c.about().isEmpty() ? "" : "<br>" + esc(c.about());
+            String dl = c.downloads() >= 0 ? "<br>" + PatchbayLauncher.t("{n} downloads").replace("{n}", String.valueOf(c.downloads())) : "";
+            return "<html><body style='width:280px'><b>" + esc(c.name()) + "</b>" + about + dl + "</body></html>";
+        }
+
+        private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
+
+        @Override public AccessibleContext getAccessibleContext() {
+            if (accessibleContext == null) accessibleContext = new AccessibleJComponent() {
+                @Override public AccessibleRole getAccessibleRole() { return AccessibleRole.LIST; }
+                @Override public String getAccessibleName() {
+                    int i = lead();
+                    return (stripOnly ? PatchbayLauncher.t("Recommended") + ": " : "") + (i < 0 ? PatchbayLauncher.t("Nothing selected") : spoken(rowOf(i)));
+                }
+            };
+            return accessibleContext;
+        }
+
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            Rectangle clip = g.getClipBounds();
+            int lead = isFocusOwner() ? lead() : -1;
+            for (int i = 0; i < count(); i++) {
+                Rectangle b = bounds(i);
+                if (clip != null && !clip.intersects(b)) continue;
+                paintCard(g2, i, b, cardOf.apply(rowOf(i)), table.isRowSelected(rowOf(i)), i == lead);
+            }
+            g2.dispose();
+        }
+
+        private void paintCard(Graphics2D g, int i, Rectangle b, Card c, boolean selected, boolean focused) {
+            int arc = 12, ph = pictureH();
+            Shape card = new java.awt.geom.RoundRectangle2D.Float(b.x, b.y, b.width, b.height, arc, arc);
+            g.setColor(selected ? Theme.ACCENT_SEL : i == hover ? Theme.CONTROL : Theme.FRAME);
+            g.fill(card);
+            // the picture, or the tile drawn from the category, clipped to the card's top
+            Graphics2D p = (Graphics2D) g.create();
+            p.clip(card);
+            p.clipRect(b.x, b.y, b.width, ph);
+            BufferedImage img = picture(c);
+            if (img != null) {
+                p.setColor(Theme.WELL);
+                p.fillRect(b.x, b.y, b.width, ph);
+                double area = (double) b.width / ph, own = (double) img.getWidth() / img.getHeight();
+                boolean cover = Math.abs(Math.log(own / area)) < 0.45; // near the same shape: fill; a tall or very wide one: whole
+                double s = cover ? Math.max((double) b.width / img.getWidth(), (double) ph / img.getHeight()) : Math.min((double) b.width / img.getWidth(), (double) ph / img.getHeight());
+                int w = (int) (img.getWidth() * s), h = (int) (img.getHeight() * s);
+                p.drawImage(img, b.x + (b.width - w) / 2, b.y + (ph - h) / 2, w, h, null);
+            } else tile(p, b.x, b.y, b.width, ph, c);
+            p.dispose();
+            int x = b.x + 12, room = b.width - 24, y = b.y + ph + 10;
+            // the category tag
+            if (!c.tag().isEmpty()) {
+                g.setFont(Theme.text(11f));
+                FontMetrics tm = g.getFontMetrics();
+                String t = fit(c.tag(), tm, room - 16);
+                Color tc = c.tagColour() == null ? Theme.MUTED : c.tagColour();
+                g.setColor(new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), Theme.light() ? 30 : 44));
+                g.fillRoundRect(x, y, tm.stringWidth(t) + 16, 18, 18, 18);
+                g.setColor(tc);
+                g.drawString(t, x + 8, y + (18 + tm.getAscent() - tm.getDescent()) / 2);
+            }
+            y += 18 + 22;
+            g.setFont(Theme.medium(15f));
+            g.setColor(Theme.STRONG);
+            g.drawString(fit(c.name(), g.getFontMetrics(), room), x, y);
+            y += 18;
+            g.setFont(Theme.text(12f));
+            FontMetrics sm = g.getFontMetrics();
+            g.setColor(Theme.MUTED);
+            if (!c.by().isEmpty()) g.drawString(fit(c.by(), sm, room), x, y);
+            y += 20;
+            g.setColor(Theme.SOFT);
+            List<String> lines = wrap(c.about(), sm, room, 2);
+            for (String line : lines) { g.drawString(line, x, y); y += 16; }
+            // the bottom line: downloads, and the key or Installed
+            int keyY = b.y + b.height - 12 - KEY_H, mid = keyY + (KEY_H + sm.getAscent() - sm.getDescent()) / 2;
+            String dl = shortCount(c.downloads());
+            if (!dl.isEmpty()) {
+                g.setColor(Theme.MUTED);
+                int ax = x + 1, ay = mid - sm.getAscent() / 2;
+                g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawLine(ax + 4, ay - 4, ax + 4, ay + 4); // a small arrow down
+                g.drawLine(ax, ay + 1, ax + 4, ay + 5);
+                g.drawLine(ax + 8, ay + 1, ax + 4, ay + 5);
+                g.drawLine(ax, ay + 8, ax + 8, ay + 8);
+                g.drawString(dl, x + 14, mid);
+            }
+            Rectangle k = keyBounds(i, c);
+            if (k != null) {
+                boolean update = c.state() == UPDATE;
+                int karc = Theme.pill(KEY_H, 8);
+                g.setColor(update ? Theme.ACCENT : selected ? Theme.CONTROL : Theme.CONTROL_HOVER);
+                g.fillRoundRect(k.x, k.y, k.width, k.height, karc, karc);
+                g.setFont(Theme.medium(12f));
+                FontMetrics km = g.getFontMetrics();
+                g.setColor(update ? Theme.ACCENT_INK : Theme.TEXT);
+                String word = keyOf(c);
+                g.drawString(word, k.x + (k.width - km.stringWidth(word)) / 2, k.y + (KEY_H + km.getAscent() - km.getDescent()) / 2);
+            } else if (c.state() == INSTALLED) {
+                g.setFont(Theme.medium(12f));
+                String word = keyWord(INSTALLED);
+                int wx = b.x + b.width - 12 - g.getFontMetrics().stringWidth(word), cy = mid - g.getFontMetrics().getAscent() / 2 + 1;
+                g.setColor(Theme.SOFT);
+                g.drawString(word, wx, mid);
+                g.setColor(Theme.ACCENT);
+                g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawPolyline(new int[] { wx - 17, wx - 13, wx - 6 }, new int[] { cy + 1, cy + 5, cy - 3 }, 3); // a tick
+            }
+            if (selected || focused) {
+                g.setColor(Theme.ACCENT);
+                g.setStroke(new BasicStroke(focused ? 2.5f : 1.5f));
+                g.draw(new java.awt.geom.RoundRectangle2D.Float(b.x + 0.75f, b.y + 0.75f, b.width - 1.5f, b.height - 1.5f, arc, arc));
+            }
+        }
+
+        /** A tile for a card with no picture: the category's colour washed over the well, its icon in the accent. */
+        private void tile(Graphics2D g, int x, int y, int w, int h, Card c) {
+            Color tc = c.tagColour() == null ? Theme.ACCENT : c.tagColour();
+            g.setColor(Theme.WELL);
+            g.fillRect(x, y, w, h);
+            g.setPaint(new GradientPaint(x, y, new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), Theme.light() ? 50 : 64),
+                x + w, y + h, new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), 8)));
+            g.fillRect(x, y, w, h);
+            int d = Math.min(h - 24, 92), cx = x + w / 2, cy = y + h / 2;
+            g.setColor(new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), Theme.light() ? 40 : 60));
+            g.setStroke(new BasicStroke(1.5f));
+            g.drawOval(cx - d / 2, cy - d / 2, d, d);
+            g.drawOval(cx - d / 2 - 14, cy - d / 2 - 14, d + 28, d + 28);
+            int s = Math.min(48, d - 30);
+            if (c.glyph() != null) Categories.icon(c.glyph(), Theme.ACCENT, s).paintIcon(this, g, cx - s / 2, cy - s / 2);
+            else {
+                String initials = initials(c.tag().isEmpty() ? c.name() : c.tag());
+                g.setFont(Theme.bold(28f));
+                FontMetrics fm = g.getFontMetrics();
+                g.setColor(Theme.ACCENT);
+                g.drawString(initials, cx - fm.stringWidth(initials) / 2, cy + (fm.getAscent() - fm.getDescent()) / 2);
+            }
+        }
+    }
+
+    /** "Piano Roll" → "PR", "mixer" → "M". */
+    static String initials(String words) {
+        StringBuilder b = new StringBuilder();
+        for (String w : words.strip().split("[\\s_\\-]+"))
+            if (!w.isEmpty() && b.length() < 2) b.append(Character.toUpperCase(w.charAt(0)));
+        return b.toString();
+    }
+
+    private static String fit(String s, FontMetrics fm, int room) {
+        if (fm.stringWidth(s) <= room) return s;
+        int end = s.length();
+        while (end > 1 && fm.stringWidth(s.substring(0, end).stripTrailing() + "…") > room) end--;
+        return s.substring(0, end).stripTrailing() + "…";
+    }
+
+    /** Up to max lines of the text broken at spaces; the last one cut with … when the text goes on. */
+    private static List<String> wrap(String text, FontMetrics fm, int room, int max) {
+        List<String> out = new ArrayList<>();
+        String[] words = text.strip().split("\\s+");
+        StringBuilder line = new StringBuilder();
+        int i = 0;
+        for (; i < words.length && out.size() < max; i++) {
+            String next = line.length() == 0 ? words[i] : line + " " + words[i];
+            if (fm.stringWidth(next) <= room || line.length() == 0) { line = new StringBuilder(next); continue; }
+            out.add(line.toString());
+            line = new StringBuilder(words[i]);
+        }
+        if (out.size() < max && line.length() > 0) { out.add(line.toString()); line.setLength(0); }
+        if (out.isEmpty()) return out;
+        boolean more = i < words.length || line.length() > 0;
+        String last = out.get(out.size() - 1);
+        out.set(out.size() - 1, more ? fit(last + " …", fm, room).replace(" …", "…") : fit(last, fm, room));
+        return out;
+    }
+}

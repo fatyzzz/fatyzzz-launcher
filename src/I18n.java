@@ -632,6 +632,10 @@ final class I18n {
         add("Sources and GitHub", "Quellen und GitHub", "Sources et GitHub");
         add("Backup", "Sicherung", "Sauvegarde");
         add("Advanced", "Erweitert", "Avancé");
+        add("Nothing selected", "Nichts ausgewählt", "Rien de sélectionné");
+        add("Nothing here. Try another category, list or search.", "Hier ist nichts. Versuche eine andere Kategorie, Liste oder Suche.", "Rien ici. Essayez une autre catégorie, liste ou recherche.");
+        add("{n} downloads", "{n} Downloads", "{n} téléchargements");
+        add("In use", "In Verwendung", "Utilisé");
         add("Show the logs", "Logs anzeigen", "Afficher les journaux");
         add("Light appearance. Off: the dark look in the style of Minimal Dark. The switch at the lower left of the window does the same.", "Helles Erscheinungsbild. Aus: das dunkle Aussehen im Stil von Minimal Dark. Der Schalter unten links im Fenster macht dasselbe.", "Apparence claire. Désactivé : l'apparence sombre dans le style Minimal Dark. L'interrupteur en bas à gauche de la fenêtre fait la même chose.");
     }

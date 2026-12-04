@@ -430,6 +430,8 @@ final class Devices {
             @Override public Object getValueAt(int r, int c) { return c == 0 ? (Object) favourites.contains(key(rows.get(r).item())) : rows.get(r).item().name(); }
         };
         private final JTable table = new JTable(model);
+        /** Browse: the list's rows as cards. */
+        private final Store store;
         private final JComboBox<String> buildBox = new JComboBox<>();
         /** Sort: 0 by status (updates, downloaded, switched off, new), 1 by type then name, 2 by name; a click on the Device column's head changes it. */
         private int sort;
@@ -459,6 +461,7 @@ final class Devices {
         private boolean browse;
 
         void browseMode(boolean on) {
+            store.browse(on);
             if (on == browse) return;
             browse = on;
             refilter();
@@ -551,7 +554,9 @@ final class Devices {
             searchField.setPreferredSize(new Dimension(220, 32));
             Rows.onTyping(searchField, this::refilter);
             JPanel tools = Theme.toolbar(8, buildBox, authorBox, searchField); // after every part has its size
-            JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, problemRow, batchRow)),
+            store = new Store(table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
+            Store.askRecommended(this::refilter);
+            JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, store, problemRow, batchRow)),
                 refreshButton, details, status, leds);
             add(Theme.listPage(PatchbayLauncher.t("Devices"), subtitle, null, body, null, null), BorderLayout.CENTER);
 
@@ -703,9 +708,12 @@ final class Devices {
             showSide(found);
             String list = side.selected();
             rows.clear();
-            for (Row r : found) if (inList(list, r)) rows.add(r);
+            if (browse) store.tags(found.stream().filter(r -> inList(list, r)).map(r -> r.item().type()).filter(t -> t != null && !t.isBlank())
+                .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList());
+            for (Row r : found) if (inList(list, r) && (!browse || store.accepts(r.item().type()))) rows.add(r);
             rows.sort(order(sort));
             model.fireTableDataChanged();
+            if (browse) store.recommend(recommended(list));
             int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();
             Rows.versionWidth(table, rows.stream().anyMatch(r -> r.rank() == 0));
             long have = allRows.stream().filter(r -> r.rank() != 2).count();
@@ -740,6 +748,26 @@ final class Devices {
             problemRow.setVisible(problems > 0 && !list.equals(Rows.PROBLEMS));
             showSelected();
             refreshButtons();
+        }
+
+        /** The Recommended strip: devices not downloaded yet from the sources on the author's list; only over the whole list. */
+        private List<Integer> recommended(String list) {
+            if (!list.equals(SidePanel.ALL) || !searchField.getText().isBlank() || !store.tag().isEmpty()) return List.of();
+            List<Integer> out = new ArrayList<>();
+            for (int i = 0; i < rows.size() && out.size() < 8; i++)
+                if (rows.get(i).rank() == 2 && Store.recommended(Sources.DEVICES, rows.get(i).item().repo())) out.add(i);
+            return out;
+        }
+
+        /** A device as a card in Browse: its panel's picture when the source has one. */
+        private Store.Card card(int index) {
+            Row r = rows.get(index);
+            Item it = r.item();
+            String type = it.type() == null ? "" : it.type();
+            Problem problem = problemOf(r);
+            int state = r.rank() == 0 ? Store.UPDATE : r.rank() == 2 ? Store.INSTALL : Store.INSTALLED;
+            return new Store.Card(it.name(), type, type.isEmpty() ? null : categories.colour(type), Categories.deviceIcon(type), authorOf(it),
+                problem != null ? problem.text() : Store.firstLine(it.description()), -1, state, it.repo() + "/" + it.previewPath(), () -> loadPreview(it));
         }
 
         /** The side panel: the smart lists with their counts for the rows Author and Search let through, then the device types (by name). */

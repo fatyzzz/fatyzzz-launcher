@@ -268,7 +268,10 @@ final class Rows {
     }
 
     /** The framed table with the bars (problems, batch actions) stacked over it. */
-    static JComponent listWith(JTable table, JComponent... bars) {
+    static JComponent listWith(JTable table, JComponent... bars) { return listWith(table, null, bars); }
+
+    /** As above, with the store in the list's place while Browse is on (Store.browse); null for none. */
+    static JComponent listWith(JTable table, Store store, JComponent... bars) {
         JPanel stack = new JPanel();
         stack.setOpaque(false);
         stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
@@ -276,7 +279,14 @@ final class Rows {
         JPanel list = new JPanel(new BorderLayout());
         list.setOpaque(false);
         list.add(stack, BorderLayout.NORTH);
-        list.add(Theme.framed(table), BorderLayout.CENTER);
+        if (store == null) list.add(Theme.framed(table), BorderLayout.CENTER);
+        else {
+            JPanel views = new JPanel(new CardLayout());
+            views.setOpaque(false);
+            views.add(Theme.framed(table), "list");
+            views.add(store, "store");
+            list.add(views, BorderLayout.CENTER);
+        }
         return list;
     }
 
