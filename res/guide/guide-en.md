@@ -113,7 +113,7 @@ GitHub allows 60 requests an hour from one address. When they run out, the launc
 
 ## For authors of mods, devices and themes
 
-The full rules are in [PUBLISHING](https://github.com/arius77R/patchbay-launcher/blob/main/docs/PUBLISHING.md). The main points:
+The full rules are in [PUBLISHING](https://github.com/fatyzzz/patchbay-launcher/blob/main/docs/PUBLISHING.md). The main points:
 
 1. **One ZIP per mod** for every system: `<mod-id>-<version>.zip` in a release, and `<mod-id>/mod.json` in the repository.
 2. **The mod's name starts with a category** from the fixed list, e.g. "Arranger: Add Automation Points".

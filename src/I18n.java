@@ -377,9 +377,9 @@ final class I18n {
         add("Add Patchbay Launcher to the applications menu?", "Patchbay Launcher zum Anwendungsmenü hinzufügen?", "Ajouter Patchbay Launcher au menu des applications ?");
         add("Patchbay Launcher is in the applications menu now.", "Patchbay Launcher ist jetzt im Anwendungsmenü.", "Patchbay Launcher est maintenant dans le menu des applications.");
         add("Couldn't add it to the applications menu.", "Konnte nicht zum Anwendungsmenü hinzugefügt werden.", "Impossible de l'ajouter au menu des applications.");
-        add("Patchbay Launcher is an unofficial project made and supported by Marius R. It is not part of Patchbay: please report problems with the launcher on its GitHub page, not to the authors of Patchbay.",
-            "Patchbay Launcher ist ein inoffizielles Projekt, das Marius R entwickelt und betreut. Es ist kein Teil von Patchbay: Probleme mit dem Launcher bitte auf seiner GitHub-Seite melden, nicht bei den Autoren von Patchbay.",
-            "Patchbay Launcher est un projet non officiel créé et maintenu par Marius R. Il ne fait pas partie de Patchbay : signalez les problèmes du lanceur sur sa page GitHub, pas aux auteurs de Patchbay.");
+        add("Patchbay Launcher is an unofficial project by Marius R; this build is fatyzzz's fork of it. It is not part of Patchbay: please report problems with this build on its GitHub page (fatyzzz/patchbay-launcher), not to the authors of Patchbay.",
+            "Patchbay Launcher ist ein inoffizielles Projekt von Marius R; dieser Build ist fatyzzz' Fork davon. Es ist kein Teil von Patchbay: Probleme mit diesem Build bitte auf seiner GitHub-Seite melden (fatyzzz/patchbay-launcher), nicht bei den Autoren von Patchbay.",
+            "Patchbay Launcher est un projet non officiel de Marius R ; cette version est le fork de fatyzzz. Il ne fait pas partie de Patchbay : signalez les problèmes de cette version sur sa page GitHub (fatyzzz/patchbay-launcher), pas aux auteurs de Patchbay.");
         add("Click a mod in the list to see what it does and needs.", "Klicke auf einen Mod in der Liste, um zu sehen, was er macht und braucht.", "Cliquez sur un mod de la liste pour voir ce qu'il fait et ce qu'il nécessite.");
         add("All authors", "Alle Autoren", "Tous les auteurs");
         add("Working…", "Läuft…", "En cours…");

@@ -42,5 +42,5 @@ Good to know
 Support
 - Patchbay Launcher is an unofficial project made and supported by Marius R,
   separate from Patchbay. Please report problems with the launcher at
-  https://github.com/arius77R/patchbay-launcher/issues
+  https://github.com/fatyzzz/patchbay-launcher/issues
   (or "Report a problem" in the app), not to the authors of Patchbay.

@@ -8,7 +8,7 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /**
- * The launcher updating itself from its own GitHub releases (arius77R/patchbay-launcher, "Latest").
+ * The launcher updating itself from its own GitHub releases (fatyzzz/patchbay-launcher, "Latest").
  * The new package is downloaded next to the installed one, checked against the SHA-256 GitHub lists
  * for it and unpacked there; a small script then waits for the launcher to close, puts the new copy
  * in place of the old one (the old one comes back if that fails) and starts it. The launcher's data
@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 final class SelfUpdate {
     private SelfUpdate() { }
 
-    static final String REPO = "arius77R/patchbay-launcher";
+    static final String REPO = "fatyzzz/patchbay-launcher";
 
     /** A launcher release: its version, its page, and this system's package. */
     /** notes: the release's description as written on GitHub (Markdown), or null. */

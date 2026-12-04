@@ -1514,14 +1514,14 @@ public final class PatchbayLauncher {
     }
 
     /** The launcher's own GitHub page, where its problems are reported (not Patchbay's). */
-    static final String PROJECT = "https://github.com/arius77R/patchbay-launcher";
+    static final String PROJECT = "https://github.com/fatyzzz/patchbay-launcher";
     /** The launcher's channel on the Bitwig Discord server. */
     static final String DISCORD = "https://discord.com/channels/121395249003233280/1571878415781466153";
 
     /** Who makes the launcher and where to report problems with it, so they don't go to Patchbay's authors. */
     /** Who makes the launcher and where to report its problems: shown on hovering them in the Help menu. */
     static String aboutText() {
-        return t("Patchbay Launcher is an unofficial project made and supported by Marius R. It is not part of Patchbay: please report problems with the launcher on its GitHub page, not to the authors of Patchbay.");
+        return t("Patchbay Launcher is an unofficial project by Marius R; this build is fatyzzz's fork of it. It is not part of Patchbay: please report problems with this build on its GitHub page (fatyzzz/patchbay-launcher), not to the authors of Patchbay.");
     }
 
     /** "Report a problem" and "Project page", for the Help menu; hovering either explains whose project this is. */
@@ -2798,7 +2798,7 @@ public final class PatchbayLauncher {
         }
 
         static void selfUpdateTest() throws Exception {
-            String json = "{\"tag_name\":\"v9.9.9\",\"html_url\":\"https://github.com/arius77R/patchbay-launcher/releases/tag/v9.9.9\",\"assets\":["
+            String json = "{\"tag_name\":\"v9.9.9\",\"html_url\":\"https://github.com/fatyzzz/patchbay-launcher/releases/tag/v9.9.9\",\"assets\":["
                 + "{\"name\":\"Patchbay-Launcher-9.9.9-macos.dmg\",\"browser_download_url\":\"https://x/Patchbay-Launcher-9.9.9-macos.dmg\"},"
                 + "{\"name\":\"Patchbay-Launcher-9.9.9-macos.zip\",\"browser_download_url\":\"https://x/Patchbay-Launcher-9.9.9-macos.zip\",\"digest\":\"sha256:AB12\"},"
                 + "{\"name\":\"Patchbay-Launcher-9.9.9-windows.zip\",\"browser_download_url\":\"https://x/Patchbay-Launcher-9.9.9-windows.zip\"},"
