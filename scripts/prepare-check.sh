@@ -19,8 +19,8 @@ if [ ! -d "$JARS/../Resources" ]; then
   ln -s "/Applications/Bitwig Studio.app/Contents/PlugIns" "$T/app/Contents/PlugIns"
   JARS=$T/app/Contents/Java
 fi
-# the mods the user last started Bitwig with (BML adds what they require)
-MODS=$(tr '\n' ',' < "$INSTALL/state/launch-enabled-mods.txt" | sed 's/,$//')
+# the mods the user last started Bitwig with, or $MODS (comma list); BML adds what they require
+MODS=${MODS:-$(tr '\n' ',' < "$INSTALL/state/launch-enabled-mods.txt" | sed 's/,$//')}
 printf '%s\n' "$MODS" | tr ',' '\n' > "$T/state/check-mods.txt"
 BML_MOD_SELECTION_ACTIVE=1 BML_ENABLED_MODS_FILE="$T/state/check-mods.txt" BML_ENABLED_MOD_IDS="$MODS" BML_TRACE_ENABLED=0 \
   sh "$T/loader/prepare-mod.sh" "$JARS" "$INSTALL/mods"
