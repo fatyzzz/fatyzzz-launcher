@@ -2257,7 +2257,7 @@ public final class PatchbayLauncher {
             String problem = null, note = null;
             Path pack = null;
             try {
-                if (!build) pack = downloadMap(root, jar);
+                if (!build) pack = downloadMap(root, jar, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(line)));
                 if (pack == null) {
                     long t0 = System.nanoTime();
                     pack = Automap.buildFor(root, jarPath, jar, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(t("Building the map: ") + line)));
@@ -2290,7 +2290,7 @@ public final class PatchbayLauncher {
      * Downloads, checks and unpacks our automap pack for this jar's build into maps/. Null when the release has none
      * that Patchbay would pick for this jar (an early-access build with a release's version, say).
      */
-    private Path downloadMap(Path root, Compat.JarId jar) throws IOException, InterruptedException {
+    static Path downloadMap(Path root, Compat.JarId jar, Consumer<String> status) throws IOException, InterruptedException {
         String name = jar.platform() + "-" + jar.version() + "-auto1", file = name + MAP_SUFFIX;
         Path tmp = Files.createTempDirectory(root.resolve("maps"), ".download-");
         try {
@@ -2300,9 +2300,9 @@ public final class PatchbayLauncher {
             catch (IOException e) { return null; } // offline or no release: build it here
             String want = Automap.sumOf(sums, file);
             if (want == null) return null;
-            SwingUtilities.invokeLater(() -> statusLabel.setText(t("Downloading the map…")));
-            download(MAPS_URL + file, zip, (done, total) -> SwingUtilities.invokeLater(() ->
-                statusLabel.setText(t("Downloading the map… ") + (total > 0 ? done * 100 / total + " %" : done / 1_000_000 + " MB"))));
+            status.accept(t("Downloading the map…"));
+            download(MAPS_URL + file, zip, (done, total) ->
+                status.accept(t("Downloading the map… ") + (total > 0 ? done * 100 / total + " %" : done / 1_000_000 + " MB")));
             if (!want.equalsIgnoreCase(Mods.sha256(zip))) throw new IOException(t("The downloaded map is damaged (SHA-256 differs)."));
             Path unpacked = tmp.resolve("pack");
             Files.createDirectories(unpacked);

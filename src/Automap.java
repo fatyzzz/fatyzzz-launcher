@@ -413,8 +413,20 @@ final class Automap {
         }
     }
 
-    static void cli(String[] a) throws IOException {
+    static void cli(String[] a) throws IOException, InterruptedException {
         switch (a[0]) {
+            case "--automap-get" -> { // ROOT JAR [build]: what "Get a map" does, without the mod check and the window
+                Path root = Path.of(a[1]), jarPath = Path.of(a[2]);
+                Compat.JarId jar = Compat.identify(jarPath);
+                if (jar == null) throw new IOException("not a Bitwig jar: " + a[2]);
+                long t0 = System.nanoTime();
+                Path pack = a.length > 3 ? null : PatchbayLauncher.downloadMap(root, jar, System.out::println);
+                System.out.println(pack != null ? "downloaded " + pack.getFileName() : "building");
+                if (pack == null) pack = buildFor(root, jarPath, jar, System.out::println);
+                Compat.Selected s = Compat.select(root, jar);
+                System.out.printf(java.util.Locale.ROOT, "%s, chosen by %s, %.0f s%n", Compat.describe(jar, s), s == null ? "-" : s.chosenBy(), (System.nanoTime() - t0) / 1e9);
+                if (s == null || !s.target().packId().equals(pack.getFileName().toString())) throw new IOException("Patchbay would not pick " + pack.getFileName());
+            }
             case "--automap-index" -> writeIndex(Path.of(a[1]), a[2], Path.of(a[3]));
             case "--automap-identify" -> {
                 Map<String, String> id = identify(Path.of(a[1]));
