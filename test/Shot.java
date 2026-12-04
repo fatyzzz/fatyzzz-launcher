@@ -42,7 +42,7 @@ public class Shot {
             } catch (Exception e) { throw new RuntimeException(e); }
         });
         JFrame frame = (JFrame) field(app[0], "frame");
-        Thread.sleep(6000); // the offline lists load
+        Thread.sleep(Long.parseLong(System.getenv().getOrDefault("SHOT_WAIT", "6000"))); // the lists load (longer from the network: SHOT_WAIT=ms)
         Dimension[] sizes = { PatchbayLauncher.startSize(), frame.getMinimumSize() };
         String[] names = { "default", "small" };
         for (int a = 2; a < args.length; a++) {
@@ -62,7 +62,7 @@ public class Shot {
             for (int s = 0; s < sizes.length; s++) {
                 Dimension d = sizes[s];
                 SwingUtilities.invokeAndWait(() -> { frame.setBounds(OFF, 0, d.width, d.height); frame.validate(); });
-                Thread.sleep(1200);
+                Thread.sleep(Long.parseLong(System.getenv().getOrDefault("SHOT_SETTLE", "1200"))); // pictures from the network need longer
                 File f = new File(out, args[1] + "-" + tab.replace(':', '-').replace('/', '-').replace("+q=", "-") + "-" + names[s] + ".png");
                 SwingUtilities.invokeAndWait(() -> {
                     JRootPane root = frame.getRootPane();
