@@ -23,6 +23,7 @@ import java.util.zip.ZipEntry;
  */
 public final class PatchbayLauncher {
     static final String VERSION = "0.9.10";
+    static final String APP_NAME = "fatyzzz Launcher";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
     static String t(String pl, String en) { return I18n.t(pl, en); }
 
@@ -548,7 +549,9 @@ public final class PatchbayLauncher {
     private final JComboBox<String> versionBox = new JComboBox<>();
     private final JButton installButton = Theme.button(" ", "primary");
     private final JButton restoreButton = Theme.button(t("Przywróć mody Patchbay", "Restore Patchbay's mods"), "secondary");
-    private final JButton startButton = Theme.button(t("Uruchom Patchbay", "Start Patchbay"), "start");
+    private final JButton startButton = Theme.button(t("Uruchom Bitwig", "Start Bitwig"), "start");
+    /** Beside Start Bitwig: Patchbay's own window, and Bitwig without mods. */
+    private final JButton startMore = Theme.button("\u25BE", "start");
     private final JProgressBar bar = new JProgressBar(0, 1000);
     private final JLabel statusLabel = Theme.label(" ", Theme.text(13f), Theme.MUTED);
     private final JComboBox<String> languageBox = new JComboBox<>();
@@ -580,18 +583,17 @@ public final class PatchbayLauncher {
         lookForBitwig();
     }
 
-    /** "Start Patchbay", with the changes waiting; "Restart Bitwig" when it is known to be running without them. */
+    /** "Start Bitwig"; "Restart Bitwig" while it runs, with the changes it hasn't taken up yet. */
     private void showPending() {
         String changes = pendingChanges == 1 ? t("1 zmiana", "1 change") : t("zmiany: {n}", "{n} changes").replace("{n}", String.valueOf(pendingChanges));
-        startButton.setText(pendingChanges == 0 ? t("Uruchom Patchbay", "Start Patchbay")
-            : (bitwigSeen ? t("Uruchom Bitwig ponownie", "Restart Bitwig") : t("Uruchom Patchbay", "Start Patchbay")) + " · " + changes);
-        startButton.setToolTipText(pendingChanges == 0 ? null : bitwigSeen
-            ? t("Bitwig działa bez tych zmian: zamknij go i uruchom Patchbay.", "Bitwig is running without these changes: quit it and start Patchbay.")
-            : t("Zmiany w modach zadziałają po uruchomieniu Patchbay.", "The mod changes take effect when Patchbay starts."));
+        startButton.setText((bitwigSeen ? t("Uruchom Bitwig ponownie", "Restart Bitwig") : t("Uruchom Bitwig", "Start Bitwig"))
+            + (pendingChanges == 0 ? "" : " · " + changes));
+        startButton.setToolTipText(bitwigSeen
+            ? t("Zapisuje i zamyka Bitwig, potem uruchamia go z włączonymi modami.", "Quits Bitwig (it asks to save), then starts it with the mods switched on.")
+            : t("Uruchamia Bitwig z włączonymi modami, bez okna Patchbay.", "Starts Bitwig with the mods switched on, without Patchbay's window."));
     }
 
     private void lookForBitwig() {
-        if (pendingChanges == 0) return;
         new Thread(() -> {
             boolean running = bitwigRunning();
             SwingUtilities.invokeLater(() -> { bitwigSeen = running; showPending(); });
@@ -796,6 +798,12 @@ public final class PatchbayLauncher {
             @Override protected void paintComponent(Graphics g) { g.setColor(Theme.HAIR); g.fillRect(0, 0, 1, getHeight()); }
         }, gap(10));
         right.add(startButton);
+        startMore.putClientProperty("compact", !TALL_TITLE);
+        startMore.setBorder(new EmptyBorder(0, 7, 0, 7));
+        startMore.setToolTipText(t("Inne sposoby uruchomienia", "Other ways to start"));
+        startMore.getAccessibleContext().setAccessibleName(startMore.getToolTipText());
+        startMore.addActionListener(e -> startMenu().show(startMore, startMore.getWidth() - startMenu().getPreferredSize().width, startMore.getHeight() + 4));
+        right.add(startMore, gapLeft(2));
         bar.add(right, BorderLayout.EAST);
         // the left and right sides as wide as each other, so the tabs stay in the window's middle
         bar.addComponentListener(new java.awt.event.ComponentAdapter() {
@@ -817,6 +825,31 @@ public final class PatchbayLauncher {
      */
     static final boolean TALL_TITLE = Platform.MAC && Runtime.version().feature() >= 22
         && PatchbayLauncher.class.getResource("/MacTitleBar.class") != null && System.getProperty("launcher.thinTitle") == null;
+
+    private static GridBagConstraints gapLeft(int left) {
+        GridBagConstraints g = new GridBagConstraints();
+        g.insets = new Insets(0, left, 0, 0);
+        return g;
+    }
+
+    private JPopupMenu startMenu;
+    private JPopupMenu startMenu() {
+        if (startMenu != null) return startMenu;
+        startMenu = new JPopupMenu();
+        JMenuItem patchbay = new JMenuItem(t("Otwórz Patchbay", "Open Patchbay"));
+        patchbay.addActionListener(e -> openPatchbay());
+        JMenuItem plain = new JMenuItem(t("Uruchom Bitwig bez modów", "Start Bitwig without mods"));
+        plain.addActionListener(e -> {
+            try { Platform.startPlainBitwig(); } catch (IOException ex) { error(ex.getMessage()); }
+        });
+        startMenu.add(patchbay);
+        startMenu.add(plain);
+        return startMenu;
+    }
+
+    private void error(String text) {
+        JOptionPane.showMessageDialog(frame, String.valueOf(text), APP_NAME, JOptionPane.ERROR_MESSAGE);
+    }
 
     private static GridBagConstraints gap(int right) {
         GridBagConstraints g = new GridBagConstraints();
@@ -2003,8 +2036,7 @@ public final class PatchbayLauncher {
 
     private void start() {
         if (patchbayRunning()) {
-            JOptionPane.showMessageDialog(frame, t("Patchbay jest już uruchomiony.", "Patchbay is already running."),
-                "Patchbay Launcher", JOptionPane.INFORMATION_MESSAGE);
+            error(t("Patchbay jest otwarty: zamknij go, bo trzyma listę modów.", "Patchbay is open: close it first, it holds the mod list."));
             return;
         }
         setBusy(true, t("Sprawdzanie wersji Bitwiga…", "Checking the Bitwig version…"));
@@ -2013,9 +2045,14 @@ public final class PatchbayLauncher {
             Path root = cur == null ? null : folderOf(cur);
             List<String> covered = Compat.versions(root, Platform.suffix());
             boolean unsupported = bitwig != null && !covered.isEmpty() && Compat.target(root, bitwig, Platform.suffix()) == null;
+            boolean running = bitwigRunning();
             SwingUtilities.invokeLater(() -> {
                 setBusy(false, "");
-                if (!unsupported || startAnyway(bitwig, cur, covered)) launch();
+                if (unsupported && !startAnyway(bitwig, cur, covered)) return;
+                if (running && JOptionPane.showConfirmDialog(frame,
+                        t("Bitwig działa. Zamknąć go (zapyta o zapisanie) i uruchomić ponownie z modami?", "Bitwig is running. Quit it (it asks to save) and start it again with the mods?"),
+                        APP_NAME, JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+                launch(root, running);
             });
         }, "bitwig-check").start();
     }
@@ -2037,15 +2074,52 @@ public final class PatchbayLauncher {
         return pick == 0;
     }
 
-    private void launch() {
+    /** Quits Bitwig if it runs, then starts it through BML with the mods switched on in the launcher. */
+    private void launch(Path root, boolean quitFirst) {
+        setBusy(true, quitFirst ? t("Zamykanie Bitwiga…", "Quitting Bitwig…") : t("Uruchamianie Bitwiga…", "Starting Bitwig…"));
+        new Thread(() -> {
+            String problem = null;
+            try {
+                if (quitFirst && !Platform.quitBitwig(120)) problem = t("Bitwig wciąż działa (okno zapisu?). Zamknij go i spróbuj ponownie.", "Bitwig is still running (a save dialog?). Quit it and try again.");
+                else {
+                    SwingUtilities.invokeLater(() -> setBusy(true, t("Przygotowywanie modów i uruchamianie Bitwiga…", "Preparing the mods and starting Bitwig…")));
+                    Files.createDirectories(logFile().getParent());
+                    Platform.startBitwig(root, switchedOnMods(root), launchLog());
+                }
+            } catch (IOException | InterruptedException ex) { problem = String.valueOf(ex.getMessage()); }
+            String failed = problem;
+            SwingUtilities.invokeLater(() -> {
+                if (failed != null) { setBusy(false, ""); error(failed); return; }
+                pendingChanges = 0;
+                bitwigSeen = true;
+                showPending();
+                // the busy line stays a while: preparing the mods takes some seconds before Bitwig's window shows
+                javax.swing.Timer done = new javax.swing.Timer(6000, e -> setBusy(false, ""));
+                done.setRepeats(false);
+                done.start();
+            });
+        }, "bitwig-start").start();
+    }
+
+    /** The mods to start with: switched on in the launcher (Patchbay's list) and present in this Patchbay's mods folder. */
+    static List<String> switchedOnMods(Path root) {
+        return Mods.installed(root.resolve("mods")).keySet().stream().filter(Mods::enabled).sorted().toList();
+    }
+
+    /** What launch-bitwig prints: preparing the mods, then Bitwig's start. */
+    static Path launchLog() { return data().resolve("logs").resolve("bitwig-launch.log"); }
+
+    /** Patchbay's own window, for those who want it. */
+    private void openPatchbay() {
+        if (patchbayRunning()) return;
         try {
             startPatchbay();
             setBusy(true, t("Uruchamianie Patchbay…", "Starting Patchbay…"));
-            javax.swing.Timer quit = new javax.swing.Timer(2500, e -> System.exit(0));
-            quit.setRepeats(false);
-            quit.start();
+            javax.swing.Timer off = new javax.swing.Timer(2500, e -> setBusy(false, ""));
+            off.setRepeats(false);
+            off.start();
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), "Patchbay Launcher", JOptionPane.ERROR_MESSAGE);
+            error(ex.getMessage());
         }
     }
 

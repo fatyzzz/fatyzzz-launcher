@@ -104,6 +104,54 @@ final class Platform {
         pb.directory(root.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile())).start();
     }
 
+    /**
+     * Starts Bitwig with the given mods the way Patchbay's own Start does, without Patchbay's window: the list goes to
+     * state/launch-enabled-mods.txt and the BML_* variables, then launch-bitwig prepares the mods and starts Bitwig.
+     */
+    static void startBitwig(Path root, List<String> modIds, Path log) throws IOException {
+        Path list = root.resolve("state").resolve("launch-enabled-mods.txt");
+        Files.createDirectories(list.getParent());
+        Files.writeString(list, String.join("\n", modIds) + (modIds.isEmpty() ? "" : "\n"), StandardCharsets.UTF_8);
+        List<String> cmd = new ArrayList<>(WINDOWS
+            ? List.of("cmd.exe", "/c", root.resolve("launch-bitwig.cmd").toString())
+            : List.of("/bin/sh", root.resolve("launch-bitwig.sh").toString()));
+        Path bitwig = chosenBitwig();
+        if (bitwig != null) cmd.add(bitwig.toString());
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        Map<String, String> env = pb.environment();
+        env.put("BML_MOD_SELECTION_ACTIVE", "1");
+        env.put("BML_ENABLED_MODS_FILE", list.toString());
+        env.put("BML_ENABLED_MOD_IDS", String.join(",", modIds));
+        env.put("BML_TRACE_ENABLED", "0");
+        env.put("BML_DEBUG_VERBOSE", "0");
+        pb.directory(root.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log.toFile())).start();
+    }
+
+    /** Bitwig on its own, no mods: the app itself. */
+    static void startPlainBitwig() throws IOException {
+        Path chosen = chosenBitwig();
+        if (MAC) new ProcessBuilder("open", "-a", chosen != null && chosen.toString().contains(".app/")
+            ? chosen.toString().substring(0, chosen.toString().indexOf(".app/") + 4) : "Bitwig Studio").start();
+        else if (WINDOWS) { Path exe = windowsBitwigExe(); if (exe == null) throw new IOException("Bitwig Studio.exe wasn't found."); new ProcessBuilder(exe.toString()).start(); }
+        else new ProcessBuilder(chosen != null ? chosen.toString() : "bitwig-studio").start();
+    }
+
+    /** Asks Bitwig to quit (it asks to save what is unsaved); true once it has gone, false after timeoutSeconds. */
+    static boolean quitBitwig(int timeoutSeconds) throws InterruptedException {
+        if (!bitwigRunning()) return true;
+        try {
+            if (MAC) new ProcessBuilder("osascript", "-e", "tell application \"Bitwig Studio\" to quit").start().waitFor();
+            else if (WINDOWS) new ProcessBuilder("taskkill", "/IM", "Bitwig Studio.exe").start().waitFor(); // no /F: a polite close
+            else ProcessHandle.allProcesses().filter(ph -> ph.info().commandLine().orElse("").contains("com.bitwig.flt.app.BitwigStudioMain"))
+                .forEach(ProcessHandle::destroy);
+        } catch (IOException e) { return false; }
+        for (int i = 0; i < timeoutSeconds * 2; i++) {
+            if (!bitwigRunning()) return true;
+            Thread.sleep(500);
+        }
+        return false;
+    }
+
     /** javaw.exe: the one running the launcher (Bitwig's), else Bitwig's in its usual place, else JAVA_HOME's. */
     static Path windowsJava() {
         List<Path> tries = new ArrayList<>();
