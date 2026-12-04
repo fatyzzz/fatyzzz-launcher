@@ -1,10 +1,10 @@
-# Patchbay Launcher guide
+# fatyzzz Launcher guide
 
 The same guide is in the launcher (the book icon on the top bar), in English.
 
-Patchbay Launcher installs and starts Patchbay (BML) and gets mods, devices and themes for Bitwig Studio, with no Terminal. It sorts the lists into categories and favourites, lets you switch things off and uninstall them, adds new Sources and warns about mods their authors removed or withdrew.
+fatyzzz Launcher installs and starts Patchbay (BML) and gets mods, devices and themes for Bitwig Studio, with no Terminal. It sorts the lists into categories and favourites, lets you switch things off and uninstall them, adds new Sources and warns about mods their authors removed or withdrew.
 
-An unofficial project by Marius R, not affiliated with Bitwig GmbH or the author of Patchbay.
+fatyzzz's fork of Patchbay Launcher (arius77R/patchbay-launcher), an unofficial project by Marius R, not affiliated with Bitwig GmbH or the author of Patchbay.
 
 ## Patchbay
 
@@ -106,7 +106,7 @@ GitHub allows 60 requests an hour from one address. When they run out, the launc
 
 ## The launcher, reports and the window
 
-- **The launcher's page:** click "Patchbay Launcher" at the top left. You see your version, "What's new" and the system information. When a new version is out, "Update" is there, and "New version" beside the version number in the top bar.
+- **The launcher's page:** click "fatyzzz Launcher" at the top left. You see your version, "What's new" and the system information. When a new version is out, "Update" is there, and "New version" beside the version number in the top bar.
 - **System information:** the versions of the launcher, the system, Java, Bitwig, Patchbay and the list of mods, with no paths or personal data. "Copy" puts it on the clipboard.
 - **Report a problem** (the ? menu on the top bar): opens a new issue on GitHub with the system information filled in. Add what happened and what should have happened.
 - **Bitwig warning:** before "Start Patchbay" the launcher checks that Patchbay supports your Bitwig. If not, it shows the supported versions and asks: Cancel or Start anyway.
@@ -121,11 +121,11 @@ GitHub allows 60 requests an hour from one address. When they run out, the launc
 3. **Clear the GitHub memory** (Settings). A last resort, when after "Refresh" the launcher still shows a mod, device or theme its repository no longer has, doesn't see a new version that is already on GitHub, or shows errors while getting lists. It deletes the kept lists and fetches everything again. Installed mods, devices, themes and settings stay. It uses part of GitHub's limit (60 requests an hour), so don't use it often. It doesn't remove files not in sources; "Uninstall" does that.
 4. **Report a problem,** if none of this helped.
 
-- **Windows Security blocks the launcher or Patchbay:** it's a false positive (neither is signed). Windows Security → Virus & threat protection → Protection history → Actions → Restore. To keep it from happening again, add an exclusion for the `Patchbay Launcher` folder and `%LOCALAPPDATA%\PatchbayLauncher`. Details in the README on GitHub.
+- **Windows Security blocks the launcher or Patchbay:** it's a false positive (neither is signed). Windows Security → Virus & threat protection → Protection history → Actions → Restore. To keep it from happening again, add an exclusion for the `fatyzzz Launcher` folder and `%LOCALAPPDATA%\PatchbayLauncher`. Details in the README on GitHub.
 
 ## For authors of mods, devices and themes
 
-The full rules are in [PUBLISHING](https://github.com/fatyzzz/patchbay-launcher/blob/main/docs/PUBLISHING.md). The main points:
+The full rules are in [PUBLISHING](https://github.com/fatyzzz/fatyzzz-launcher/blob/main/docs/PUBLISHING.md). The main points:
 
 1. **One ZIP per mod** for every system: `<mod-id>-<version>.zip` in a release, and `<mod-id>/mod.json` in the repository.
 2. **The mod's name starts with a category** from the fixed list, e.g. "Arranger: Add Automation Points".

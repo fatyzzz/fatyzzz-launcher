@@ -1,4 +1,4 @@
-﻿Patchbay Launcher 0.9.3 for Windows
+﻿fatyzzz Launcher 0.9.3 for Windows
 ===================================
 
 Installs, updates and starts Patchbay (the mod loader for Bitwig Studio) and
@@ -9,9 +9,9 @@ Requirements
 - Bitwig Studio installed (the launcher runs on the Java that comes with it)
 
 First start
-1. Unpack the WHOLE ZIP file into an ordinary folder, e.g. C:\Patchbay Launcher.
+1. Unpack the WHOLE ZIP file into an ordinary folder, e.g. C:\fatyzzz Launcher.
    Don't start the program from the ZIP preview.
-2. Double-click "Patchbay Launcher.exe".
+2. Double-click "fatyzzz Launcher.exe".
 3. Windows may show "Windows protected your PC". The program isn't signed with
    a certificate. Click "More info", then "Run anyway". This is needed once.
 4. In the Patchbay section pick a version and click "Install".
@@ -27,7 +27,7 @@ Good to know
 - Mods and devices are code that runs inside Bitwig. Only add sources you trust.
 
 Support
-- Patchbay Launcher is an unofficial project made and supported by Marius R,
+- fatyzzz Launcher is fatyzzz's fork of Patchbay Launcher by Marius R,
   separate from Patchbay. Please report problems with the launcher at
-  https://github.com/fatyzzz/patchbay-launcher/issues
+  https://github.com/fatyzzz/fatyzzz-launcher/issues
   (or "Report a problem" in the app), not to the authors of Patchbay.

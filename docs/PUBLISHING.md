@@ -1,6 +1,6 @@
-# Publishing mods so they work in Patchbay Launcher
+# Publishing mods so they work in fatyzzz Launcher
 
-This guide is for authors of mods for [Patchbay](https://github.com/shaboogen-dev/Patchbay). Patchbay Launcher finds mods in GitHub releases on its own, lists them for users, installs them and keeps them up to date. That only works when the repository follows the rules below.
+This guide is for authors of mods for [Patchbay](https://github.com/shaboogen-dev/Patchbay). fatyzzz Launcher finds mods in GitHub releases on its own, lists them for users, installs them and keeps them up to date. That only works when the repository follows the rules below.
 
 Reference repositories that work without any settings:
 - [shaboogen-dev/Mods](https://github.com/shaboogen-dev/Mods) — many mods in one release,
@@ -80,7 +80,7 @@ Repositories that don't follow these rules are not supported. The launcher does 
   - `patchbay-devices` for devices (.bwdevice, .bwmodulator, Grid modules),
   - `patchbay-themes` for themes (.bte).
 
-  The repository then shows up in Patchbay Launcher (from version 0.9.6) under Sources → "Source list". Everyone sees who made it and what it holds there, and adds it with one click. Only public repositories are shown, not archived ones and not forks.
+  The repository then shows up in fatyzzz Launcher (from version 0.9.6) under Sources → "Source list". Everyone sees who made it and what it holds there, and adds it with one click. Only public repositories are shown, not archived ones and not forks.
   You can also ask for the repository to be added to the list of recommended sources, [arius77R/bitwig-mods-list](https://github.com/arius77R/bitwig-mods-list), through its Issues or a pull request. Repositories on that list are marked "recommended" in the launcher.
 
 ## When a mod or device causes problems
@@ -102,7 +102,7 @@ If your mod or device breaks Bitwig, a project or other mods, **withdraw it** ra
 - `reason` says briefly, in English, what is wrong. Users see it in the launcher.
 - With only mods or only devices, leave the other list out.
 
-Patchbay Launcher (from version 0.9.6) shows a withdrawn mod as red "withdrawn" with the reason and **asks once** whether to switch it off. It switches it off rather than uninstalling it, so the user can undo it. A withdrawn mod can't be installed again. When the problem is fixed, remove the entry (or the whole file).
+fatyzzz Launcher (from version 0.9.6) shows a withdrawn mod as red "withdrawn" with the reason and **asks once** whether to switch it off. It switches it off rather than uninstalling it, so the user can undo it. A withdrawn mod can't be installed again. When the problem is fixed, remove the entry (or the whole file).
 
 If you are simply removing a mod, with no problems, deleting its `<mod-id>/` folder is enough. The launcher stops offering it, and those who have it see "removed" beside it: the mod still works, but won't get updates.
 
@@ -122,7 +122,7 @@ If you are simply removing a mod, with no problems, deleting its `<mod-id>/` fol
 
 Copy this and paste it to the agent that prepares your release:
 
-> Prepare a release of my Patchbay mod (or mods) that is compatible with Patchbay Launcher. Follow these rules without exception:
+> Prepare a release of my Patchbay mod (or mods) that is compatible with fatyzzz Launcher. Follow these rules without exception:
 > 1. Each mod is one ZIP file, the same for every operating system, named `<mod-id>-<version>.zip`, where the version is `MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH-dev.N`. No operating system or other words in the file name.
 > 2. The ZIP contains `mod.json`; `mod.id` and `mod.version` must be exactly as in the file name. Fill in `mod.name` as `Category: Name`, where Category is exactly one of: Arranger, Clip Launcher, Piano Roll, Audio Editor, Automation, Mixer, Devices, Browser, Inspector, Transport, Interface, Commands, Project, Framework, Other — no categories of your own. Also fill in `mod.author`, `mod.description` and `built_against`.
 > 3. Save the same `mod.json` in the repository at `<mod-id>/mod.json` on the default branch.
