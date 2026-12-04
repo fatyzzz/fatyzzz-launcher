@@ -2240,6 +2240,8 @@ public final class PatchbayLauncher {
 
     /** Our automap packs: one ZIP per Bitwig build, named like the pack folder, plus SHA256SUMS. */
     static final String MAPS_URL = Automap.RELEASE;
+    /** "_map.zip", not ".zip": a name ending in "-6.1.8-auto1.zip" reads as a mod's file in the mod lists of 1.0.2 and earlier. */
+    static final String MAP_SUFFIX = "_map.zip";
 
     /**
      * Gets a map for the installed Bitwig: ours from the maps release (unless build), else one built here from its jar.
@@ -2289,17 +2291,17 @@ public final class PatchbayLauncher {
      * that Patchbay would pick for this jar (an early-access build with a release's version, say).
      */
     private Path downloadMap(Path root, Compat.JarId jar) throws IOException, InterruptedException {
-        String name = jar.platform() + "-" + jar.version() + "-auto1";
+        String name = jar.platform() + "-" + jar.version() + "-auto1", file = name + MAP_SUFFIX;
         Path tmp = Files.createTempDirectory(root.resolve("maps"), ".download-");
         try {
-            Path zip = tmp.resolve(name + ".zip");
+            Path zip = tmp.resolve(file);
             Path sums = tmp.resolve("SHA256SUMS");
             try { download(MAPS_URL + "SHA256SUMS", sums, null); }
             catch (IOException e) { return null; } // offline or no release: build it here
-            String want = Automap.sumOf(sums, name + ".zip");
+            String want = Automap.sumOf(sums, file);
             if (want == null) return null;
             SwingUtilities.invokeLater(() -> statusLabel.setText(t("Downloading the map…")));
-            download(MAPS_URL + name + ".zip", zip, (done, total) -> SwingUtilities.invokeLater(() ->
+            download(MAPS_URL + file, zip, (done, total) -> SwingUtilities.invokeLater(() ->
                 statusLabel.setText(t("Downloading the map… ") + (total > 0 ? done * 100 / total + " %" : done / 1_000_000 + " MB"))));
             if (!want.equalsIgnoreCase(Mods.sha256(zip))) throw new IOException(t("The downloaded map is damaged (SHA-256 differs)."));
             Path unpacked = tmp.resolve("pack");
@@ -2840,6 +2842,14 @@ public final class PatchbayLauncher {
             check(fz.keySet().equals(Set.of("fatyzzz-tempo", "fatyzzz-trim", "fatyzzz-default-track")) && fz.get("fatyzzz-tempo").version().equals("0.1.10")
                 && fz.get("fatyzzz-trim").version().equals("0.1.9") && fz.get("fatyzzz-trim").sha256().equals("cd".repeat(32))
                 && fz.get("fatyzzz-default-track").version().equals("0.1.2"), "each mod at its newest version across all releases, sums files skipped");
+            Map<String, Mods.Available> withMaps = Mods.parseCatalog("[{\"tag_name\":\"maps\",\"prerelease\":true,\"assets\":["
+                + "{\"name\":\"linux-6.1.8-auto1.zip\",\"browser_download_url\":\"https://x/linux-6.1.8-auto1.zip\"},"
+                + "{\"name\":\"macos-6.1.8-auto1" + MAP_SUFFIX + "\",\"browser_download_url\":\"https://x/m\"},{\"name\":\"SHA256SUMS\",\"browser_download_url\":\"https://x/s\"}]},"
+                + "{\"tag_name\":\"v0.1.10\",\"assets\":[{\"name\":\"fatyzzz-tempo-0.1.10.zip\",\"browser_download_url\":\"https://x/fatyzzz-tempo-0.1.10.zip\"}]}]",
+                "fatyzzz/fatyzzz-tools", Sources.glob("*.zip"));
+            check(withMaps.keySet().equals(Set.of("fatyzzz-tempo")), "the maps release adds no mods: " + withMaps.keySet());
+            check(!Mods.ASSET.matcher("macos-6.1.8-auto1" + MAP_SUFFIX).matches() && !Mods.ASSET.matcher("linux-6.1.10-auto1" + MAP_SUFFIX).matches(),
+                "map pack names don't read as mod files in older launchers either");
             listCacheTest();
             compatSelectTest();
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }

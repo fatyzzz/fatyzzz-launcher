@@ -296,6 +296,7 @@ final class Mods {
         for (Object r : Json.array(Json.parse(json))) {
             Map<String, Object> release = Json.object(r);
             if (Boolean.TRUE.equals(release.get("draft"))) continue;
+            if ("maps".equals(Json.text(release, "tag_name"))) continue; // fatyzzz tools' map packs, not mods
             String page = Json.text(release, "html_url"), released = Json.text(release, "published_at");
             String body = Json.text(release, "body");
             readNames(body);
