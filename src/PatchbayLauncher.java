@@ -2601,6 +2601,15 @@ public final class PatchbayLauncher {
                 "a card's last release written short, unknown ones not at all");
             check(Store.firstLine("\n# Title\n\nMore").equals("Title") && Store.firstLine(null).isEmpty() && Store.initials("Piano Roll").equals("PR"),
                 "a card's description is the first line with something in it");
+            // name, downloads, updated, category
+            List<String[]> items = new ArrayList<>(List.of(new String[] { "b", "5", "2026-01-02", "Mixer" }, new String[] { "a", "-1", "", "" },
+                new String[] { "c", "9", "2025-01-01", "Arranger" }, new String[] { "d", "5", "2026-03-01", "mixer" }));
+            java.util.function.Function<String, String> sorted = how -> {
+                items.sort(Store.order(how, s -> Long.parseLong(s[1]), s -> s[2], s -> s[0], s -> s[3]));
+                return items.stream().map(s -> s[0]).collect(java.util.stream.Collectors.joining());
+            };
+            check(sorted.apply("popular").equals("cbda") && sorted.apply("recent").equals("dbca") && sorted.apply("name").equals("abcd")
+                && sorted.apply("category").equals("cbda"), "Browse's orders: popular, recent, name, category, unknowns last");
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);
@@ -2855,6 +2864,12 @@ public final class PatchbayLauncher {
             check(authors.getSelectedIndex() == 0 && authors.accepts("cimmmusic"), "an author no longer listed falls back to all");
             I18n.remember("selftestAuthor", "");
             check("polarity".equals(Theme.owner("polarity/bitwig-devices")) && Theme.owner(null).isEmpty(), "the owner of a repository");
+            I18n.remember("selftestOrder", "");
+            Store.SortBox orderBox = new Store.SortBox("selftestOrder", () -> { });
+            check(orderBox.chosen(true).equals("popular") && orderBox.chosen(false).equals("recent"), "Browse sorts by popularity when counts are known, else by date");
+            orderBox.setSelectedIndex(2);
+            check(orderBox.chosen(true).equals("name") && "name".equals(I18n.setting("selftestOrder")), "the chosen order is remembered");
+            I18n.remember("selftestOrder", "");
             byte[] head = new byte[64];
             byte[] entry = { 0, 0, 0, 14, 'd', 'e', 'v', 'i', 'c', 'e', '_', 'c', 'r', 'e', 'a', 't', 'o', 'r', 8, 0, 0, 0, 8, 'P', 'o', 'l', 'a', 'r', 'i', 't', 'y' };
             System.arraycopy(entry, 0, head, 10, entry.length);

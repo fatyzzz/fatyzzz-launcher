@@ -335,6 +335,9 @@ final class I18n {
         add(" devices: ", " Geräte: ", " appareils : ");
         add(" themes: ", " Themes: ", " thèmes : ");
         add("Category", "Kategorie", "Catégorie");
+        add("Popular", "Beliebt", "Populaires");
+        add("Recently updated", "Zuletzt aktualisiert", "Mis à jour récemment");
+        add("Name A–Z", "Name A–Z", "Nom A–Z");
         add("Categories", "Kategorien", "Catégories");
         add("Favourites", "Favoriten", "Favoris");
         add("Add to favourites", "Zu Favoriten hinzufügen", "Ajouter aux favoris");

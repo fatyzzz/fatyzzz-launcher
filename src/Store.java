@@ -78,6 +78,54 @@ final class Store extends JPanel {
         return String.format(Locale.ROOT, "%.1fM", n / 1_000_000.0).replace(".0M", "M");
     }
 
+    /** Browse's order, a box on the toolbar kept per kind (settingsKey): Popular, Recently updated, Name A–Z, Category. */
+    static final class SortBox extends JComboBox<String> {
+        private static final List<String> KEYS = List.of("popular", "recent", "name", "category");
+        private final String key;
+        private boolean filling;
+
+        SortBox(String settingsKey, Runnable changed) {
+            key = settingsKey;
+            for (String s : new String[] { "Popular", "Recently updated", "Name A–Z", "Category" }) addItem(PatchbayLauncher.t(s));
+            setPreferredSize(new Dimension(160, 32));
+            getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Sort"));
+            setToolTipText(PatchbayLauncher.t("Sort"));
+            setVisible(false); // Browse only: My gear sorts by the table's heads
+            addActionListener(e -> {
+                if (filling || getSelectedIndex() < 0) return;
+                I18n.remember(key, KEYS.get(getSelectedIndex()));
+                changed.run();
+            });
+        }
+
+        /** The order chosen; before any choice, Popular when the list knows download counts, else Recently updated. */
+        String chosen(boolean countsKnown) {
+            String saved = I18n.setting(key);
+            String s = KEYS.contains(saved) ? saved : countsKnown ? "popular" : "recent";
+            filling = true;
+            setSelectedIndex(KEYS.indexOf(s));
+            filling = false;
+            return s;
+        }
+    }
+
+    /**
+     * A SortBox order over any kind of row: popular (most downloads first, rows without a count after those with one),
+     * recent (newest ISO time first, unknown last), name, or category (none last); ties go by name.
+     */
+    static <R> Comparator<R> order(String sort, java.util.function.ToLongFunction<R> downloads, java.util.function.Function<R, String> updated,
+                                   java.util.function.Function<R, String> name, java.util.function.Function<R, String> category) {
+        java.util.function.Function<R, String> when = r -> Objects.requireNonNullElse(updated.apply(r), "");
+        java.util.function.Function<R, String> kind = r -> Objects.requireNonNullElse(category.apply(r), "");
+        Comparator<R> by = switch (sort) {
+            case "popular" -> Comparator.comparing((R r) -> downloads.applyAsLong(r) < 0).thenComparing(Comparator.comparingLong(downloads).reversed());
+            case "recent" -> Comparator.comparing((R r) -> when.apply(r).isEmpty()).thenComparing(when, Comparator.reverseOrder());
+            case "category" -> Comparator.comparing((R r) -> kind.apply(r).isEmpty()).thenComparing(kind, String.CASE_INSENSITIVE_ORDER);
+            default -> (a, b) -> 0;
+        };
+        return by.thenComparing(name, String.CASE_INSENSITIVE_ORDER);
+    }
+
     private final JTable table;
     private final IntFunction<Card> cardOf;
     private final IntConsumer act;

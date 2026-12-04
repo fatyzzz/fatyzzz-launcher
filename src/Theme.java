@@ -1233,7 +1233,15 @@ public final class Theme {
             c.setMaximumSize(pref);
             int least = i == parts.length - 1 ? 60 : i == 0 ? pref.width : pref.width - 10; // search down to 60, the lists between a little
             c.setMinimumSize(new Dimension(Math.min(pref.width, least), pref.height));
-            if (i > 0) p.add(Box.createHorizontalStrut(gap));
+            if (i > 0) { // the gap before a part goes with it when it hides (Browse's sort box, My gear's Add keys)
+                Component strut = Box.createHorizontalStrut(gap);
+                strut.setVisible(c.isVisible());
+                c.addComponentListener(new java.awt.event.ComponentAdapter() {
+                    @Override public void componentShown(java.awt.event.ComponentEvent e) { strut.setVisible(true); }
+                    @Override public void componentHidden(java.awt.event.ComponentEvent e) { strut.setVisible(false); }
+                });
+                p.add(strut);
+            }
             p.add(c);
         }
         p.add(Box.createHorizontalGlue());

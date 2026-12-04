@@ -437,6 +437,7 @@ final class Devices {
         private int sort;
         /** Author: the device's maker from its file, else the account its source belongs to. */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("devicesAuthor", this::refilter);
+        private final Store.SortBox sortBox = new Store.SortBox("devicesStoreOrder", this::refilter);
         private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Search"));
         /** "N devices need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(Rows.PROBLEMS));
@@ -461,6 +462,7 @@ final class Devices {
         private boolean browse;
 
         void browseMode(boolean on) {
+            sortBox.setVisible(on);
             store.browse(on);
             if (on == browse) return;
             browse = on;
@@ -553,7 +555,7 @@ final class Devices {
             buildBox.setToolTipText(PatchbayLauncher.t("Build"));
             searchField.setPreferredSize(new Dimension(220, 32));
             Rows.onTyping(searchField, this::refilter);
-            JPanel tools = Theme.toolbar(8, buildBox, authorBox, searchField); // after every part has its size
+            JPanel tools = Theme.toolbar(8, buildBox, authorBox, sortBox, searchField); // after every part has its size
             store = new Store(table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
             Store.askRecommended(this::refilter);
             JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, store, problemRow, batchRow)),
@@ -711,7 +713,8 @@ final class Devices {
             if (browse) store.tags(found.stream().filter(r -> inList(list, r)).map(r -> r.item().type()).filter(t -> t != null && !t.isBlank())
                 .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList());
             for (Row r : found) if (inList(list, r) && (!browse || store.accepts(r.item().type()))) rows.add(r);
-            rows.sort(order(sort));
+            // the sources give devices no download counts or dates: Popular and Recently updated go by name
+            rows.sort(browse ? Store.order(sortBox.chosen(false), r -> -1, r -> "", r -> r.item().name(), r -> r.item().type()) : order(sort));
             model.fireTableDataChanged();
             store.recommend(browse ? recommended(list) : List.of());
             int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();

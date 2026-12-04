@@ -706,6 +706,7 @@ final class Mods {
         private final Consumer<String> bitwigShown;
         /** Author: the account a mod's source belongs to (issue #6). */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("modsAuthor", this::refilter);
+        private final Store.SortBox sortBox = new Store.SortBox("modsStoreOrder", this::refilter);
         private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Search"));
         /** "N mods need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(PROBLEMS));
@@ -1205,7 +1206,7 @@ final class Mods {
                 @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
                 @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { refilter(); }
             });
-            JPanel tools = Theme.toolbar(8, authorBox, searchField, addZipButton);
+            JPanel tools = Theme.toolbar(8, authorBox, sortBox, searchField, addZipButton);
             addZipButton.setToolTipText(PatchbayLauncher.t("Install mods from ZIP files on this computer, like Add Mod in Patchbay"));
             addZipButton.addActionListener(e -> addZips());
             store = new Store(table, this::card, r -> { if (!busy && modsDir() != null) installRows(List.of(rows.get(r))); }, this::rowMenu, this::refilter);
@@ -1743,7 +1744,10 @@ final class Mods {
                 store.tags(Categories.ALL.stream().map(Categories.Category::name).filter(present::contains).toList());
             }
             for (Row r : shown) if (inList(list, r) && (!browse || store.accepts(Categories.of(nameOf(r))))) rows.add(r);
-            rows.sort(order());
+            rows.sort(browse ? Comparator.comparing(this::unavailable).thenComparing(Store.order(
+                sortBox.chosen(rows.stream().anyMatch(r -> r.available() != null && r.available().downloads() >= 0)),
+                r -> r.available() == null ? -1 : r.available().downloads(), r -> r.available() == null ? "" : r.available().published(),
+                r -> withoutCategory(nameOf(r)), r -> Categories.of(nameOf(r)))) : order());
             model.fireTableDataChanged();
             store.recommend(browse ? recommended(list) : List.of());
             showSort();
@@ -1887,6 +1891,7 @@ final class Mods {
         /** My gear (false) or Browse (true). */
         void browseMode(boolean on) {
             addZipButton.setVisible(!on);
+            sortBox.setVisible(on);
             store.browse(on);
             if (on == browse) return;
             browse = on;

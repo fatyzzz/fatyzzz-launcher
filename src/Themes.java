@@ -522,6 +522,7 @@ final class Themes {
         private final JTable table = new JTable(model);
         /** Author: the account the theme's repository belongs to. */
         private final Theme.AuthorBox authorBox = new Theme.AuthorBox("themesAuthor", this::refilter);
+        private final Store.SortBox sortBox = new Store.SortBox("themesStoreOrder", this::refilter);
         private final Theme.HintField searchField = new Theme.HintField(PatchbayLauncher.t("Search"));
         /** "N themes need attention" above the list; a click shows the Problems list. */
         private final Theme.UpdateBar problemBar = new Theme.UpdateBar(() -> side.choose(Rows.PROBLEMS));
@@ -547,6 +548,7 @@ final class Themes {
 
         void browseMode(boolean on) {
             addFileButton.setVisible(!on);
+            sortBox.setVisible(on);
             store.browse(on);
             if (on == browse) return;
             browse = on;
@@ -617,7 +619,7 @@ final class Themes {
 
             searchField.setPreferredSize(new Dimension(220, 32));
             Rows.onTyping(searchField, this::refilter);
-            JPanel tools = Theme.toolbar(8, authorBox, searchField, addFileButton); // after every part has its size
+            JPanel tools = Theme.toolbar(8, authorBox, sortBox, searchField, addFileButton); // after every part has its size
             store = new Store(table, this::card, r -> { if (!busy) installItems(List.of(rows.get(r).item())); }, this::rowMenu, this::refilter);
             Store.askRecommended(this::refilter);
             JComponent body = Rows.page(tools, Theme.row(8, updateAllButton, selectAllButton), SidePanel.beside(side, Rows.listWith(table, store, problemRow, batchRow)),
@@ -728,6 +730,8 @@ final class Themes {
             String list = side.selected();
             rows.clear();
             for (Row r : found) if (inList(list, r)) rows.add(r);
+            // the sources give themes no download counts, dates or categories: those orders go by name
+            if (browse) rows.sort(Store.order(sortBox.chosen(false), r -> -1, r -> "", r -> r.item().name(), r -> ""));
             model.fireTableDataChanged();
             store.recommend(browse ? recommended(list) : List.of());
             int updates = (int) allRows.stream().filter(r -> r.rank() == 0).count();
