@@ -613,6 +613,7 @@ public final class PatchbayLauncher {
             synchronized (prepLock) {
                 if (launching || bitwigRunning() || patchbayRunning()) return;
                 try {
+                    FastPrepare.apply(root, cur);
                     Files.createDirectories(launchLog().getParent());
                     Platform.prepareMods(root, switchedOnMods(root), launchLog().resolveSibling("prepare.log")).waitFor();
                 } catch (IOException | InterruptedException ignored) { /* Start prepares again and reports any problem */ }
@@ -2190,6 +2191,7 @@ public final class PatchbayLauncher {
                 else {
                     SwingUtilities.invokeLater(() -> setBusy(true, t("Przygotowywanie modów i uruchamianie Bitwiga…", "Preparing the mods and starting Bitwig…")));
                     Files.createDirectories(logFile().getParent());
+                    if (!patchbayRunning()) FastPrepare.apply(root, currentVersion());
                     prep = Platform.startBitwig(root, ids, launchLog());
                 }
             } catch (IOException | InterruptedException ex) { problem = String.valueOf(ex.getMessage()); }
