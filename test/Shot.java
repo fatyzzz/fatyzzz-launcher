@@ -10,7 +10,8 @@ import javax.swing.*;
  * java -cp build/classes:build/test -Dlauncher.data=... -Dlauncher.fixtures=test/fixtures Shot <outDir> <dark|light> <tab[:part]>...
  * Each tab is shot at the start size and at the smallest window size. The macOS window buttons are
  * drawn by the system and are not in the picture. Run it on Java 22+ (shots.sh does) for the tall Mac title bar.
- * A tab ending in "+filtered" ticks the first category and Not installed in Browse first. The tab "stress"
+ * A tab ending in "+filtered" ticks the first category and Not installed in Browse first.
+ * A "+q=text" ending types the text into the showing search field first. The tab "stress"
  * switches the tabs fast many times and fails (exit 1) on any exception on the event thread.
  */
 public class Shot {
@@ -50,17 +51,19 @@ public class Shot {
             if (tab.equals("bml-prompt")) { prompt(app[0], new File(out, args[1] + "-bml-prompt.png")); continue; }
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    String[] p = tab.replace("+filtered", "").split("/");
+                    String[] q = tab.split("\\+q=", 2);
+                    String[] p = q[0].replace("+filtered", "").split("/");
                     call(app[0], "select", p[0]);
                     if (p.length > 1) call(app[0], "showPart", p[1]);
-                    if (tab.endsWith("+filtered")) filter(frame.getContentPane());
+                    if (q[0].endsWith("+filtered")) filter(frame.getContentPane());
+                    if (q.length > 1) search(frame.getContentPane(), q[1]);
                 } catch (Exception e) { throw new RuntimeException(e); }
             });
             for (int s = 0; s < sizes.length; s++) {
                 Dimension d = sizes[s];
                 SwingUtilities.invokeAndWait(() -> { frame.setBounds(OFF, 0, d.width, d.height); frame.validate(); });
                 Thread.sleep(1200);
-                File f = new File(out, args[1] + "-" + tab.replace(':', '-').replace('/', '-') + "-" + names[s] + ".png");
+                File f = new File(out, args[1] + "-" + tab.replace(':', '-').replace('/', '-').replace("+q=", "-") + "-" + names[s] + ".png");
                 SwingUtilities.invokeAndWait(() -> {
                     JRootPane root = frame.getRootPane();
                     BufferedImage img = new BufferedImage(root.getWidth() * 2, root.getHeight() * 2, BufferedImage.TYPE_INT_RGB);
@@ -111,6 +114,15 @@ public class Shot {
             }
             if (k instanceof Container in) filter(in);
         }
+    }
+
+    /** Types text into the search field that is showing. */
+    static boolean search(Container c, String text) {
+        for (Component k : c.getComponents()) {
+            if (k instanceof Theme.HintField f && f.isShowing()) { f.setText(text); return true; }
+            if (k instanceof Container in && search(in, text)) return true;
+        }
+        return false;
     }
 
     /** Clicks through every tab and sub-tab many times, fast, and fails on any exception on the event thread. */
