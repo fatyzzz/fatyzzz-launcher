@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.8
+
+- **Mod check on Windows:** the check of your switched-on mods (after the launcher gets a map by itself, from the Start menu's Check mods with this Bitwig, and the preparing ahead that makes Start faster) now runs on Windows too, the way BML's own Windows scripts run its preparer. A mod that can't load with your Bitwig shows as such before you press Start.
+- **Windows: no false "Patchbay is open"** while the launcher's own check runs: only Patchbay's window counts, as on macOS and Linux.
+
 ## 1.0.7
 
 - **Mods checked against a new map:** after the launcher gets a map by itself, BML prepares your switched-on mods with it in the background, so a mod that can't load with your Bitwig shows as such before you press Start (macOS and Linux). Start doesn't wait for it.

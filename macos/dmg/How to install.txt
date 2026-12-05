@@ -1,4 +1,4 @@
-fatyzzz Launcher 1.0.7 for macOS
+fatyzzz Launcher 1.0.8 for macOS
 =================================
 
 Installs, updates and starts Patchbay (the mod loader for Bitwig Studio) and
