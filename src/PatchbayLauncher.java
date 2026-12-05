@@ -891,7 +891,12 @@ public final class PatchbayLauncher {
         startMore.setBorder(new EmptyBorder(0, 7, 0, 7));
         startMore.setToolTipText(t("Other ways to start"));
         startMore.getAccessibleContext().setAccessibleName(startMore.getToolTipText());
-        startMore.addActionListener(e -> startMenu().show(startMore, startMore.getWidth() - startMenu().getPreferredSize().width, startMore.getHeight() + 4));
+        startMore.addActionListener(e -> {
+            JPopupMenu m = startMenu();
+            Path where = Platform.currentBitwig(); // the path as a tip: Bitwig may have moved since the menu was made
+            bitwigItem.setToolTipText(where != null ? where.toString() : t("Bitwig Studio wasn't found."));
+            m.show(startMore, startMore.getWidth() - m.getPreferredSize().width, startMore.getHeight() + 4);
+        });
         right.add(startMore, gapLeft(2));
         bar.add(right, BorderLayout.EAST);
         return bar;
@@ -924,12 +929,56 @@ public final class PatchbayLauncher {
         startMenu.addSeparator();
         startMenu.add(Theme.item(t("Check mods with this Bitwig"), null, true, this::checkMods));
         startMenu.add(Theme.item(t("Find the faulty mod…"), null, true, this::bisect));
+        startMenu.addSeparator();
+        bitwigItem = Theme.item(t("Change Bitwig location…"), null, true, this::selectBitwig);
+        startMenu.add(bitwigItem);
         return startMenu;
     }
+    private JMenuItem bitwigItem;
 
     private void error(String text) {
+        if (t("Bitwig Studio.exe wasn't found.").equals(text)) { askForBitwig(); return; } // a choice, not a dead end
         JOptionPane.showMessageDialog(frame, String.valueOf(text), APP_NAME, JOptionPane.ERROR_MESSAGE);
     }
+
+    /** "Bitwig Studio wasn't found" with a way to pick it; true when one was picked. */
+    private boolean askForBitwig() {
+        Object[] keys = { t("Select Bitwig Studio…"), t("Not now") };
+        return JOptionPane.showOptionDialog(frame, t("Bitwig Studio wasn't found. Select Bitwig Studio to use with the mods."), APP_NAME,
+            JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, keys, keys[0]) == 0 && selectBitwig();
+    }
+
+    /** A file chooser for the user's Bitwig: checked (its bitwig.jar must be there) and remembered for Patchbay too. */
+    private boolean selectBitwig() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(t("Select Bitwig Studio"));
+        Path now = Platform.currentBitwig();
+        if (Platform.WINDOWS) {
+            chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Bitwig Studio.exe", "exe"));
+            if (now != null) chooser.setSelectedFile(now.toFile());
+        } else {
+            chooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES); // macOS: the .app; Linux: the folder or bitwig-studio
+            chooser.setCurrentDirectory(new java.io.File(Platform.MAC ? "/Applications" : now != null ? now.getParent().toString() : "/opt"));
+        }
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) return false;
+        Path exe = Platform.bitwigOfChoice(Platform.suffix(), chooser.getSelectedFile().toPath());
+        if (exe == null) {
+            JOptionPane.showMessageDialog(frame, t("That isn't Bitwig Studio: its bitwig.jar wasn't found there."), APP_NAME, JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+        try {
+            Platform.chooseBitwig(exe);
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(frame, String.valueOf(ex.getMessage()), APP_NAME, JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+        if (bitwigPath != null) bitwigPath.setText(exe.toString());
+        new Thread(Platform::keepBitwigJar, "keep-bitwig-jar").start();
+        showMap(); // the map for this Bitwig
+        return true;
+    }
+    /** The current Bitwig's path in Settings. */
+    private JLabel bitwigPath;
 
     private static GridBagConstraints gap(int right) {
         GridBagConstraints g = new GridBagConstraints();
@@ -1440,6 +1489,16 @@ public final class PatchbayLauncher {
         JPanel language = Theme.row(10, Theme.label(t("Language"), Theme.text(13f), Theme.MUTED), languageBox);
         put(parts.get("general"), section(null, null, language));
 
+        Path where = Platform.currentBitwig();
+        bitwigPath = Theme.label(where != null ? where.toString() : t("Bitwig Studio wasn't found."), Theme.mono(12f), Theme.MUTED);
+        JButton changeBitwig = Theme.button(t("Change Bitwig…"), "secondary");
+        changeBitwig.addActionListener(e -> selectBitwig());
+        JPanel bitwigRow = new JPanel(new BorderLayout(12, 0));
+        bitwigRow.setOpaque(false);
+        bitwigRow.add(Theme.row(10, Theme.label("Bitwig Studio", Theme.text(13f), Theme.MUTED), bitwigPath), BorderLayout.CENTER);
+        bitwigRow.add(changeBitwig, BorderLayout.EAST);
+        put(parts.get("general"), section(null, null, bitwigRow));
+
         put(parts.get("backup"), backupSection());
 
         JButton folder = Theme.button(t("Show the data folder"), "secondary");
@@ -1719,7 +1778,10 @@ public final class PatchbayLauncher {
         frame.setVisible(true);
         WindowsTitleBar.paint(frame, !Theme.lightChosen(), Theme.TITLE, Theme.TEXT, Theme.LINE); // Windows: no white frame around the launcher
         prepareSoon(); // Bitwig may have been updated since the last preparation
-        new Thread(Platform::keepBitwigJar, "keep-bitwig-jar").start();
+        new Thread(() -> {
+            Platform.keepBitwigJar();
+            if (Platform.currentBitwig() == null && System.getProperty("launcher.bitwig") == null) SwingUtilities.invokeLater(this::askForBitwig);
+        }, "keep-bitwig-jar").start();
         if (TALL_TITLE) {
             try { Class.forName("MacTitleBar").getDeclaredMethod("apply", String.class).invoke(null, frame.getTitle()); }
             catch (ReflectiveOperationException | LinkageError none) { /* the window buttons stay at the top */ }
@@ -2253,6 +2315,10 @@ public final class PatchbayLauncher {
         }
         setBusy(true, t("Checking the Bitwig version…"));
         new Thread(() -> {
+            if (Platform.currentBitwig() == null) {
+                SwingUtilities.invokeLater(() -> { setBusy(false, ""); if (askForBitwig()) start(); });
+                return;
+            }
             String bitwig = Platform.bitwigVersion(), cur = currentVersion();
             Path root = cur == null ? null : folderOf(cur);
             List<String> covered = Compat.versions(root, Platform.suffix());
@@ -2967,6 +3033,78 @@ public final class PatchbayLauncher {
             }
         }
 
+        /** Finding Bitwig on Windows (list of installed programs, every drive) and checking a Bitwig the user picks. */
+        static void bitwigFindTest() throws IOException {
+            String reg = """
+
+                HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{AAA}
+                    DisplayName    REG_SZ    Bitwig Studio
+                    DisplayVersion    REG_SZ    5.3.13
+                    InstallLocation    REG_SZ    C:\\Program Files\\Bitwig Studio\\
+                    UninstallString    REG_EXPAND_SZ    MsiExec.exe /X{AAA}
+
+                HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Other
+                    DisplayName    REG_SZ    Not Bitwig
+                    InstallLocation    REG_SZ    E:\\Other
+
+                HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{BBB}
+                    DisplayIcon    REG_SZ    "D:\\Bitwig Studio\\Bitwig Studio.exe",0
+                    DisplayName    REG_SZ    Bitwig Studio 6
+                    DisplayVersion    REG_SZ    6.1.10
+                    InstallLocation    REG_SZ\s\s\s\s
+                    UninstallString    REG_EXPAND_SZ    MsiExec.exe /X{BBB}
+
+                HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Old
+                    DisplayName    REG_SZ    Bitwig Studio
+                    DisplayVersion    REG_SZ    4.4
+                    UninstallString    REG_SZ    "F:\\Apps\\BWS\\uninstall.exe" /S
+                    InstallLocation    REG_SZ    """;
+            List<Path> found = Platform.registryBitwigs(reg);
+            check(found.equals(List.of(Path.of("D:/Bitwig Studio/Bitwig Studio.exe"), Path.of("C:/Program Files/Bitwig Studio/Bitwig Studio.exe"), Path.of("F:/Apps/BWS/Bitwig Studio.exe"))),
+                "registry: newest first; InstallLocation, else DisplayIcon's folder (WOW6432Node), else the uninstaller's; others and MsiExec skipped: " + found);
+            check(Platform.registryBitwigs("ERROR: The system was unable to find the specified registry key or value.").isEmpty(), "registry: a missing key, nothing");
+            List<Path> drives = Platform.driveTries(List.of(Path.of("A:/"), Path.of("/D/")));
+            check(drives.equals(List.of(Path.of("/D/Bitwig Studio/Bitwig Studio.exe"), Path.of("/D/Program Files/Bitwig Studio/Bitwig Studio.exe"),
+                Path.of("/D/Program Files (x86)/Bitwig Studio/Bitwig Studio.exe"))), "drives: three cheap guesses each, floppy drives skipped: " + drives);
+            Path root = Files.createTempDirectory("bitwig-pick");
+            String data = System.getProperty("launcher.data"), bmls = System.getProperty("launcher.bmlsettings");
+            try {
+                Path win = Files.createDirectories(root.resolve("D/Bitwig Studio/bin")).getParent();
+                Files.writeString(win.resolve("Bitwig Studio.exe"), "");
+                check(Platform.bitwigOfChoice("windows", win.resolve("Bitwig Studio.exe")) == null, "windows: an exe without bin/bitwig.jar is refused");
+                Files.writeString(win.resolve("bin/bitwig.jar"), "");
+                check(win.resolve("Bitwig Studio.exe").equals(Platform.bitwigOfChoice("windows", win.resolve("Bitwig Studio.exe")))
+                    && win.resolve("Bitwig Studio.exe").equals(Platform.bitwigOfChoice("windows", win)), "windows: the exe, or its folder");
+                Path app = Files.createDirectories(root.resolve("X/Bitwig Studio.app/Contents/Java")).getParent().getParent();
+                check(Platform.bitwigOfChoice("macos", app) == null, "macos: an app without Contents/Java/bitwig.jar is refused");
+                Files.writeString(app.resolve("Contents/Java/bitwig.jar"), "");
+                check(app.resolve("Contents/MacOS/BitwigStudio").equals(Platform.bitwigOfChoice("macos", app)), "macos: the .app, kept as its executable (Patchbay's form)");
+                Path lin = Files.createDirectories(root.resolve("bw/bin")).getParent();
+                Files.writeString(lin.resolve("bin/bitwig.jar"), "");
+                check(Platform.bitwigOfChoice("linux", lin) == null, "linux: a folder without bitwig-studio is refused");
+                Files.writeString(lin.resolve("bitwig-studio"), "");
+                check(lin.resolve("bitwig-studio").equals(Platform.bitwigOfChoice("linux", lin)) && lin.resolve("bitwig-studio").equals(Platform.bitwigOfChoice("linux", lin.resolve("bitwig-studio"))),
+                    "linux: the folder or its bitwig-studio");
+                System.setProperty("launcher.data", root.resolve("data").toString());
+                System.setProperty("launcher.bmlsettings", root.resolve("bml").toString());
+                Files.createDirectories(root.resolve("bml"));
+                Files.writeString(root.resolve("bml/bml.properties"), "mods.disabled=a-mod\nbitwig.executable=/nowhere/Bitwig\n");
+                check(Platform.chosenBitwig() == null, "a chosen Bitwig that is gone counts as none");
+                Platform.chooseBitwig(lin.resolve("bitwig-studio"));
+                Properties p = new Properties();
+                try (InputStream in = Files.newInputStream(root.resolve("bml/bml.properties"))) { p.load(in); }
+                check(lin.resolve("bitwig-studio").toString().equals(p.getProperty("bitwig.executable")) && "a-mod".equals(p.getProperty("mods.disabled"))
+                    && lin.resolve("bitwig-studio").toString().equals(I18n.setting("bitwig")) && lin.resolve("bitwig-studio").equals(Platform.chosenBitwig()),
+                    "the pick goes into Patchbay's bml.properties (its other settings kept) and the launcher's own");
+                Files.delete(root.resolve("bml/bml.properties"));
+                check(lin.resolve("bitwig-studio").equals(Platform.chosenBitwig()), "Patchbay's settings gone: the launcher's own pick");
+            } finally {
+                if (data == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", data);
+                if (bmls == null) System.clearProperty("launcher.bmlsettings"); else System.setProperty("launcher.bmlsettings", bmls);
+                rmTree(root);
+            }
+        }
+
         /** Patchbay's map choice (stock MapPackCatalog): the one pack for the jar's hash. A re-packed jar's build pack (byBuild): revision, then a unique patch version. */
         static void compatSelectTest() throws IOException {
             Path root = Files.createTempDirectory("compat-select"), maps = root.resolve("maps");
@@ -3317,6 +3455,7 @@ public final class PatchbayLauncher {
             listCacheTest();
             compatSelectTest();
             aliasTest();
+            bitwigFindTest();
             hoverTest();
             check(Platform.patchbayWindow("\"C:\\BW\\jre\\bin\\javaw.exe\" --enable-native-access=ALL-UNNAMED -Dbml.root=\"C:\\a b\" -jar \"C:\\a b\\loader\\app\\bml-control.jar\"")
                 && !Platform.patchbayWindow("C:\\BW\\jre\\bin\\java.exe -Dstdout.encoding=UTF-8 -cp C:\\T\\loader\\app\\bml-control.jar dev.bitwigre.bml.JavaPreparer"),

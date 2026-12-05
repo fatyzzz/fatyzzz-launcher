@@ -409,6 +409,15 @@ final class I18n {
         add("Getting one failed:", "Das Besorgen ist fehlgeschlagen:", "L'obtention a échoué :");
         add("Checking the mods took over {n} minutes and was stopped.", "Die Prüfung der Mods dauerte über {n} Minuten und wurde abgebrochen.", "La vérification des mods a pris plus de {n} minutes et a été arrêtée.");
         add("Bitwig Studio.exe wasn't found.", "Bitwig Studio.exe wurde nicht gefunden.", "Bitwig Studio.exe est introuvable.");
+        add("Bitwig Studio wasn't found.", "Bitwig Studio wurde nicht gefunden.", "Bitwig Studio est introuvable.");
+        add("Bitwig Studio wasn't found. Select Bitwig Studio to use with the mods.", "Bitwig Studio wurde nicht gefunden. Wähle das Bitwig Studio, das mit den Mods laufen soll.",
+            "Bitwig Studio est introuvable. Sélectionnez le Bitwig Studio à utiliser avec les mods.");
+        add("Select Bitwig Studio…", "Bitwig Studio wählen…", "Sélectionner Bitwig Studio…");
+        add("Select Bitwig Studio", "Bitwig Studio wählen", "Sélectionner Bitwig Studio");
+        add("Change Bitwig location…", "Bitwig-Speicherort ändern…", "Changer l'emplacement de Bitwig…");
+        add("Change Bitwig…", "Bitwig ändern…", "Changer de Bitwig…");
+        add("That isn't Bitwig Studio: its bitwig.jar wasn't found there.", "Das ist kein Bitwig Studio: Dort wurde keine bitwig.jar gefunden.",
+            "Ce n'est pas Bitwig Studio : son bitwig.jar est introuvable à cet endroit.");
         add("Copy details", "Details kopieren", "Copier les détails");
         add("No permission to write:", "Keine Schreibberechtigung:", "Pas le droit d'écrire :");
         add("The launcher can't build maps on this computer (its automap program is for x86-64 Linux), and no published map for your Bitwig could be downloaded.", "Der Launcher kann auf diesem Computer keine Maps bauen (sein automap-Programm ist für x86-64-Linux), und eine veröffentlichte Map für dein Bitwig ließ sich nicht laden.", "Le lanceur ne peut pas construire de map sur cet ordinateur (son programme automap est pour Linux x86-64), et aucune map publiée pour votre Bitwig n'a pu être téléchargée.");

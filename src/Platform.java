@@ -116,7 +116,7 @@ final class Platform {
         List<String> cmd = new ArrayList<>(WINDOWS
             ? List.of("cmd.exe", "/c", root.resolve("launch-bitwig.cmd").toString())
             : List.of("/bin/sh", root.resolve("launch-bitwig.sh").toString()));
-        Path bitwig = chosenBitwig();
+        Path bitwig = WINDOWS ? windowsBitwigExe() : chosenBitwig(); // Windows: also one found on another drive
         if (bitwig != null) cmd.add(bitwig.toString());
         ProcessBuilder pb = new ProcessBuilder(cmd);
         Map<String, String> env = pb.environment();
@@ -218,27 +218,153 @@ final class Platform {
         throw new IOException(PatchbayLauncher.t("Bitwig Studio's Java wasn't found."));
     }
 
-    /** The Bitwig executable chosen in Patchbay's settings (bitwig.executable in bml.properties), or null. */
+    /**
+     * The Bitwig executable chosen in Patchbay's settings (bitwig.executable in bml.properties), else the one chosen in
+     * the launcher (settings.properties, bitwig); null when neither exists.
+     */
     static Path chosenBitwig() {
-        Path props = patchbaySettings().resolve("bml.properties");
-        if (!Files.isRegularFile(props)) return null;
         Properties p = new Properties();
-        try (InputStream in = Files.newInputStream(props)) {
+        try (InputStream in = Files.newInputStream(Devices.patchbaySettings().resolve("bml.properties"))) {
             p.load(in);
-            String chosen = p.getProperty("bitwig.executable");
-            return chosen != null && Files.exists(Path.of(chosen)) ? Path.of(chosen) : null;
-        } catch (IOException | RuntimeException e) {
-            return null;
+        } catch (IOException | RuntimeException e) { /* none chosen in Patchbay */ }
+        for (String chosen : new String[] { p.getProperty("bitwig.executable"), I18n.setting("bitwig") }) {
+            try {
+                if (chosen != null && !chosen.isBlank() && Files.exists(Path.of(chosen.strip()))) return Path.of(chosen.strip());
+            } catch (RuntimeException badPath) { /* the next one */ }
         }
+        return null;
     }
 
-    /** Bitwig Studio.exe: the one chosen in Patchbay's settings, else the default install place. */
+    /** Bitwig Studio.exe found the last time, so the registry and the drives aren't asked on every look. */
+    private static volatile Path foundExe;
+
+    /**
+     * Bitwig Studio.exe: the one chosen (Patchbay's settings, the launcher's), else the newest in Windows' list of
+     * installed programs, else Program Files, else <drive>\Bitwig Studio and Program Files on every drive; null when none.
+     */
     static Path windowsBitwigExe() {
         Path chosen = chosenBitwig();
         if (chosen != null && Files.isRegularFile(chosen)) return chosen;
-        String pf = System.getenv("ProgramFiles");
-        Path def = Path.of(pf != null ? pf : "C:\\Program Files", "Bitwig Studio", "Bitwig Studio.exe");
-        return Files.isRegularFile(def) ? def : null;
+        Path found = foundExe;
+        if (found != null && Files.isRegularFile(found)) return found;
+        List<Path> tries = new ArrayList<>();
+        for (String key : UNINSTALL_KEYS) {
+            try { tries.addAll(registryBitwigs(run("reg", "query", key, "/s"))); } catch (IOException | InterruptedException | RuntimeException absent) { /* the next one */ }
+        }
+        for (String pf : new String[] { System.getenv("ProgramFiles"), System.getenv("ProgramW6432"), System.getenv("ProgramFiles(x86)") })
+            if (pf != null && !pf.isBlank()) tries.add(Path.of(pf, "Bitwig Studio", "Bitwig Studio.exe"));
+        List<Path> roots = new ArrayList<>();
+        for (java.io.File r : java.io.File.listRoots()) roots.add(r.toPath());
+        tries.addAll(driveTries(roots));
+        for (Path p : tries) {
+            try { if (Files.isRegularFile(p)) return foundExe = p; } catch (RuntimeException badPath) { /* the next one */ }
+        }
+        return null;
+    }
+
+    /** Windows' lists of installed programs: the machine's and the user's, 64-bit and 32-bit views. */
+    static final List<String> UNINSTALL_KEYS = List.of(
+        "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+        "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+        "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+        "HKCU\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall");
+
+    /**
+     * The Bitwig Studio.exe of every entry in `reg query <Uninstall key> /s` output whose DisplayName starts with
+     * "Bitwig Studio", newest DisplayVersion first: InstallLocation's, else the folder of DisplayIcon, else of
+     * UninstallString (when it names a file there, not MsiExec).
+     */
+    static List<Path> registryBitwigs(String regOutput) {
+        record Entry(String version, Path exe) { }
+        List<Entry> found = new ArrayList<>();
+        Map<String, String> values = new HashMap<>();
+        List<String> lines = new ArrayList<>(regOutput.lines().toList());
+        lines.add("HKEY_END");
+        for (String line : lines) {
+            if (line.startsWith("HKEY_")) {
+                String name = values.getOrDefault("DisplayName", "");
+                if (name.regionMatches(true, 0, "Bitwig Studio", 0, 13)) {
+                    Path exe = null;
+                    String loc = unquote(values.getOrDefault("InstallLocation", ""));
+                    if (!loc.isBlank()) exe = winPath(loc).resolve("Bitwig Studio.exe");
+                    for (String from : new String[] { "DisplayIcon", "UninstallString" }) {
+                        String v = unquote(values.getOrDefault(from, "").replaceAll(",\\s*-?\\d+\\s*$", ""));
+                        if (exe != null || !v.matches("(?i)^[a-z]:\\\\.*\\.exe$") || v.toLowerCase(Locale.ROOT).contains("msiexec")) continue;
+                        exe = winPath(v).resolveSibling("Bitwig Studio.exe");
+                    }
+                    if (exe != null) found.add(new Entry(values.getOrDefault("DisplayVersion", ""), exe));
+                }
+                values.clear();
+                continue;
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s+(\\S.*?)\\s{2,}REG_(?:SZ|EXPAND_SZ)\\s{2,}(.*)$").matcher(line);
+            if (m.matches()) values.put(m.group(1), m.group(2).strip());
+        }
+        found.sort((a, b) -> PatchbayLauncher.compareVersions(b.version(), a.version()));
+        List<Path> out = new ArrayList<>();
+        for (Entry e : found) if (!out.contains(e.exe())) out.add(e.exe());
+        return out;
+    }
+
+    private static String unquote(String s) {
+        s = s.strip();
+        return s.startsWith("\"") ? s.substring(1, Math.max(1, s.indexOf('"', 1))) : s;
+    }
+
+    /** A Windows path as a Path on any system (the tests run on macOS too). */
+    private static Path winPath(String s) { return WINDOWS ? Path.of(s) : Path.of(s.replace('\\', '/')); }
+
+    /** Cheap guesses on every drive: <drive>\Bitwig Studio, <drive>\Program Files and Program Files (x86). */
+    static List<Path> driveTries(List<Path> roots) {
+        List<Path> out = new ArrayList<>();
+        for (Path r : roots) {
+            String letter = r.toString().toUpperCase(Locale.ROOT);
+            if (letter.startsWith("A:") || letter.startsWith("B:")) continue; // floppy drives: a look can hang
+            for (String dir : new String[] { "Bitwig Studio", "Program Files/Bitwig Studio", "Program Files (x86)/Bitwig Studio" })
+                out.add(r.resolve(dir).resolve("Bitwig Studio.exe"));
+        }
+        return out;
+    }
+
+    /**
+     * The executable for a Bitwig the user picked (platform "windows": Bitwig Studio.exe or its folder; "macos": the
+     * .app; "linux": the bitwig-studio folder or binary), in the form Patchbay keeps; null when its bitwig.jar isn't there.
+     */
+    static Path bitwigOfChoice(String platform, Path picked) {
+        if (picked == null) return null;
+        Path exe = picked.toAbsolutePath().normalize();
+        if (platform.equals("macos")) {
+            for (Path p = exe; p != null; p = p.getParent())
+                if (p.getFileName() != null && p.getFileName().toString().endsWith(".app")) { exe = p.resolve("Contents/MacOS/BitwigStudio"); break; }
+            return exe.getParent() != null && Files.isRegularFile(exe.getParent().resolveSibling("Java").resolve("bitwig.jar")) ? exe : null;
+        }
+        if (Files.isDirectory(exe)) exe = exe.resolve(platform.equals("windows") ? "Bitwig Studio.exe" : "bitwig-studio");
+        return Files.isRegularFile(exe) && Files.isRegularFile(exe.resolveSibling("bin").resolve("bitwig.jar")) ? exe : null;
+    }
+
+    /**
+     * Remembers the user's Bitwig: bitwig.executable in Patchbay's bml.properties (as Patchbay's own Browse does, so
+     * Patchbay starts the same one) and the launcher's own setting.
+     */
+    static void chooseBitwig(Path exe) throws IOException {
+        Path file = Devices.patchbaySettings().resolve("bml.properties");
+        Properties p = new Properties();
+        if (Files.isRegularFile(file)) try (java.io.Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) { p.load(r); }
+        p.setProperty("bitwig.executable", exe.toAbsolutePath().normalize().toString());
+        Files.createDirectories(file.getParent());
+        try (java.io.Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) { p.store(w, "BML configuration"); }
+        I18n.remember("bitwig", exe.toAbsolutePath().normalize().toString());
+        foundExe = null;
+    }
+
+    /** The Bitwig the launcher uses now (its executable), or null when none was found. */
+    static Path currentBitwig() {
+        if (WINDOWS) return windowsBitwigExe();
+        Path chosen = chosenBitwig();
+        if (chosen != null) return chosen;
+        Path jar = bitwigJar();
+        if (jar == null) return null;
+        return MAC ? jar.getParent().resolveSibling("MacOS").resolve("BitwigStudio") : jar.getParent().resolveSibling("bitwig-studio");
     }
 
     // ---------- processes ----------
