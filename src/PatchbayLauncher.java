@@ -2697,22 +2697,63 @@ public final class PatchbayLauncher {
 
     private static String tail(String text, int chars) { return text.length() <= chars ? text : "…" + text.substring(text.length() - chars); }
 
-    /** Names the mods and why; offers to switch them off and start Bitwig again. */
+    /**
+     * Names the mods and why, one short line each (BML's words up to its details; the whole reason on hover, or on a
+     * click on the row); offers to switch them off, with or without starting Bitwig again.
+     */
     private void offerSwitchOff(Path root, Map<String, String> mods, String intro) {
-        StringBuilder b = new StringBuilder("<html><body style='width:460px'><p>" + esc(intro) + "</p><ul>");
         Map<String, Mods.Installed> have = Mods.installed(root.resolve("mods"));
+        JPanel list = new JPanel();
+        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+        list.setOpaque(false);
         for (Map.Entry<String, String> e : mods.entrySet()) {
             Mods.Installed m = have.get(e.getKey());
-            b.append("<li><b>").append(esc(m == null ? e.getKey() : m.name())).append("</b><br>").append(esc(e.getValue())).append("</li>");
+            String name = m == null ? e.getKey() : m.name(), why = e.getValue(), full = why.startsWith(name + " ") ? why.substring(name.length() + 1) : why;
+            int cut = full.indexOf(" (");
+            String brief = cut > 0 ? full.substring(0, cut) + " …" : full;
+            JPanel row = new JPanel(new BorderLayout(0, 2));
+            row.setOpaque(false);
+            row.setBorder(new EmptyBorder(4, 0, 4, 0));
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            row.add(Theme.label(name, Theme.bold(13f), Theme.TEXT), BorderLayout.NORTH);
+            JLabel reason = Theme.wrapped(brief, 420, Theme.SOFT, 12f);
+            row.add(reason, BorderLayout.CENTER);
+            String tip = "<html><body style='width:420px'>" + esc(full) + "</body></html>";
+            row.setToolTipText(tip);
+            reason.setToolTipText(tip);
+            if (cut > 0) {
+                row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                java.awt.event.MouseAdapter expand = new java.awt.event.MouseAdapter() {
+                    boolean open;
+                    @Override public void mouseClicked(java.awt.event.MouseEvent ev) {
+                        open = !open;
+                        row.remove(1);
+                        row.add(Theme.wrapped(open ? full : brief, 420, Theme.SOFT, 12f), BorderLayout.CENTER);
+                        row.getComponent(1).addMouseListener(this);
+                        ((JComponent) row.getComponent(1)).setToolTipText(tip);
+                        list.revalidate();
+                        list.repaint();
+                    }
+                };
+                row.addMouseListener(expand);
+                reason.addMouseListener(expand);
+            }
+            list.add(row);
         }
-        b.append("</ul></body></html>");
-        Object[] keys = { t("Switch off and start"), t("Leave them") };
-        if (JOptionPane.showOptionDialog(frame, b.toString(), APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, keys, keys[0]) != 0) return;
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        p.setOpaque(false);
+        p.add(Theme.wrapped(intro, 440, Theme.TEXT, 13f), BorderLayout.NORTH);
+        JScrollPane scroll = Theme.scrolling(list);
+        scroll.setPreferredSize(new Dimension(460, Math.min(320, list.getPreferredSize().height + 8)));
+        p.add(scroll, BorderLayout.CENTER);
+        Object[] keys = { t("Switch off and start"), t("Switch off"), t("Leave them") };
+        int choice = JOptionPane.showOptionDialog(frame, p, APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, keys, keys[0]);
+        if (choice != 0 && choice != 1) return;
         try {
             for (String id : mods.keySet()) Mods.setEnabled(id, false);
         } catch (IOException ex) { error(ex.getMessage()); return; }
         modsPanel.reload();
-        launch(root, bitwigRunning());
+        if (choice == 0) launch(root, bitwigRunning());
     }
 
     private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
