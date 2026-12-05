@@ -3059,7 +3059,8 @@ public final class PatchbayLauncher {
                 check(Automap.dropStaleAliases(root, jar).equals(List.of("macos-6.1.7-map1-local")), "the original removed: its copy goes");
                 // other classes than the build's: no copy (automap builds a map from the jar instead)
                 pack = realPack(maps, "macos-6.1.7-map1", "macos-6.1.7", osha, List.of("a", "com/x/b", "gone"));
-                check(overlayTried(root, pack, mine, jar).contains("build --maps " + maps + " --jar " + mine + " --target macos-6.1.7 --source macos-6.1.7 --id macos-6.1.7-map1-local --out ")
+                // the stand-in automap (overlayTried) is a shell script
+                if (!Platform.WINDOWS) check(overlayTried(root, pack, mine, jar).contains("build --maps " + maps + " --jar " + mine + " --target macos-6.1.7 --source macos-6.1.7 --id macos-6.1.7-map1-local --out ")
                     && !Files.exists(maps.resolve("macos-6.1.7-map1-local")), "a class the map names differs in the jar: automap lays the pack over the jar, no plain copy");
                 pack = realPack(maps, "macos-6.1.7-map1", "macos-6.1.7", osha, List.of("a"));
                 Path kept = Files.createDirectories(root.resolve("bitwig-jars").resolve("6.1.7"));
@@ -3067,7 +3068,7 @@ public final class PatchbayLauncher {
                 patched.put("com/x/b", "23");
                 Path patchedJar = fakeJar(root.resolve("patched.jar"), patched, null);
                 Files.copy(orig, kept.resolve("bitwig.jar"));
-                check(overlayTried(root, pack, patchedJar, jar).contains("--source-jar " + kept.resolve("bitwig.jar")), "the build's jar kept and a class differs: the overlay, matched with that jar");
+                if (!Platform.WINDOWS) check(overlayTried(root, pack, patchedJar, jar).contains("--source-jar " + kept.resolve("bitwig.jar")), "the build's jar kept and a class differs: the overlay, matched with that jar");
                 check(Automap.alias(root, pack, mine, jar) != null, "the build's jar kept and every class alike: a copy");
             } finally {
                 if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
