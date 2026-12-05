@@ -176,6 +176,8 @@ public final class PatchbayLauncher {
 
     /** The feed (releases.atom, ten a page) names the releases; each one's files come from its expanded_assets page. */
     static String webReleases(String repo) throws IOException {
+        String indexed = Index.releases(repo);
+        if (indexed != null) return indexed;
         List<String[]> releases = new ArrayList<>();
         String after = "";
         for (int page = 0; page < FEED_PAGES; page++) {
@@ -301,15 +303,17 @@ public final class PatchbayLauncher {
      * A failed request is tried once more before that, since a first failure often clears.
      */
     static final long FRESH_MS = 5 * 60_000;
-    private static volatile long freshSince;
+    static volatile long freshSince;
 
     /** Refresh was pressed: answers kept before now are asked for again, however fresh. */
     static void refreshNow() { freshSince = System.currentTimeMillis(); }
 
     static String httpText(String url) throws IOException {
+        String indexed = Index.answer(url);
+        if (indexed != null) return indexed;
         Path dir = data().resolve("cache").resolve("http");
         String key = cacheKey(url);
-        Path body = dir.resolve(key + ".txt"), tag = dir.resolve(key + ".etag");
+        Path body = dir.resolve(key + ".txt"), tag = dir.resolve(key + ".etag"), modified = dir.resolve(key + ".modified");
         // asked less than five minutes ago, and not since Refresh was pressed: the kept answer will do
         try {
             long kept = Files.isRegularFile(body) ? Files.getLastModifiedTime(body).toMillis() : 0;
@@ -318,13 +322,13 @@ public final class PatchbayLauncher {
         IOException last = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
-                return fetchText(url, body, tag);
+                return fetchText(url, body, tag, modified);
             } catch (RateLimited limited) {
                 last = limited;
                 break;
             } catch (Gone gone) {
                 // GitHub says it's not there (any more): the kept copy is out of date, never shown again
-                try { Files.deleteIfExists(body); Files.deleteIfExists(tag); } catch (IOException ignored) { }
+                try { Files.deleteIfExists(body); Files.deleteIfExists(tag); Files.deleteIfExists(modified); } catch (IOException ignored) { }
                 throw gone;
             } catch (IOException ex) {
                 last = ex;
@@ -344,15 +348,17 @@ public final class PatchbayLauncher {
         }
     }
 
-    private static String fetchText(String url, Path body, Path tag) throws IOException {
+    private static String fetchText(String url, Path body, Path tag, Path modified) throws IOException {
         HttpURLConnection c = open(url);
         c.setRequestProperty("Accept", "application/vnd.github+json");
         if (Files.isRegularFile(body) && Files.isRegularFile(tag)) c.setRequestProperty("If-None-Match", Files.readString(tag).trim());
+        if (Files.isRegularFile(body) && Files.isRegularFile(modified)) c.setRequestProperty("If-Modified-Since", Files.readString(modified).trim());
         try {
             int status;
             Connection.waiting(true);
             try { status = c.getResponseCode(); } catch (IOException none) { Connection.unreachable(); throw none; } finally { Connection.waiting(false); }
             Connection.answered(c, status);
+            if (System.getProperty("launcher.timing") != null) System.out.println("request: " + status + " " + url); // for measuring
             if (status == 304) {
                 try { Files.setLastModifiedTime(body, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis())); } catch (IOException ignored) { }
                 return Files.readString(body);
@@ -372,13 +378,16 @@ public final class PatchbayLauncher {
                 String etag = c.getHeaderField("ETag");
                 if (etag != null) Files.writeString(tag, etag);
                 else Files.deleteIfExists(tag);
+                String lastModified = c.getHeaderField("Last-Modified");
+                if (lastModified != null) Files.writeString(modified, lastModified);
+                else Files.deleteIfExists(modified);
             } catch (IOException cacheFull) { /* the answer is still good without the cache */ }
             return text;
         } finally { c.disconnect(); }
     }
 
     static HttpURLConnection open(String url) throws IOException {
-        if (!url.startsWith("https://")) throw new IOException("only https: " + url);
+        if (!url.startsWith("https://") && !url.startsWith("http://127.0.0.1:")) throw new IOException("only https: " + url); // 127.0.0.1: the self-test's server
         HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
         c.setInstanceFollowRedirects(true);
         c.setConnectTimeout(20_000);
@@ -3198,6 +3207,86 @@ public final class PatchbayLauncher {
             }
         }
 
+        /** httpText against a local server: an answer is kept with its ETag, a 304 reuses it, a new ETag replaces it; then the index answers API questions. */
+        static void httpCacheAndIndexTest() throws IOException {
+            String before = System.getProperty("launcher.data"), beforeIndex = System.getProperty("launcher.index");
+            Path tmp = Files.createTempDirectory("launcher-http-test");
+            System.setProperty("launcher.data", tmp.toString());
+            String[] served = { "\"v1\"", "one" }, index = { "" };
+            List<String> seen = Collections.synchronizedList(new ArrayList<>());
+            com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/a", x -> {
+                String match = x.getRequestHeaders().getFirst("If-None-Match");
+                boolean same = served[0].equals(match);
+                seen.add((same ? "304 " : "200 ") + match + " " + x.getRequestHeaders().getFirst("If-Modified-Since"));
+                x.getResponseHeaders().set("ETag", served[0]);
+                x.getResponseHeaders().set("Last-Modified", "Sat, 05 Dec 2026 10:00:00 GMT");
+                byte[] b = served[1].getBytes(StandardCharsets.UTF_8);
+                x.sendResponseHeaders(same ? 304 : 200, same ? -1 : b.length);
+                if (!same) x.getResponseBody().write(b);
+                x.close();
+            });
+            server.createContext("/index.json", x -> {
+                byte[] b = index[0].getBytes(StandardCharsets.UTF_8);
+                x.sendResponseHeaders(200, b.length);
+                x.getResponseBody().write(b);
+                x.close();
+            });
+            server.start();
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            try {
+                check(httpText(base + "/a").equals("one") && seen.equals(List.of("200 null null")), "the first answer is fetched: " + seen);
+                check(httpText(base + "/a").equals("one") && seen.size() == 1, "asked again within five minutes, the kept answer is used");
+                pause(); refreshNow();
+                check(httpText(base + "/a").equals("one") && seen.get(1).equals("304 \"v1\" Sat, 05 Dec 2026 10:00:00 GMT"), "then GitHub is asked with the ETag and date, and 304 reuses the kept answer: " + seen);
+                served[0] = "\"v2\""; served[1] = "two";
+                pause(); refreshNow();
+                check(httpText(base + "/a").equals("two") && seen.get(2).startsWith("200 \"v1\""), "a changed ETag brings the new answer");
+                pause(); refreshNow();
+                check(httpText(base + "/a").equals("two") && seen.get(3).startsWith("304 \"v2\""), "and the new ETag is kept");
+
+                String rel = "{\"tag_name\":\"%s\",\"html_url\":\"https://x\",\"published_at\":\"2026-01-0%s\",\"prerelease\":%s,\"body\":\"notes %s\",\"assets\":[{\"name\":\"m-1.0.%s.zip\",\"browser_download_url\":\"https://x/m.zip\",\"download_count\":4}]}";
+                java.util.function.Function<java.time.Instant, String> made = at -> "{\"format\":1,\"generated_at\":\"" + at.truncatedTo(java.time.temporal.ChronoUnit.SECONDS) + "\","
+                    + "\"list\":{\"sources\":[{\"group\":\"mods\",\"repo\":\"o/r\"}]},\"topics\":{\"patchbay-mod\":{\"items\":[{\"full_name\":\"o/r\",\"archived\":false,\"fork\":false}]}},"
+                    + "\"repos\":{\"O/R\":{\"info\":{\"owner\":{\"login\":\"O\"},\"description\":\"What it is\",\"pushed_at\":\"2026-11-30T00:00:00Z\",\"stargazers_count\":5,\"license\":null},"
+                    + "\"releases\":[" + String.format(rel, "v3", 3, true, 3, 3) + "," + String.format(rel, "v2", 2, false, 2, 2) + "," + String.format(rel, "v1", 1, false, 1, 1) + "],"
+                    + "\"tree\":{\"truncated\":false,\"tree\":[{\"path\":\"m/mod.json\",\"type\":\"blob\",\"sha\":\"s\",\"size\":1}]}},"
+                    + "\"d/e\":{\"info\":{\"owner\":{\"login\":\"d\"}},\"tree\":{\"truncated\":false,\"tree\":[]}}}}";
+                index[0] = made.apply(java.time.Instant.now());
+                System.setProperty("launcher.index", base + "/index.json");
+                pause(); refreshNow();
+                String api = "https://api.github.com/";
+                check(Index.parse(index[0]) != null && "What it is".equals(Sources.repoInfo("o/r").description()) && Sources.repoInfo("o/r").stars() == 5,
+                    "a repository's card comes from the index (its name in any case), without asking GitHub");
+                List<Object> page2 = Mods.Json.array(Mods.Json.parse(httpText(api + "repos/o/r/releases?per_page=2&page=2")));
+                check(page2.size() == 1 && "v1".equals(Mods.Json.text(Mods.Json.object(page2.get(0)), "tag_name")), "the index's releases are paged as the API pages them");
+                check(Mods.parseCatalog(webReleases("o/r"), "o/r").get("m").added().startsWith("2026-01-01"), "the release list comes from the index, first release date included");
+                check(httpText(api + "repos/o/r/releases/latest").contains("\"v2\"") && httpText(api + "repos/o/r/releases/tags/v1").contains("notes 1"),
+                    "latest skips prereleases; a release by tag has its notes");
+                check(Mods.modFolders("o/r", null).equals(Set.of("m")) && httpText(api + "search/repositories?q=topic:patchbay-mod&sort=updated&per_page=100").contains("o/r")
+                    && httpText("https://raw.githubusercontent.com/" + Sources.LIST_REPO + "/HEAD/sources.json").contains("o/r"), "trees, the topic search and the author's list come from the index");
+                check(Index.answer(api + "repos/someone/else") == null && Index.answer(api + "repos/d/e/releases?per_page=100") == null && Index.releases("d/e") == null
+                    && Index.answer(api + "search/repositories?q=topic:other") == null, "what the index doesn't hold is asked of GitHub as before");
+                index[0] = made.apply(java.time.Instant.now().minusSeconds(7 * 3600));
+                pause(); refreshNow();
+                check(Index.answer(api + "repos/o/r") == null, "an index older than six hours isn't used");
+                System.setProperty("launcher.index", "http://127.0.0.1:1/index.json");
+                index[0] = made.apply(java.time.Instant.now());
+                pause(); refreshNow();
+                check(Index.answer(api + "repos/o/r") == null, "nor is an index that can't be had (the last one kept was stale)");
+                boolean refused = false;
+                try { Index.parse(index[0].replace("\"format\":1", "\"format\":2")); } catch (RuntimeException e) { refused = true; }
+                check(refused, "an index in a format this launcher doesn't know is refused");
+            } finally {
+                server.stop(0);
+                if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
+                if (beforeIndex == null) System.clearProperty("launcher.index"); else System.setProperty("launcher.index", beforeIndex);
+                refreshNow(); // the test's index is not used after it
+            }
+        }
+
+        private static void pause() { try { Thread.sleep(5); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
+
         static void listCacheTest() throws IOException {
             String before = System.getProperty("launcher.data");
             Path tmp = Files.createTempDirectory("launcher-cache-test");
@@ -3476,6 +3565,7 @@ public final class PatchbayLauncher {
             check(!Mods.ASSET.matcher("macos-6.1.8-auto1" + MAP_SUFFIX).matches() && !Mods.ASSET.matcher("linux-6.1.10-auto1" + MAP_SUFFIX).matches(),
                 "map pack names don't read as mod files in older launchers either");
             listCacheTest();
+            httpCacheAndIndexTest();
             compatSelectTest();
             aliasTest();
             bitwigFindTest();
