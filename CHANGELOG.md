@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+
+- **No more false "Not compatible" on a new Bitwig:** when Patchbay has no map for the installed Bitwig (6.1.10, say), the launcher now gets one right away in the background, our published map or one built here from your Bitwig, instead of waiting for Start. Meanwhile the mod details say the map is being got rather than "Not compatible, update Patchbay or Bitwig", and a missing map no longer counts as a problem or hides mods in Browse. If getting it fails, the details show why, with a Get a map key.
+
 ## 1.0.5
 
 - **Theme card picture offline:** when a theme's picture can't be downloaded, the details card shows none instead of the previous theme's picture.
