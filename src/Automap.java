@@ -56,9 +56,10 @@ final class Automap {
 
     // ---- source pack ------------------------------------------------------------------------------------------------
     /**
-     * The pack a map for this jar is built from: on its platform, the newest build at or below it (an official map
-     * before ours), else the oldest above it; a pack whose own jar is kept (sha256 in keptShas) wins over any without,
-     * since automap then reads both builds' code instead of the pack's names only. Null when there is no pack.
+     * The pack a map for this jar is built from: an official one only (building from our own packs would stack their
+     * errors step by step), on its platform, the newest build at or below it, else the oldest above it; a pack whose own
+     * jar is kept (sha256 in keptShas) wins over any without, since automap then reads both builds' code instead of the
+     * pack's names only. Null when there is no official pack.
      */
     static Path sourcePack(Path root, Compat.JarId jar, Set<String> keptShas) {
         Path best = null;
@@ -66,7 +67,7 @@ final class Automap {
         try (Stream<Path> s = Files.list(root.resolve("maps"))) {
             for (Path dir : s.filter(Files::isDirectory).sorted().toList()) {
                 Compat.Target t = Compat.readPack(dir);
-                if (t == null || !t.platform().equalsIgnoreCase(jar.platform()) || jar.sha256().equalsIgnoreCase(t.jarSha())
+                if (t == null || ours(t) || !t.platform().equalsIgnoreCase(jar.platform()) || jar.sha256().equalsIgnoreCase(t.jarSha())
                         || t.build().key().equals(jar.key())) continue;
                 boolean kept = t.jarSha() != null && keptShas.contains(t.jarSha().toLowerCase(java.util.Locale.ROOT));
                 boolean btKept = bt != null && bt.jarSha() != null && keptShas.contains(bt.jarSha().toLowerCase(java.util.Locale.ROOT));
@@ -94,13 +95,42 @@ final class Automap {
         boolean below = PatchbayLauncher.compareVersions(t.bitwig(), version) <= 0, thanBelow = PatchbayLauncher.compareVersions(than.bitwig(), version) <= 0;
         if (below != thanBelow) return below;
         int c = PatchbayLauncher.compareVersions(t.bitwig(), than.bitwig());
-        if (c != 0) return below ? c > 0 : c < 0;
-        return !ours(t) && ours(than);
+        return below ? c > 0 : c < 0;
     }
 
     /** A pack automap made (…-auto1), not an official one. */
-    private static boolean ours(Compat.Target t) {
-        return t.packId().matches(".*-auto\\d+");
+    static boolean ours(Compat.Target t) {
+        return t.packId() != null && t.packId().matches(".*-auto\\d+");
+    }
+
+    /**
+     * Removes our packs (…-autoN) for a build that also has an official pack in root/maps: the same target jar, or the
+     * same platform and version with a patch number. Patchbay refuses two packs for one jar, and the official one is
+     * the better map. Returns the removed pack ids.
+     */
+    static List<String> dropSuperseded(Path root) {
+        List<String> gone = new ArrayList<>();
+        Map<Path, Compat.Target> all = new LinkedHashMap<>();
+        if (root == null) return gone;
+        try (Stream<Path> s = Files.list(root.resolve("maps"))) {
+            for (Path dir : s.filter(Files::isDirectory).sorted().toList()) {
+                Compat.Target t = Compat.readPack(dir);
+                if (t != null) all.put(dir, t);
+            }
+        } catch (IOException | RuntimeException e) {
+            return gone; // no maps folder
+        }
+        for (Map.Entry<Path, Compat.Target> e : all.entrySet()) {
+            Compat.Target t = e.getValue();
+            if (!ours(t)) continue;
+            boolean official = all.values().stream().anyMatch(o -> !ours(o) && o.platform().equalsIgnoreCase(t.platform())
+                && ((o.jarSha() != null && o.jarSha().equalsIgnoreCase(t.jarSha()))
+                    || (t.bitwig() != null && t.bitwig().equals(o.bitwig()) && t.bitwig().matches("\\d+\\.\\d+\\.\\d+"))));
+            if (!official) continue;
+            try { PatchbayLauncher.deleteTree(e.getKey()); gone.add(t.packId()); }
+            catch (IOException ignored) { } // in use or read-only: Patchbay reports the conflict itself
+        }
+        return gone;
     }
 
 

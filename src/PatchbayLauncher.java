@@ -2344,6 +2344,9 @@ public final class PatchbayLauncher {
     static String fetchMap(Path root, Path jarPath, Compat.JarId jar, boolean build, Consumer<String> status) throws IOException, InterruptedException {
         Path pack = null;
         String note = null;
+        Automap.dropSuperseded(root);
+        Compat.Selected had = Compat.select(root, jar);
+        if (had != null && !Automap.ours(had.target())) return null; // an official map: never one of ours beside it
         try {
             if (!build) pack = downloadMap(root, jar, status);
             if (pack == null) {
@@ -2403,6 +2406,7 @@ public final class PatchbayLauncher {
             String problem = null;
             boolean tried = false;
             synchronized (prepLock) {
+                Automap.dropSuperseded(root);
                 if (!launching && jarPath != null && needsMap(jar, asked ? List.of("asked") : Compat.versions(root, Platform.suffix()), Compat.select(root, jar), asked ? null : mapFailedFor)) {
                     tried = true;
                     String getting = t("Getting a map for Bitwig {v}…").replace("{v}", jar.version());
@@ -2520,6 +2524,7 @@ public final class PatchbayLauncher {
         Path root = cur == null ? null : folderOf(cur);
         new Thread(() -> {
             Compat.JarId jar = Compat.installed();
+            if (root != null) Automap.dropSuperseded(root); // an official map imported meanwhile replaces ours
             Compat.Selected chosen = jar == null || root == null ? null : Compat.select(root, jar);
             String text = jar == null || root == null ? "" : Compat.describe(jar, chosen);
             boolean want = root != null && needsMap(jar, Compat.versions(root, Platform.suffix()), chosen, mapFailedFor);
@@ -2901,8 +2906,10 @@ public final class PatchbayLauncher {
                     "macos: the chosen app's Contents/Java first");
                 check(Automap.shippedRuns("linux", "amd64") && !Automap.shippedRuns("linux", "aarch64") && Automap.shippedRuns("windows", "aarch64") && Automap.shippedRuns("macos", "aarch64"),
                     "automap ships for macOS, Windows (Arm runs the x86-64 one) and x86-64 Linux; not Arm Linux");
+                check(Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "windows", "ee".repeat(32)), Set.of()) == null, "only our windows-6.1.9-auto1: no official pack to build a Windows map from");
+                fakePack(maps, "windows-6.1.7-map1", "windows-6.1.7", "a7".repeat(32), null);
                 Path winSrc = Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "windows", "ee".repeat(32)), Set.of());
-                check(winSrc != null && winSrc.getFileName().toString().equals("windows-6.1.9-auto1"), "a Windows map is built from a Windows pack: " + winSrc);
+                check(winSrc != null && winSrc.getFileName().toString().equals("windows-6.1.7-map1"), "a Windows map is built from an official Windows pack, not our newer one: " + winSrc);
                 check(Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "linux", "ee".repeat(32)), Set.of()) == null, "no Linux pack: nothing to build a Linux map from");
                 Path from = Files.createDirectories(root.resolve("moving").resolve("a")), to = root.resolve("moving").resolve("b");
                 Files.writeString(from.resolve("f"), "x");
@@ -2912,12 +2919,25 @@ public final class PatchbayLauncher {
                 check(shortPaths(err).equals("Couldn't write /Users/…/.download-123/macos-6.1.10-auto1_map.zip: denied"), "a long path is cut in the middle: " + shortPaths(err));
                 check(shortPaths("C:\\Users\\someone\\AppData\\Roaming\\PatchbayLauncher\\installs\\maps\\x.zip is busy").equals("C:\\Users\\…\\maps\\x.zip is busy"), "a Windows path too");
                 check(shortPaths("see /tmp/a.zip and/or this").equals("see /tmp/a.zip and/or this"), "short paths and words with a slash stay");
-                // a map is built from the newest pack at or below the jar's version, an official one before ours
+                // a map is built from the newest official pack at or below the jar's version, never from ours
                 Path src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)), Set.of());
-                check(src != null && src.getFileName().toString().startsWith("macos-6.1.8-auto"), "built from the newest pack below: " + src);
+                check(src != null && src.getFileName().toString().equals("macos-6.1.7-map1"), "built from the newest official pack below, not our 6.1.8: " + src);
                 fakePack(maps, "macos-6.1.8-map1", "macos-6.1.8", "ac".repeat(32), null);
                 src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)), Set.of());
-                check(src != null && src.getFileName().toString().equals("macos-6.1.8-map1"), "an official map before ours for the same build: " + src);
+                check(src != null && src.getFileName().toString().equals("macos-6.1.8-map1"), "the newest official pack below: " + src);
+                // ours beside an official pack for the same build (same jar, or same patch version) is removed; others stay
+                fakePack(maps, "macos-6.1.10-auto1", "macos-6.1.10", "10".repeat(32), r1);
+                fakePack(maps, "macos-6.1.10-map1", "macos-6.1.10", "10".repeat(32), null);
+                fakePack(maps, "windows-6.1.7-auto1", "windows-6.1.7", "b7".repeat(32), null);
+                String before = System.getProperty("launcher.data");
+                System.setProperty("launcher.data", root.toString()); // deleteTree stays inside the launcher's folder
+                List<String> gone;
+                try { gone = Automap.dropSuperseded(root); }
+                finally { if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before); }
+                check(gone.containsAll(List.of("macos-6.1.10-auto1", "macos-6.1.8-auto1", "macos-6.1.8-auto2", "windows-6.1.7-auto1")) && gone.size() == 4
+                    && Files.isDirectory(maps.resolve("windows-6.1.9-auto1")) && Files.isDirectory(maps.resolve("macos-6.1.10-map1")), "ours dropped where an official map exists: " + gone);
+                s = Compat.select(root, new Compat.JarId("6.1.10", r1, "macos", "10".repeat(32)));
+                check(s != null && s.target().packId().equals("macos-6.1.10-map1"), "then Patchbay picks the official map (two for one jar would stop it)");
                 src = Automap.sourcePack(root, new Compat.JarId("6.0.5", r3, "macos", "ee".repeat(32)), Set.of());
                 check(src != null && src.getFileName().toString().equals("macos-6.1-map1"), "a jar older than every pack: the oldest above: " + src);
                 src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)), Set.of("cc".repeat(32)));
