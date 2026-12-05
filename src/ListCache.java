@@ -42,6 +42,10 @@ final class ListCache {
         for (Record r : items) encoded.add(encode(r));
         root.put("items", encoded);
         root.put("extra", extra);
+        write(kind, root);
+    }
+
+    private static void write(String kind, Map<String, Object> root) {
         Path f = file(kind);
         try {
             Files.createDirectories(f.getParent());
@@ -63,6 +67,25 @@ final class ListCache {
         } catch (IOException | RuntimeException | ReflectiveOperationException none) {
             return null;
         }
+    }
+
+    /** Keeps records by key (what each repository's card shows), each with its own time inside; nothing ties them to the sources. */
+    static void saveMap(String kind, Map<String, ? extends Record> items) {
+        Map<String, Object> root = new LinkedHashMap<>();
+        items.forEach((k, r) -> root.put(k, encode(r)));
+        write(kind, root);
+    }
+
+    /** The records kept by saveMap; empty when there are none or they can't be read. */
+    static <T extends Record> Map<String, T> readMap(String kind, Class<T> type) {
+        Map<String, T> out = new java.util.HashMap<>();
+        try {
+            for (Map.Entry<String, Object> e : Mods.Json.object(Mods.Json.parse(Files.readString(file(kind)))).entrySet())
+                out.put(e.getKey(), type.cast(decode(e.getValue(), type)));
+        } catch (IOException | RuntimeException | ReflectiveOperationException none) {
+            out.clear(); // only a cache: asked again
+        }
+        return out;
     }
 
     /** A map of texts kept in extra (empty when absent). */
@@ -108,6 +131,7 @@ final class ListCache {
             return List.copyOf(out);
         }
         Class<?> c = (Class<?>) type;
+        if (v == null && !c.isPrimitive()) return null;
         if (c.isRecord()) {
             Map<String, Object> m = Mods.Json.object(v);
             RecordComponent[] parts = c.getRecordComponents();

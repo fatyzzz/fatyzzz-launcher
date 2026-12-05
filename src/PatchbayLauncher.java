@@ -3225,6 +3225,24 @@ public final class PatchbayLauncher {
                 long at = System.currentTimeMillis();
                 String hhmm = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()));
                 check(ListCache.offlineNote(at).contains(hhmm), "offline, the kept list says when it is from");
+                // the Sources cards: kept by repository, read back, fresh for a day or until Refresh
+                Sources.RepoInfo info = new Sources.RepoInfo("o", "What it is", "2026-11-30", 12, "MIT");
+                Map<String, Sources.KeptRepo> cards = Map.of("mods o/r", new Sources.KeptRepo(info, new Sources.Holds(3, false), at),
+                    "themes o/list", new Sources.KeptRepo(null, new Sources.Holds(5, true), 0));
+                ListCache.saveMap("repos", cards);
+                check(ListCache.readMap("repos", Sources.KeptRepo.class).equals(cards), "the repositories' cards are kept and read back, without info too");
+                Files.writeString(ListCache.file("repos"), "{broken");
+                check(ListCache.readMap("repos", Sources.KeptRepo.class).isEmpty(), "broken kept cards are asked about again");
+                long day = Sources.REPO_FRESH_MS;
+                check(Sources.stale(null, at, 0) && !Sources.stale(cards.get("mods o/r"), at + day - 1, 0) && Sources.stale(cards.get("mods o/r"), at + day, 0)
+                    && Sources.stale(cards.get("mods o/r"), at + 1, at + 1) && Sources.stale(cards.get("themes o/list"), at, 0),
+                    "a kept card is fresh for a day, until Refresh, and a half one is asked about again");
+                Sources.KeptRepo had = cards.get("mods o/r");
+                check(Sources.merged(had, null, new Sources.Holds(-1, false), at) == null
+                    && Sources.merged(had, null, new Sources.Holds(4, false), at + 5).equals(new Sources.KeptRepo(info, new Sources.Holds(4, false), 0))
+                    && Sources.merged(had, info, new Sources.Holds(-1, false), at + 5).equals(new Sources.KeptRepo(info, new Sources.Holds(3, false), 0))
+                    && Sources.merged(null, info, new Sources.Holds(2, false), at + 5).equals(new Sources.KeptRepo(info, new Sources.Holds(2, false), at + 5)),
+                    "a failed answer keeps the kept card; a half one keeps the other half");
             } finally {
                 if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
                 try (var walk = Files.walk(tmp)) { walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
@@ -3315,6 +3333,13 @@ public final class PatchbayLauncher {
                 && Sources.upstreamPatchbay("patchbay", "https://github.com/shaboogen-dev/Patchbay", Platform.releasePattern())
                 && !Sources.upstreamPatchbay("patchbay", "shaboogen-dev/Patchbay", "BML-*-custom.zip") && !Sources.upstreamPatchbay("patchbay", "someone/Patchbay", null),
                 "the old upstream Patchbay source moves to our fork");
+            List<Sources.Source> pair = List.of(new Sources.Source("patchbay", Sources.PATCHBAY, "fatyzzz/Patchbay", "*", true, true),
+                new Sources.Source("own", Sources.PATCHBAY, "o/Patchbay", "*", false, false), new Sources.Source("m", Sources.MODS, "o/m", "*.zip", false, true));
+            List<Sources.Source> flipped = Sources.toggled(pair, "own", true);
+            check(flipped != null && !flipped.get(0).enabled() && flipped.get(1).enabled() && flipped.get(2).enabled(), "a Patchbay source on turns the other one off");
+            check(Sources.toggled(pair, "patchbay", false) == null && Sources.toggled(pair, "nothing", true) == null, "the only Patchbay source on can't go off");
+            List<Sources.Source> modOff = Sources.toggled(pair, "m", false);
+            check(modOff != null && !modOff.get(2).enabled() && modOff.get(0).enabled() && Sources.toggled(modOff, "m", true).equals(pair), "a mod source goes off and back on, the rest as it was");
             String json = "[{\"tag_name\": \"0.36.0-dev.9+bitwig-6.1.7\", \"assets\": [{\"browser_download_url\": "
                 + "\"https://github.com/o/r/releases/download/0.36.0-dev.9%2Bbitwig-6.1.7/BML-0.36.0-dev.9-linux.zip\"},"
                 + "{\"browser_download_url\": \"https://github.com/o/r/releases/download/0.36.0-dev.9%2Bbitwig-6.1.7/BML-0.36.0-dev.9-macos.zip\"}]},"

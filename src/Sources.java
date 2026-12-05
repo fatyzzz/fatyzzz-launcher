@@ -369,6 +369,49 @@ final class Sources {
     /** What a repository holds for its group: how many mods, devices or themes (0: nothing the launcher can use), or, for a list of theme repositories, how many it links to. */
     record Holds(int count, boolean list) { }
 
+    /**
+     * The sources with one switched on or off; switching a Patchbay source on switches the other Patchbay ones off.
+     * Null when that would leave Patchbay with no source on.
+     */
+    static List<Source> toggled(List<Source> sources, String id, boolean on) {
+        Source s = sources.stream().filter(x -> x.id().equals(id)).findFirst().orElse(null);
+        if (s == null) return null;
+        List<Source> next = new ArrayList<>();
+        for (Source x : sources) {
+            if (x.id().equals(id)) next.add(x.withEnabled(on));
+            else if (on && s.group().equals(PATCHBAY) && x.group().equals(PATCHBAY)) next.add(x.withEnabled(false));
+            else next.add(x);
+        }
+        if (s.group().equals(PATCHBAY) && next.stream().noneMatch(x -> x.group().equals(PATCHBAY) && x.enabled())) return null;
+        return next;
+    }
+
+    /** What a repository's card shows, kept on disk so a click fills the card at once; info null when GitHub didn't say; fetched in epoch ms, 0 to ask again. */
+    record KeptRepo(RepoInfo info, Holds holds, long fetched) { }
+
+    /** A kept card is asked about again (behind it) after a day, or when it is older than the last Refresh. */
+    static final long REPO_FRESH_MS = 24 * 3600_000L;
+
+    static boolean stale(KeptRepo k, long now, long refreshed) { return k == null || k.fetched() <= Math.max(now - REPO_FRESH_MS, refreshed); }
+
+    /**
+     * What to keep after asking GitHub about a repository (info null or holds -1: that part failed); null keeps
+     * what was kept. A half answer keeps the older half and is asked about again next time.
+     */
+    static KeptRepo merged(KeptRepo had, RepoInfo info, Holds holds, long now) {
+        if (info == null && holds.count() < 0) return null;
+        RepoInfo i = info != null ? info : had == null ? null : had.info();
+        Holds h = holds.count() >= 0 || had == null ? holds : had.holds();
+        return new KeptRepo(i, h, info != null && holds.count() >= 0 ? now : 0);
+    }
+
+    /** Asks about repositories 4 at a time, the last asked first (a click goes before the prefetch). */
+    private static final java.util.concurrent.ThreadPoolExecutor ASKER = new java.util.concurrent.ThreadPoolExecutor(4, 4, 30, java.util.concurrent.TimeUnit.SECONDS,
+        new java.util.concurrent.LinkedBlockingDeque<>() {
+            @Override public boolean offer(Runnable r) { return offerFirst(r); }
+        }, r -> { Thread t = new Thread(r, "repo-info"); t.setDaemon(true); return t; });
+    static { ASKER.allowCoreThreadTimeOut(true); }
+
     static Holds found(Suggestion x) throws IOException {
         return switch (x.group()) {
             case MODS -> new Holds(Mods.parseCatalog(Mods.releasePages(x.repo(), System.getProperty("launcher.fixtures")).get(0), x.repo(), glob("*.zip")).size(), false);
@@ -464,6 +507,22 @@ final class Sources {
         /** What GitHub said about a repository, and how many things it holds (-1: couldn't check); filled as they are picked. */
         private final Map<String, RepoInfo> infos = new HashMap<>();
         private final Map<String, Holds> counts = new HashMap<>();
+        /** The cards kept on disk (see KeptRepo), and when Refresh was last pressed (older ones are asked about again). */
+        private final Map<String, KeptRepo> kept = ListCache.readMap("repos", KeptRepo.class);
+        private long refreshed;
+        private final javax.swing.Timer saveKept = new javax.swing.Timer(1000, e -> ListCache.saveMap("repos", new HashMap<>(kept)));
+        /** Repositories GitHub is being asked about, so fast clicks ask once. */
+        private final Set<String> asking = new HashSet<>();
+        /** The rows of Source list and Recommended by key, and what they list: a click only remarks two rows and fills one card. */
+        private final Map<String, JPanel> foundRows = new HashMap<>(), recommendedRows = new HashMap<>();
+        private List<Suggestion> foundItems, recommendedItems;
+        /** The active sources the two lists were built with; they are built again only when that changes. */
+        private Set<String> builtActive;
+        /** The switches and names in Aktywne by source ID, so a switch flips in place (its knob slides) instead of the list being built again. */
+        private final Map<String, Theme.Switch> switches = new HashMap<>();
+        private final Map<String, JLabel> names = new HashMap<>();
+        /** The other sections reload once, a moment after the last switch is flipped. */
+        private final javax.swing.Timer reload;
         /** Gets how many recommended sources the user hasn't looked at yet: the red count on the Sources tab. */
         private final java.util.function.IntConsumer unseen;
 
@@ -472,6 +531,10 @@ final class Sources {
             super(new BorderLayout());
             this.changed = changed;
             this.unseen = unseen;
+            reload = new javax.swing.Timer(300, e -> this.changed.run());
+            reload.setRepeats(false);
+            saveKept.setRepeats(false);
+            kept.forEach((k, r) -> { if (r.info() != null) infos.put(k, r.info()); counts.put(k, r.holds()); });
             sources = all();
             groups.setOpaque(false);
             groups.setLayout(new BoxLayout(groups, BoxLayout.Y_AXIS));
@@ -577,6 +640,8 @@ final class Sources {
             discoveredFailed = topics == null;
             discovered = topics == null ? List.of() : topics;
             buildOnline();
+            for (Suggestion x : listed) ask(x, true);
+            for (Suggestion x : discovered) ask(x, true);
             if (view.equals("recommended") && isShowing()) markSeen(); else countUnseen();
             if (refreshOnline != null) refreshOnline.setEnabled(true);
         }
@@ -588,8 +653,7 @@ final class Sources {
         void refreshOnline() {
             if (refreshOnline != null) refreshOnline.setEnabled(false); // an older answer landing last would undo the newer one
             changed.run();
-            infos.clear();
-            counts.clear();
+            refreshed = System.currentTimeMillis(); // the cards stay as kept while they are asked about again
             listed = null;
             discovered = null;
             buildOnline();
@@ -663,8 +727,8 @@ final class Sources {
          * of sources, with a line when there are none, and the card for the picked repository beside it.
          */
         private void buildOnline() {
-            Set<String> picked = new HashSet<>(), active = active();
-            if (listed != null) for (Suggestion x : listed) picked.add(key(x));
+            Set<String> picked = listedKeys(), active = active();
+            builtActive = active;
             List<Suggestion> everything = null;
             if (listed != null && discovered != null) {
                 Map<String, Suggestion> byKey = new LinkedHashMap<>();
@@ -680,8 +744,23 @@ final class Sources {
             fill(recommended, PatchbayLauncher.t("Recommended"),
                 PatchbayLauncher.t("from the list ") + LIST_REPO + PatchbayLauncher.t(", not active yet"),
                 fresh, listedFailed, picked, active, false);
-            fillCard(foundCard, find(everything, pickedFound), picked, active);
-            fillCard(recommendedCard, find(fresh, pickedRecommended), picked, active);
+            foundItems = everything;
+            recommendedItems = fresh;
+            fillCard(true);
+            fillCard(false);
+        }
+
+        /** The keys of the repositories on the author's list. */
+        private Set<String> listedKeys() {
+            Set<String> out = new HashSet<>();
+            if (listed != null) for (Suggestion x : listed) out.add(key(x));
+            return out;
+        }
+
+        /** The card beside Source list (inFound) or Recommended, for the repository picked there. */
+        private void fillCard(boolean inFound) {
+            if (inFound) fillCard(foundCard, find(foundItems, pickedFound), listedKeys(), active());
+            else fillCard(recommendedCard, find(recommendedItems, pickedRecommended), listedKeys(), active());
         }
 
         private static Suggestion find(List<Suggestion> items, String key) {
@@ -691,6 +770,8 @@ final class Sources {
 
         private void fill(JPanel column, String title, String hint, List<Suggestion> items, boolean failed, Set<String> picked, Set<String> active, boolean inFound) {
             column.removeAll();
+            Map<String, JPanel> rows = inFound ? foundRows : recommendedRows;
+            rows.clear();
             JPanel box = new JPanel(new BorderLayout());
             box.setOpaque(false);
             box.setBorder(BorderFactory.createLineBorder(Theme.HAIR));
@@ -713,7 +794,11 @@ final class Sources {
                 none.setMaximumSize(new Dimension(Integer.MAX_VALUE, none.getPreferredSize().height));
                 list.add(none);
             } else {
-                for (Suggestion x : items) list.add(onlineRow(x, inFound && picked.contains(key(x)), inFound && active.contains(key(x)), inFound));
+                for (Suggestion x : items) {
+                    JPanel row = onlineRow(x, inFound && picked.contains(key(x)), inFound && active.contains(key(x)), inFound);
+                    rows.put(key(x), row);
+                    list.add(row);
+                }
             }
             box.add(list, BorderLayout.CENTER);
             box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
@@ -733,13 +818,9 @@ final class Sources {
         }
 
         /** One repository on GitHub: its name, group and description; a click shows it in the card beside the list. */
-        private JComponent onlineRow(Suggestion x, boolean markPicked, boolean markActive, boolean inFound) {
-            boolean selected = key(x).equals(inFound ? pickedFound : pickedRecommended);
+        private JPanel onlineRow(Suggestion x, boolean markPicked, boolean markActive, boolean inFound) {
             JPanel row = new JPanel(new BorderLayout(12, 0));
-            row.setBackground(selected ? Theme.ACCENT_SEL : Theme.WELL);
-            row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.HAIR),
-                selected ? BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 3, 0, 0, Theme.ACCENT), new EmptyBorder(8, 11, 8, 12))
-                    : new EmptyBorder(8, 14, 8, 12)));
+            mark(row, key(x).equals(inFound ? pickedFound : pickedRecommended));
             row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             JPanel text = new JPanel();
             text.setOpaque(false);
@@ -774,12 +855,38 @@ final class Sources {
             return row;
         }
 
-        /** Marks the repository, shows it in the card and asks GitHub about it (once). */
+        /** A row picked (a darker fill and an orange edge on the left, like a selected list row) or not. */
+        private static void mark(JPanel row, boolean selected) {
+            row.setBackground(selected ? Theme.ACCENT_SEL : Theme.WELL);
+            row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.HAIR),
+                selected ? BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 3, 0, 0, Theme.ACCENT), new EmptyBorder(8, 11, 8, 12))
+                    : new EmptyBorder(8, 14, 8, 12)));
+        }
+
+        /** Marks the repository, shows it in the card and asks GitHub about it (once); the lists stay as they are. */
         private void pick(Suggestion x, boolean inFound) {
-            if (inFound) pickedFound = key(x); else pickedRecommended = key(x);
-            buildOnline();
-            if (infos.containsKey(key(x)) || counts.containsKey(key(x))) return;
-            new Thread(() -> {
+            String k = key(x), was = inFound ? pickedFound : pickedRecommended;
+            if (inFound) pickedFound = k; else pickedRecommended = k;
+            Map<String, JPanel> rows = inFound ? foundRows : recommendedRows;
+            if (was != null && !was.equals(k) && rows.containsKey(was)) mark(rows.get(was), false);
+            if (rows.containsKey(k)) mark(rows.get(k), true);
+            fillCard(inFound);
+            ask(x, false);
+        }
+
+        /**
+         * Asks GitHub about a repository behind its card, unless its kept card is fresh or it is being asked already.
+         * The prefetch leaves half the hour's requests (at least 20) for the lists themselves.
+         */
+        private void ask(Suggestion x, boolean prefetch) {
+            String k = key(x);
+            if (!stale(kept.get(k), System.currentTimeMillis(), refreshed) || !asking.add(k)) return;
+            ASKER.execute(() -> {
+                // half the hour's requests stay for the lists themselves
+                if (prefetch && (Connection.state() == Connection.State.LIMIT || Connection.remaining() >= 0 && Connection.remaining() < Math.max(20, Connection.limit() / 2))) {
+                    SwingUtilities.invokeLater(() -> asking.remove(k));
+                    return;
+                }
                 RepoInfo info;
                 try {
                     info = repoInfo(x.repo());
@@ -794,12 +901,22 @@ final class Sources {
                 }
                 RepoInfo i = info;
                 Holds count = n;
-                SwingUtilities.invokeLater(() -> {
-                    if (i != null) infos.put(key(x), i);
-                    counts.put(key(x), count);
-                    buildOnline();
-                });
-            }, "repo-info").start();
+                SwingUtilities.invokeLater(() -> answered(k, i, count));
+            });
+        }
+
+        private void answered(String k, RepoInfo info, Holds holds) {
+            asking.remove(k);
+            KeptRepo keep = merged(kept.get(k), info, holds, System.currentTimeMillis());
+            if (keep != null) {
+                kept.put(k, keep);
+                saveKept.restart();
+            }
+            if (keep != null && keep.info() != null) infos.put(k, keep.info());
+            if (keep != null || !counts.containsKey(k)) counts.put(k, keep != null ? keep.holds() : holds);
+            // only a card still showing this repository changes
+            if (k.equals(pickedFound)) fillCard(true);
+            if (k.equals(pickedRecommended)) fillCard(false);
         }
 
         /** The card beside Source list and Recommended: who made the picked repository, what it is and holds, and Add to active. */
@@ -875,9 +992,12 @@ final class Sources {
         }
 
         private void rebuild() {
-            if (listed != null) { buildOnline(); countUnseen(); } // an added or removed source changes what is marked active
+            // an added or removed source changes what is marked active
+            if (listed != null) { if (!active().equals(builtActive)) buildOnline(); countUnseen(); }
             restoreButton.setVisible(!removedBuiltins().isEmpty() || sources.stream().anyMatch(Sources::changed));
             groups.removeAll();
+            switches.clear();
+            names.clear();
             for (String g : GROUPS) {
                 groups.add(section(g));
                 groups.add(Box.createVerticalStrut(14));
@@ -932,9 +1052,8 @@ final class Sources {
             row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.HAIR),
                 selected ? BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 3, 0, 0, Theme.ACCENT), new EmptyBorder(8, 11, 8, 12))
                     : new EmptyBorder(8, 14, 8, 12)));
-            Theme.Switch sw = new Theme.Switch(s.enabled(),
-                (s.enabled() ? PatchbayLauncher.t("Turn off ") : PatchbayLauncher.t("Turn on ")) + s.repo(),
-                on -> toggle(s, on));
+            Theme.Switch sw = new Theme.Switch(s.enabled(), switchLabel(s), on -> toggle(s, on));
+            switches.put(s.id(), sw);
             JPanel left = new JPanel(new GridBagLayout());
             left.setOpaque(false);
             left.add(sw);
@@ -943,6 +1062,7 @@ final class Sources {
             text.setOpaque(false);
             text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
             JLabel repo = Theme.label(s.repo(), Theme.mono(13f), s.enabled() ? Theme.TEXT : Theme.MUTED);
+            names.put(s.id(), repo);
             List<Component> parts = new ArrayList<>(List.of(repo));
             if (s.builtin()) parts.add(badge(changed(s) ? PatchbayLauncher.t("built-in · changed") : PatchbayLauncher.t("built-in")));
             if (missing(s)) parts.add(fault(PatchbayLauncher.t("doesn't exist")));
@@ -958,7 +1078,8 @@ final class Sources {
             edit.putClientProperty("small", true);
             edit.setFont(Theme.text(12f));
             edit.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Edit ") + s.repo());
-            edit.addActionListener(e -> { idle = false; draft = s; draftGroup = s.group(); message.setText(""); rebuild(); });
+            // the source as it is now: its switch may have flipped since the row was built
+            edit.addActionListener(e -> { idle = false; draft = sources.stream().filter(x -> x.id().equals(s.id())).findFirst().orElse(s); draftGroup = s.group(); message.setText(""); rebuild(); });
             JPanel right = new JPanel(new GridBagLayout());
             right.setOpaque(false);
             right.add(edit);
@@ -997,19 +1118,49 @@ final class Sources {
             return l;
         }
 
+        private static String switchLabel(Source s) {
+            return (s.enabled() ? PatchbayLauncher.t("Turn off ") : PatchbayLauncher.t("Turn on ")) + s.repo();
+        }
+
+        /**
+         * A switch flipped: saved at once, the switches (the other Patchbay one too) and names change in place so the
+         * knob slides, and the other sections reload once, a moment after the last flip.
+         */
         private void toggle(Source s, boolean on) {
-            List<Source> next = new ArrayList<>();
-            for (Source x : sources) {
-                if (x.id().equals(s.id())) next.add(x.withEnabled(on));
-                else if (on && s.group().equals(PATCHBAY) && x.group().equals(PATCHBAY)) next.add(x.withEnabled(false));
-                else next.add(x);
-            }
-            if (s.group().equals(PATCHBAY) && next.stream().noneMatch(x -> x.group().equals(PATCHBAY) && x.enabled())) {
+            List<Source> next = toggled(sources, s.id(), on);
+            if (next == null) {
                 message.setText(PatchbayLauncher.t("Patchbay needs one source switched on."));
-                rebuild();
+                // slides off, then back on, so the click shows it was heard
+                javax.swing.Timer back = new javax.swing.Timer(180, e -> showSwitches());
+                back.setRepeats(false);
+                back.start();
                 return;
             }
-            commit(next);
+            try {
+                save(next);
+            } catch (IOException ex) {
+                showSwitches();
+                JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            sources = next;
+            if (draft != null) draft = sources.stream().filter(x -> x.id().equals(draft.id())).findFirst().orElse(draft);
+            showSwitches();
+            if (listed != null) countUnseen();
+            reload.restart();
+        }
+
+        /** The switches and names as the sources say, without building the list again. */
+        private void showSwitches() {
+            for (Source x : sources) {
+                Theme.Switch sw = switches.get(x.id());
+                if (sw == null) continue;
+                if (sw.isSelected() != x.enabled()) sw.setSelected(x.enabled());
+                sw.setToolTipText(switchLabel(x));
+                sw.getAccessibleContext().setAccessibleName(switchLabel(x));
+                JLabel name = names.get(x.id());
+                if (name != null) name.setForeground(x.enabled() ? Theme.TEXT : Theme.MUTED);
+            }
         }
 
         private void startNew(String group) {
