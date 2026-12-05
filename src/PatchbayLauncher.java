@@ -22,7 +22,7 @@ import java.util.zip.ZipEntry;
  * Not affiliated with Patchbay's author or with Bitwig GmbH.
  */
 public final class PatchbayLauncher {
-    static final String VERSION = "1.0.12";
+    static final String VERSION = "1.0.13";
     static final String APP_NAME = "fatyzzz Launcher";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
     static String t(String en) { return I18n.t(en); }
@@ -3033,7 +3033,7 @@ public final class PatchbayLauncher {
             }
         }
 
-        /** Finding Bitwig on Windows (list of installed programs, every drive) and checking a Bitwig the user picks. */
+        /** Finding Bitwig on Windows (list of installed programs) and checking a Bitwig the user picks. */
         static void bitwigFindTest() throws IOException {
             String reg = """
 
@@ -3063,9 +3063,6 @@ public final class PatchbayLauncher {
             check(found.equals(List.of(Path.of("D:/Bitwig Studio/Bitwig Studio.exe"), Path.of("C:/Program Files/Bitwig Studio/Bitwig Studio.exe"), Path.of("F:/Apps/BWS/Bitwig Studio.exe"))),
                 "registry: newest first; InstallLocation, else DisplayIcon's folder (WOW6432Node), else the uninstaller's; others and MsiExec skipped: " + found);
             check(Platform.registryBitwigs("ERROR: The system was unable to find the specified registry key or value.").isEmpty(), "registry: a missing key, nothing");
-            List<Path> drives = Platform.driveTries(List.of(Path.of("A:/"), Path.of("/D/")));
-            check(drives.equals(List.of(Path.of("/D/Bitwig Studio/Bitwig Studio.exe"), Path.of("/D/Program Files/Bitwig Studio/Bitwig Studio.exe"),
-                Path.of("/D/Program Files (x86)/Bitwig Studio/Bitwig Studio.exe"))), "drives: three cheap guesses each, floppy drives skipped: " + drives);
             Path root = Files.createTempDirectory("bitwig-pick");
             String data = System.getProperty("launcher.data"), bmls = System.getProperty("launcher.bmlsettings");
             try {
@@ -3304,6 +3301,7 @@ public final class PatchbayLauncher {
             check(compareVersions("1.0.10", "1.0.9") > 0, "1.0.10 > 1.0.9 (a self-update offer from 1.0.9)");
             check(compareVersions("1.0.11", "1.0.10") > 0, "1.0.11 > 1.0.10");
             check(compareVersions("1.0.12", "1.0.11") > 0, "1.0.12 > 1.0.11");
+            check(compareVersions("1.0.13", "1.0.12") > 0, "1.0.13 > 1.0.12");
             check(compareVersions("0.36.0-dev.17-fz.1", "0.36.0-dev.17") > 0 && compareVersions("0.36.0-dev.17-fz.2", "0.36.0-dev.17-fz.1") > 0
                 && compareVersions("0.36.0-dev.18", "0.36.0-dev.17-fz.1") > 0, "fz builds sort above their stock version");
             check(compareVersions("1.0.0", "0.9.11") > 0 && compareVersions("0.9.11", "1.0.0") < 0, "1.0.0 > 0.9.11");

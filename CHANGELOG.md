@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.13
+
+- **Change Bitwig location… is always in the start menu.** The small arrow beside Start Bitwig now offers it on every system, with the current Bitwig path as its tooltip; Settings has the same entry. The chosen Bitwig is checked (its bitwig.jar must be there) and kept in Patchbay's settings and the launcher's own.
+- **Windows: Bitwig is found through the installed programs list.** After the Bitwig you chose, the launcher and its starter look it up in Windows' list of installed programs, then in Program Files. If it isn't there, the launcher asks you to select it instead of stopping, and the starter's message names PATCHBAY_LAUNCHER_JAVA.
+
 ## 1.0.12
 
 - **Works with stock Patchbay maps for a re-packed Bitwig.** Patchbay picks a map only by the exact hash of bitwig.jar, so a re-packed or patched jar of a mapped Bitwig found no map. When its classes are those of the mapped build, the launcher now makes a local copy of that build's map (official first) named for your jar, checks it the way Patchbay does and puts it next to the original; copies that no longer fit are removed. If the classes differ, the map is built from your jar as before.
