@@ -3135,6 +3135,9 @@ public final class PatchbayLauncher {
             listCacheTest();
             compatSelectTest();
             hoverTest();
+            check(Platform.patchbayWindow("\"C:\\BW\\jre\\bin\\javaw.exe\" --enable-native-access=ALL-UNNAMED -Dbml.root=\"C:\\a b\" -jar \"C:\\a b\\loader\\app\\bml-control.jar\"")
+                && !Platform.patchbayWindow("C:\\BW\\jre\\bin\\java.exe -Dstdout.encoding=UTF-8 -cp C:\\T\\loader\\app\\bml-control.jar dev.bitwigre.bml.JavaPreparer"),
+                "windows: Patchbay's window (bml-ui.cmd) counts, the launcher's own preparer doesn't");
             check(Platform.patchbayWindow("/x/java -Xdock:name=Patchbay -Dbml.root=/a b -jar /a b/loader/app/bml-control.jar")
                 && !Platform.patchbayWindow("/x/java -cp /a b/loader/app/bml-control.jar dev.bitwigre.bml.JavaPreparer --loader-root /a"),
                 "Patchbay's window counts as open, BML's preparer (same jar) doesn't");

@@ -289,9 +289,10 @@ final class Platform {
         try {
             String out = run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                 "@(Get-CimInstance Win32_Process -Filter \"Name='javaw.exe' OR Name='java.exe'\" | "
-                    + "Where-Object { $_.CommandLine -like '*bml-control.jar*' }).Count");
-            return Integer.parseInt(out.strip()) > 0;
-        } catch (IOException | InterruptedException | NumberFormatException e) {
+                    + "Where-Object { $_.CommandLine -like '*bml-control.jar*' }).CommandLine");
+            // the launcher's own check runs the preparer from the same jar: only the window counts
+            return out.lines().anyMatch(Platform::patchbayWindow);
+        } catch (IOException | InterruptedException e) {
             return false;
         }
     }
