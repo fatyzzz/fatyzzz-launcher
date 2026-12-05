@@ -621,7 +621,6 @@ public final class PatchbayLauncher {
     static final String DEMO = System.getenv("LAUNCHER_DEMO");
 
     void prepareSoon() {
-        if (Platform.WINDOWS) return; // shortcut: no prepare-only call for launch-bitwig.cmd yet, Windows prepares at Start
         if (DEMO != null) return; // a recorded start must prepare from cold
         if (prepTimer == null) {
             prepTimer = new javax.swing.Timer(3000, e -> prepareNow());
@@ -923,7 +922,7 @@ public final class PatchbayLauncher {
             try { Platform.startPlainBitwig(); } catch (IOException ex) { error(ex.getMessage()); }
         }));
         startMenu.addSeparator();
-        if (!Platform.WINDOWS) startMenu.add(Theme.item(t("Check mods with this Bitwig"), null, true, this::checkMods)); // Doctor runs BML's shell preparer
+        startMenu.add(Theme.item(t("Check mods with this Bitwig"), null, true, this::checkMods));
         startMenu.add(Theme.item(t("Find the faulty mod…"), null, true, this::bisect));
         return startMenu;
     }
@@ -2321,7 +2320,7 @@ public final class PatchbayLauncher {
                 try {
                     Doctor.Check c = Doctor.check(root, switchedOnMods(root));
                     if (!c.failing().isEmpty()) note = (note == null ? "" : note + " ") + t("These mods can't load with your Bitwig:") + " " + String.join(", ", c.failing().keySet());
-                    else if (c.otherError() != null && !Platform.WINDOWS) note = (note == null ? "" : note + "\n\n") + tail(c.otherError(), 1500);
+                    else if (c.otherError() != null) note = (note == null ? "" : note + "\n\n") + tail(c.otherError(), 1500);
                 } catch (Exception e) {
                     note = (note == null ? "" : note + "\n\n") + e.getMessage();
                 }
@@ -2435,7 +2434,7 @@ public final class PatchbayLauncher {
      */
     private void checkWithMap(Path root) {
         List<String> on = switchedOnMods(root);
-        if (Platform.WINDOWS || on.isEmpty() || mapCheck) return; // Doctor runs BML's shell preparer
+        if (on.isEmpty() || mapCheck) return;
         mapCheck = true;
         refreshButtons();
         quiet(t("Checking the mods with your Bitwig…"));
@@ -2849,12 +2848,13 @@ public final class PatchbayLauncher {
                 Path winExe = Path.of("/C/Program Files/Bitwig Studio/Bitwig Studio.exe"), linExe = Path.of("/opt/bitwig-studio/bitwig-studio");
                 check(Platform.jarTries("windows", null, winExe, "/home/u").equals(List.of(Path.of("/C/Program Files/Bitwig Studio/bin/bitwig.jar"))), "windows: bitwig.jar in bin beside Bitwig Studio.exe");
                 check(Platform.jarTries("windows", null, null, "/home/u").isEmpty(), "windows without a Bitwig: no jar to try");
+                check(Platform.windowsBitwigBin(winExe).equals(Path.of("/C/Program Files/Bitwig Studio/bin")), "windows: the preparer is given the bin folder launch-bitwig.cmd gives it");
                 check(Platform.jarTries("linux", Path.of("/home/u/bw/bitwig-studio"), null, "/home/u").equals(List.of(Path.of("/home/u/bw/bin/bitwig.jar"), linExe.resolveSibling("bin").resolve("bitwig.jar"))),
                     "linux: the chosen Bitwig's bin, then /opt/bitwig-studio/bin");
                 check(Platform.jarTries("macos", Path.of("/X/Bitwig Studio.app/Contents/MacOS/BitwigStudio"), null, "/Users/u").get(0).equals(Path.of("/X/Bitwig Studio.app/Contents/Java/bitwig.jar")),
                     "macos: the chosen app's Contents/Java first");
                 check(Automap.shippedRuns("linux", "amd64") && !Automap.shippedRuns("linux", "aarch64") && Automap.shippedRuns("windows", "aarch64") && Automap.shippedRuns("macos", "aarch64"),
-                    "automap ships for x86-64 Linux only; Windows on Arm runs the x86-64 one");
+                    "automap ships for macOS, Windows (Arm runs the x86-64 one) and x86-64 Linux; not Arm Linux");
                 Path winSrc = Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "windows", "ee".repeat(32)), Set.of());
                 check(winSrc != null && winSrc.getFileName().toString().equals("windows-6.1.9-auto1"), "a Windows map is built from a Windows pack: " + winSrc);
                 check(Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "linux", "ee".repeat(32)), Set.of()) == null, "no Linux pack: nothing to build a Linux map from");

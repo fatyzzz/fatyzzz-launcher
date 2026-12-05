@@ -407,6 +407,8 @@ final class I18n {
         add("No map for Bitwig {mine} yet: getting one…", "Noch keine Map für Bitwig {mine}: wird besorgt…", "Pas encore de map pour Bitwig {mine} : obtention en cours…");
         add("No map for your Bitwig yet", "Noch keine Map für dein Bitwig", "Pas encore de map pour votre Bitwig");
         add("Getting one failed:", "Das Besorgen ist fehlgeschlagen:", "L'obtention a échoué :");
+        add("Checking the mods took over {n} minutes and was stopped.", "Die Prüfung der Mods dauerte über {n} Minuten und wurde abgebrochen.", "La vérification des mods a pris plus de {n} minutes et a été arrêtée.");
+        add("Bitwig Studio.exe wasn't found.", "Bitwig Studio.exe wurde nicht gefunden.", "Bitwig Studio.exe est introuvable.");
         add("Copy details", "Details kopieren", "Copier les détails");
         add("No permission to write:", "Keine Schreibberechtigung:", "Pas le droit d'écrire :");
         add("The launcher can't build maps on this computer (its automap program is for x86-64 Linux), and no published map for your Bitwig could be downloaded.", "Der Launcher kann auf diesem Computer keine Maps bauen (sein automap-Programm ist für x86-64-Linux), und eine veröffentlichte Map für dein Bitwig ließ sich nicht laden.", "Le lanceur ne peut pas construire de map sur cet ordinateur (son programme automap est pour Linux x86-64), et aucune map publiée pour votre Bitwig n'a pu être téléchargée.");
@@ -720,7 +722,6 @@ final class I18n {
         add("installed: ", "installiert: ", "installés : ");
         add("no active theme", "kein aktives Theme", "aucun thème actif");
         add("active: ", "aktiv: ", "actif : ");
-        add("Checking mods works on macOS and Linux for now.", "Die Prüfung der Mods funktioniert vorerst unter macOS und Linux.", "La vérification des mods fonctionne pour l'instant sous macOS et Linux.");
         add("The guide is in English only.", "Die Anleitung gibt es nur auf Englisch.", "Le guide n'existe qu'en anglais.");
         add("Add mods…", "Mods hinzufügen…", "Ajouter des mods…");
         add("Install mods from ZIP files on this computer, like Add Mod in Patchbay", "Mods aus ZIP-Dateien auf diesem Computer installieren, wie Add Mod in Patchbay", "Installer des mods depuis des fichiers ZIP sur cet ordinateur, comme Add Mod dans Patchbay");

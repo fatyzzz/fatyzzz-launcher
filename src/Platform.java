@@ -130,15 +130,19 @@ final class Platform {
 
     /**
      * Only BML's preparation of these mods for the chosen Bitwig, as launch-bitwig runs it before starting Bitwig, so that
-     * the next start finds the prepared runtime up to date and reuses it. macOS and Linux.
+     * the next start finds the prepared runtime up to date and reuses it.
      */
     static Process prepareMods(Path root, List<String> modIds, Path log) throws IOException {
         Path list = root.resolve("state").resolve("launch-enabled-mods.txt");
         Files.createDirectories(list.getParent());
         Files.writeString(list, String.join("\n", modIds) + (modIds.isEmpty() ? "" : "\n"), StandardCharsets.UTF_8);
         Path bitwig = chosenBitwig();
+        Path exe = WINDOWS ? windowsBitwigExe() : null;
+        if (WINDOWS && exe == null) throw new IOException(PatchbayLauncher.t("Bitwig Studio.exe wasn't found."));
         // launch-bitwig's own way to Bitwig's jar folder, so the cache key is the one the start computes
-        ProcessBuilder pb = new ProcessBuilder("/bin/sh", "-c",
+        ProcessBuilder pb = WINDOWS
+            ? new ProcessBuilder(Doctor.preparerCommand(windowsPreparerJava(exe), root.resolve("loader"), windowsBitwigBin(exe), root.resolve("mods")))
+            : new ProcessBuilder("/bin/sh", "-c",
             "ROOT=$(CDPATH= cd -- \"$1\" && pwd); . \"$ROOT/loader/platform.sh\"; E=$(bml_real_path \"$(bml_bitwig_exe \"$2\")\"); "
                 + "exec sh \"$ROOT/loader/prepare-mod.sh\" \"$(bml_bitwig_bin \"$E\")\" \"$ROOT/mods\"",
             "prepare", root.toString(), bitwig == null ? "" : bitwig.toString());
@@ -156,7 +160,7 @@ final class Platform {
         Path chosen = chosenBitwig();
         if (MAC) new ProcessBuilder("open", "-a", chosen != null && chosen.toString().contains(".app/")
             ? chosen.toString().substring(0, chosen.toString().indexOf(".app/") + 4) : "Bitwig Studio").start();
-        else if (WINDOWS) { Path exe = windowsBitwigExe(); if (exe == null) throw new IOException("Bitwig Studio.exe wasn't found."); new ProcessBuilder(exe.toString()).start(); }
+        else if (WINDOWS) { Path exe = windowsBitwigExe(); if (exe == null) throw new IOException(PatchbayLauncher.t("Bitwig Studio.exe wasn't found.")); new ProcessBuilder(exe.toString()).start(); }
         else new ProcessBuilder(chosen != null ? chosen.toString() : "bitwig-studio").start();
     }
 
@@ -190,6 +194,28 @@ final class Platform {
         if (home != null) tries.add(Path.of(home, "bin", "javaw.exe"));
         for (Path p : tries) if (Files.isRegularFile(p)) return p;
         return null;
+    }
+
+    /** Bitwig's jar folder beside Bitwig Studio.exe, as launch-bitwig.cmd works it out (the preparer's cache knows it by it). */
+    static Path windowsBitwigBin(Path bitwigExe) { return bitwigExe.toAbsolutePath().getParent().resolve("bin"); }
+
+    /**
+     * The Java BML's Windows preparer runs on, in find-java.cmd's order: BML_JAVA, the runtime of the Bitwig prepared for
+     * (when its release file lists java.desktop), JAVA_HOME; then the launcher's own.
+     */
+    static Path windowsPreparerJava(Path bitwigExe) throws IOException {
+        String set = System.getenv("BML_JAVA");
+        if (set != null && Files.isRegularFile(Path.of(set))) return Path.of(set);
+        Path jre = bitwigExe.toAbsolutePath().getParent().resolve("jre");
+        try {
+            if (Files.isRegularFile(jre.resolve("bin").resolve("java.exe")) && Files.readString(jre.resolve("release")).contains("java.desktop"))
+                return jre.resolve("bin").resolve("java.exe");
+        } catch (IOException noRelease) { /* the next one */ }
+        String home = System.getenv("JAVA_HOME");
+        if (home != null && Files.isRegularFile(Path.of(home, "bin", "java.exe"))) return Path.of(home, "bin", "java.exe");
+        Path own = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+        if (Files.isRegularFile(own)) return own;
+        throw new IOException(PatchbayLauncher.t("Bitwig Studio's Java wasn't found."));
     }
 
     /** The Bitwig executable chosen in Patchbay's settings (bitwig.executable in bml.properties), or null. */

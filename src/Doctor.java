@@ -58,7 +58,9 @@ final class Doctor {
      * under the system's temp folder; the install, its prepared runtime and a running Bitwig stay as they are.
      */
     static Check check(Path root, Collection<String> ids) throws IOException, InterruptedException {
-        if (Platform.WINDOWS) return new Check(Map.of(), PatchbayLauncher.t("Checking mods works on macOS and Linux for now."));
+        Path bitwigExe = Platform.WINDOWS ? Platform.windowsBitwigExe() : null;
+        if (Platform.WINDOWS && bitwigExe == null) throw new IOException(PatchbayLauncher.t("Bitwig Studio.exe wasn't found."));
+        clearOldChecks();
         Path tmp = Files.createTempDirectory("fatyzzz-check");
         try {
             Path loader = tmp.resolve("loader");
@@ -66,10 +68,7 @@ final class Doctor {
             try (Stream<Path> s = Files.list(root.resolve("loader"))) {
                 for (Path p : s.toList()) if (!p.getFileName().toString().equals("mod-runtime")) copyTree(p, loader.resolve(p.getFileName().toString()));
             }
-            // BML wants a real maps folder; a copy-on-write clone costs no space (APFS, Btrfs, XFS)
-            Process cp = new ProcessBuilder(Platform.MAC ? List.of("cp", "-cR", root.resolve("maps").toString(), tmp.resolve("maps").toString())
-                : List.of("cp", "-R", "--reflink=auto", root.resolve("maps").toString(), tmp.resolve("maps").toString())).redirectErrorStream(true).start();
-            if (cp.waitFor() != 0) copyTree(root.resolve("maps"), tmp.resolve("maps"));
+            cloneMaps(root.resolve("maps"), tmp.resolve("maps"));
             Files.createDirectories(tmp.resolve("state"));
             for (String f : List.of("BUILD-INFO.json", "RELEASE-MANIFEST.json"))
                 if (Files.isRegularFile(root.resolve(f))) Files.copy(root.resolve(f), tmp.resolve(f));
@@ -77,10 +76,14 @@ final class Doctor {
             Path list = tmp.resolve("state").resolve("check-mods.txt");
             Files.writeString(list, String.join("\n", mods) + "\n");
             Path chosen = Platform.chosenBitwig();
-            // BML's own shell helpers find Bitwig's jar folder, as launch-bitwig does
-            ProcessBuilder pb = new ProcessBuilder("/bin/sh", "-c",
-                ". \"$1/platform.sh\"; B=$(bml_bitwig_bin \"$(bml_real_path \"$(bml_bitwig_exe \"$3\")\")\"); exec sh \"$1/prepare-mod.sh\" \"$B\" \"$2\"",
-                "check", loader.toString(), root.resolve("mods").toString(), chosen == null ? "" : chosen.toString());
+            // Windows: BML's prepare-mod.cmd/.ps1 only find a Java and run its JavaPreparer; run that straight, no cmd quoting.
+            // macOS and Linux: BML's own shell helpers find Bitwig's jar folder, as launch-bitwig does.
+            ProcessBuilder pb = Platform.WINDOWS
+                ? new ProcessBuilder(preparerCommand(Platform.windowsPreparerJava(bitwigExe), loader, Platform.windowsBitwigBin(bitwigExe), root.resolve("mods")))
+                : new ProcessBuilder("/bin/sh", "-c",
+                    ". \"$1/platform.sh\"; B=$(bml_bitwig_bin \"$(bml_real_path \"$(bml_bitwig_exe \"$3\")\")\"); exec sh \"$1/prepare-mod.sh\" \"$B\" \"$2\"",
+                    "check", loader.toString(), root.resolve("mods").toString(), chosen == null ? "" : chosen.toString());
+            pb.directory(tmp.toFile());
             Map<String, String> env = pb.environment();
             env.put("BML_MOD_SELECTION_ACTIVE", "1");
             env.put("BML_ENABLED_MODS_FILE", list.toString());
@@ -89,8 +92,19 @@ final class Doctor {
             env.remove("BML_SESSION_ROOT");
             env.remove("BML_SESSION_ID");
             Process p = pb.redirectErrorStream(true).start();
-            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            int rc = p.waitFor();
+            // read on another thread so a hung preparer can be stopped, with whatever it started
+            java.util.concurrent.CompletableFuture<String> read = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try { return new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8); }
+                catch (IOException e) { return ""; }
+            });
+            if (!p.waitFor(CHECK_MINUTES, java.util.concurrent.TimeUnit.MINUTES)) {
+                p.descendants().forEach(ProcessHandle::destroyForcibly);
+                p.destroyForcibly().waitFor(10, java.util.concurrent.TimeUnit.SECONDS);
+                throw new IOException(PatchbayLauncher.t("Checking the mods took over {n} minutes and was stopped.").replace("{n}", String.valueOf(CHECK_MINUTES)));
+            }
+            String out;
+            try { out = read.get(10, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { out = ""; }
+            int rc = p.exitValue();
             if (rc == 0) return new Check(Map.of(), null);
             Map<String, String> failing = failures(out);
             return new Check(failing, failing.isEmpty() ? out.strip() : null);
@@ -99,12 +113,73 @@ final class Doctor {
         }
     }
 
-    /** Deletes the throwaway check folder; only ever one made by Files.createTempDirectory. */
+    /** A preparation takes half a minute; one still going after this is hung. */
+    static final int CHECK_MINUTES = 5;
+
+    /**
+     * BML's preparer for Windows: what prepare-mod.cmd and prepare-mod.ps1 run once they found a Java. Its output is
+     * asked for in UTF-8, not the console's code page, so mod names read right; each path is one argument (spaces fine).
+     */
+    static List<String> preparerCommand(Path java, Path loader, Path bitwigBin, Path mods) {
+        return List.of(java.toString(), "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
+            "-cp", loader.resolve("app").resolve("bml-control.jar").toString(), "dev.bitwigre.bml.JavaPreparer",
+            "--loader-root", loader.toString(), "--bitwig-bin", bitwigBin.toString(), "--mods-root", mods.toString());
+    }
+
+    /**
+     * BML wants a real maps folder (it refuses a link to one). macOS and Linux: a copy-on-write clone, which costs no
+     * space (APFS, Btrfs, XFS). Windows, or when that fails: a hard link per file (same disk; the preparer only reads
+     * the maps), else a copy.
+     */
+    static void cloneMaps(Path from, Path to) throws IOException, InterruptedException {
+        if (!Platform.WINDOWS) {
+            try {
+                Process cp = new ProcessBuilder(Platform.MAC ? List.of("cp", "-cR", from.toString(), to.toString())
+                    : List.of("cp", "-R", "--reflink=auto", from.toString(), to.toString())).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                if (cp.waitFor() == 0) return;
+            } catch (IOException noCp) { /* linked below */ }
+            if (Files.exists(to)) deleteTree(to);
+        }
+        linkTree(from, to);
+    }
+
+    static void linkTree(Path from, Path to) throws IOException {
+        try (Stream<Path> s = Files.walk(from)) {
+            for (Path p : s.toList()) {
+                Path t = to.resolve(from.relativize(p).toString());
+                if (Files.isDirectory(p)) { Files.createDirectories(t); continue; }
+                try { Files.createLink(t, p); }
+                catch (IOException | UnsupportedOperationException other) { Files.copy(p, t, StandardCopyOption.COPY_ATTRIBUTES); } // another disk
+            }
+        }
+    }
+
+    /** Deletes the throwaway check folder (only ever one made by Files.createTempDirectory), trying again while Windows holds a file. */
     private static void deleteTemp(Path tmp) {
         if (!tmp.getFileName().toString().startsWith("fatyzzz-check")) return;
-        try (Stream<Path> s = Files.walk(tmp)) {
+        for (int i = 0; i < 3; i++) {
+            try { deleteTree(tmp); return; }
+            catch (IOException held) { try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; } }
+        }
+        // still held: clearOldChecks takes it next time
+    }
+
+    private static void deleteTree(Path dir) throws IOException {
+        if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) return;
+        try (Stream<Path> s = Files.walk(dir)) {
             for (Path p : s.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
-        } catch (IOException ignored) { /* the system clears its temp folder */ }
+        }
+    }
+
+    /** Check folders an earlier check couldn't delete (a file held on Windows, the launcher quit midway), an hour old or more. */
+    private static void clearOldChecks() {
+        Path tmpDir = Path.of(System.getProperty("java.io.tmpdir"));
+        long hourAgo = System.currentTimeMillis() - 3_600_000;
+        try (Stream<Path> s = Files.list(tmpDir)) {
+            for (Path p : s.toList())
+                if (p.getFileName().toString().startsWith("fatyzzz-check") && Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)
+                    && Files.getLastModifiedTime(p).toMillis() < hourAgo) deleteTemp(p);
+        } catch (IOException ignored) { /* nothing to clear */ }
     }
 
     private static void copyTree(Path from, Path to) throws IOException {
@@ -177,6 +252,32 @@ final class Doctor {
         if (!f.keySet().equals(new LinkedHashSet<>(List.of("pin-track", "fatyzzz-slice"))) || !f.get("pin-track").startsWith("Arranger: Pin Track isn't available"))
             throw new AssertionError("Doctor.failures: " + f);
         if (!failures("PREPARE_OK mods=3\n").isEmpty()) throw new AssertionError("Doctor.failures on success");
+        // Windows output: CRLF line ends, and a closing line after the list
+        Map<String, String> w = failures("Preparing 2 mods for Bitwig 6.1.10\r\nPREPARE_FAILED: Selected mods can't load:\r\n"
+            + "  Flügel Tool (fluegel-tool) needs a newer map.\r\nRun Patchbay for details.\r\n  Not (a-mod) in the list.\r\n");
+        if (!w.equals(Map.of("fluegel-tool", "Flügel Tool needs a newer map.")))
+            throw new AssertionError("Doctor.failures on Windows output: " + w);
+        List<String> cmd = preparerCommand(Path.of("C:\\Program Files\\Bitwig Studio\\jre\\bin\\java.exe"), Path.of("C:\\Temp\\fatyzzz-check1\\loader"),
+            Path.of("C:\\Program Files\\Bitwig Studio\\bin"), Path.of("C:\\Users\\A B\\mods"));
+        if (!cmd.get(0).endsWith("java.exe") || !cmd.contains("dev.bitwigre.bml.JavaPreparer") || !cmd.contains("-Dstdout.encoding=UTF-8")
+            || !cmd.get(cmd.indexOf("--bitwig-bin") + 1).equals(Path.of("C:\\Program Files\\Bitwig Studio\\bin").toString())
+            || !cmd.get(cmd.indexOf("--mods-root") + 1).equals(Path.of("C:\\Users\\A B\\mods").toString())
+            || !cmd.get(cmd.indexOf("-cp") + 1).endsWith("bml-control.jar"))
+            throw new AssertionError("Doctor.preparerCommand: " + cmd);
+        try {
+            Path from = Files.createTempDirectory("fatyzzz-check-maps");
+            Files.createDirectories(from.resolve("maps").resolve("windows-6.1.10-auto1"));
+            Files.writeString(from.resolve("maps").resolve("windows-6.1.10-auto1").resolve("pack.json"), "{}");
+            cloneMaps(from.resolve("maps"), from.resolve("copy"));
+            linkTree(from.resolve("maps"), from.resolve("linked")); // the Windows way
+            for (String c : List.of("copy", "linked")) {
+                Path got = from.resolve(c).resolve("windows-6.1.10-auto1").resolve("pack.json");
+                if (!Files.isRegularFile(got, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(from.resolve(c)) || !Files.readString(got).equals("{}"))
+                    throw new AssertionError("Doctor.cloneMaps: " + c);
+            }
+            deleteTemp(from);
+            if (Files.exists(from)) throw new AssertionError("Doctor.deleteTemp left " + from);
+        } catch (IOException | InterruptedException e) { throw new AssertionError("Doctor.cloneMaps: " + e); }
         try {
             Path mods = Files.createTempDirectory("fatyzzz-check-test");
             Path jar = mods.resolve("slice").resolve("helper.jar");
