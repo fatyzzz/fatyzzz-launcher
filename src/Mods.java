@@ -1543,7 +1543,7 @@ final class Mods {
                 box.setBorder(new EmptyBorder(10, 12, 10, 12));
                 box.add(Theme.label(PatchbayLauncher.t("No map for your Bitwig yet"), Theme.bold(13f), Theme.TEXT), BorderLayout.NORTH);
                 box.add(Theme.wrapped(noMapText(v), 166, Theme.SOFT, 13f), BorderLayout.CENTER);
-                if (!mapGetting && detectedBitwig != null && getMap != null) {
+                if (!mapGetting && detectedBitwig != null && getMap != null && PatchbayLauncher.currentVersion() != null) {
                     JPanel keyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
                     keyRow.setOpaque(false);
                     keyRow.add(small(PatchbayLauncher.t("Get a map"), "secondary", getMap));

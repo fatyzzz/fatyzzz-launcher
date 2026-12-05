@@ -2371,13 +2371,14 @@ public final class PatchbayLauncher {
         if (cur == null || busy || mapping || launching || DEMO != null) return;
         Path root = folderOf(cur);
         mapping = true;
+        refreshButtons(); // no Start (or another map) while this one waits for prepLock
         new Thread(() -> {
             Path jarPath = Platform.bitwigJar();
             Compat.JarId jar = Compat.installed();
             String problem = null;
             boolean tried = false;
             synchronized (prepLock) {
-                if (!launching && jarPath != null && needsMap(jar, Compat.versions(root, Platform.suffix()), Compat.select(root, jar), asked ? null : mapFailedFor)) {
+                if (!launching && jarPath != null && needsMap(jar, asked ? List.of("asked") : Compat.versions(root, Platform.suffix()), Compat.select(root, jar), asked ? null : mapFailedFor)) {
                     tried = true;
                     String getting = t("Getting a map for Bitwig {v}…").replace("{v}", jar.version());
                     SwingUtilities.invokeLater(() -> { modsPanel.mapState(true, null); refreshButtons(); quiet(getting); });
@@ -2393,7 +2394,7 @@ public final class PatchbayLauncher {
             boolean done = tried;
             SwingUtilities.invokeLater(() -> {
                 mapping = false;
-                if (!done) { refreshButtons(); return; }
+                if (!done) { if (!busy) setBusy(false, ""); else refreshButtons(); return; }
                 if (!busy) setBusy(false, failed == null ? "" : t("Couldn't get a map for your Bitwig:") + " " + failed);
                 modsPanel.mapState(false, failed);
                 if (failed == null) { mapFailedFor = null; showMap(); prepareSoon(); }
@@ -2762,6 +2763,9 @@ public final class PatchbayLauncher {
                 fakePack(maps, "macos-6.1.8-auto2", "macos-6.1.8", "ab".repeat(32), r1);
                 check(Compat.select(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32))) == null, "2. two packs for one revision: none");
                 Compat.JarId j610 = new Compat.JarId("6.1.10", r2, "macos", "ab".repeat(32));
+                Compat.Verdict none = Compat.check(null, "6.1.10", "macos", "6.1.7", "macos", "universal");
+                check(none.state() == Compat.State.NO_MAP && !none.reason().isEmpty(), "no map for the Bitwig yet: no verdict on the mod (not \"not compatible\"): " + none.reason());
+                check(Compat.check(null, null, "macos", "6.1.7", "macos", "universal").state() == Compat.State.UNKNOWN, "Bitwig unknown: still no verdict");
                 check(needsMap(j610, List.of("6.1.7"), null, null), "no map picked for the jar: the launcher gets one by itself");
                 check(!needsMap(j610, List.of("6.1.7"), s, null), "a map picked: nothing to get");
                 check(!needsMap(j610, List.of(), null, null), "a Patchbay without maps: nothing to get");
