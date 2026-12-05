@@ -2676,11 +2676,43 @@ public final class PatchbayLauncher {
         }
         List<String> suspects = new ArrayList<>(on.stream().filter(id -> !needed.contains(id)).toList());
         if (suspects.size() < 2) { error(t("Too few mods to search.")); return; }
-        int steps = 32 - Integer.numberOfLeadingZeros(suspects.size() - 1);
+        int steps = 1 + 32 - Integer.numberOfLeadingZeros(suspects.size() - 1); // the start without mods, then the halvings
         if (JOptionPane.showConfirmDialog(frame, "<html><body style='width:440px'>"
                 + t("Bitwig starts a few times (about {n}), each time with half of the suspected mods. After each start you say whether the problem is there. Your mod list stays as it is.").replace("{n}", String.valueOf(steps))
+                + " " + t("The first start is without mods, to see whether a mod is the cause at all.")
                 + "</body></html>", APP_NAME, JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
-        bisectStep(root, suspects, 1, steps);
+        // step 1: no mods. Bitwig closing even then is not a mod's doing, and halving would only blame an innocent one
+        launch(root, bitwigRunning(), List.of(), stayed -> {
+            if (stayed) bisectStep(root, suspects, 2, steps);
+            else notTheMods(t("Bitwig closes even without mods, so a mod isn't the cause."));
+        });
+        statusLabel.setText(t("Step ") + "1 / " + steps + ": " + t("without mods"));
+    }
+
+    /** Ends the faulty-mod search: what Bitwig's log says made it close, with the whole passage to copy and the log to open. */
+    private void notTheMods(String headline) {
+        Path log = Doctor.bitwigLog();
+        Doctor.Crash c;
+        try { c = Files.isRegularFile(log) ? Doctor.crash(Files.readString(log)) : null; } catch (IOException e) { c = null; }
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        p.setOpaque(false);
+        String why = c == null ? t("Bitwig's log names no reason.") : t("Bitwig's log says:") + " " + c.line();
+        p.add(Theme.wrapped(headline, 440, Theme.TEXT, 13f), BorderLayout.NORTH);
+        p.add(Theme.wrapped(why, 440, Theme.SOFT, 12f), BorderLayout.CENTER);
+        JPanel keys = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        keys.setOpaque(false);
+        if (c != null) {
+            String details = c.details();
+            JButton copy = Theme.button(t("Copy details"), "link");
+            copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(details), null));
+            keys.add(copy);
+            keys.add(Box.createHorizontalStrut(12));
+        }
+        JButton open = Theme.button(t("Open the log"), "link");
+        open.addActionListener(e -> Platform.open(log.toString()));
+        keys.add(open);
+        p.add(keys, BorderLayout.SOUTH);
+        JOptionPane.showMessageDialog(frame, p, APP_NAME, JOptionPane.WARNING_MESSAGE);
     }
 
     private void bisectStep(Path root, List<String> suspects, int step, int steps) {
@@ -2692,8 +2724,13 @@ public final class PatchbayLauncher {
             Object[] keys = { t("Switch it off"), t("Leave it") };
             int choice = JOptionPane.showOptionDialog(frame, "<html><body style='width:440px'><p>" + t("The problem is in: ") + "<b>" + esc(name) + "</b></p><br><p>"
                 + t("(Or in a mod it needs.)") + "</p></body></html>", APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, keys, keys[0]);
-            try { if (choice == 0) { Mods.setEnabled(id, false); modsPanel.reload(); } } catch (IOException ex) { error(ex.getMessage()); }
-            launch(root, bitwigRunning());
+            boolean off = false;
+            try { if (choice == 0) { Mods.setEnabled(id, false); modsPanel.reload(); off = true; } } catch (IOException ex) { error(ex.getMessage()); }
+            boolean switchedOff = off;
+            // still closing without it: no new search (it would go round), it's more than this mod
+            launch(root, bitwigRunning(), switchedOnMods(root), stayed -> {
+                if (!stayed && switchedOff) notTheMods(t("Bitwig still closes with {mod} switched off: the problem may be in more than one mod, or outside the mods.").replace("{mod}", name));
+            });
             return;
         }
         List<String> half = suspects.subList(0, suspects.size() / 2), rest = suspects.subList(suspects.size() / 2, suspects.size());

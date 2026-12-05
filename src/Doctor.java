@@ -227,6 +227,32 @@ final class Doctor {
         return out;
     }
 
+    /** Why Bitwig closed, from its log: one short line, and the log from there on for a bug report. */
+    record Crash(String line, String details) { }
+
+    private static final Pattern LOG_PREFIX = Pattern.compile("^\\[[^\\]]*\\]\\s*");
+
+    /**
+     * The line of Bitwig's log that says why it closed: "crashing" first, then "fatal", then the first exception; null
+     * when none. A line ending in ":" takes the next one along (Bitwig puts the message there).
+     */
+    static Crash crash(String log) {
+        String[] lines = log.split("\\R");
+        int at = -1;
+        for (String word : List.of("crashing", "fatal")) {
+            for (int i = 0; i < lines.length && at < 0; i++) if (lines[i].toLowerCase(Locale.ROOT).contains(word)) at = i;
+            if (at >= 0) break;
+        }
+        for (int i = 0; i < lines.length && at < 0; i++)
+            if (lines[i].strip().matches("^(Caused by: )?[\\w$.]+(Exception|Error)(: .*)?$")) at = i;
+        if (at < 0) return null;
+        String line = LOG_PREFIX.matcher(lines[at].strip()).replaceFirst("");
+        if (line.endsWith(":") && at + 1 < lines.length) line += " " + lines[at + 1].strip();
+        if (line.length() > 200) line = line.substring(0, 200) + "…";
+        String details = String.join("\n", Arrays.asList(lines).subList(at, Math.min(lines.length, at + 40)));
+        return new Crash(line, details);
+    }
+
     /** Class names (a/b/C, inner classes folded to their outer) in a mod's helper.jar. */
     static Set<String> helperClasses(Path jar) {
         Set<String> out = new HashSet<>();
@@ -252,6 +278,13 @@ final class Doctor {
         if (!f.keySet().equals(new LinkedHashSet<>(List.of("pin-track", "fatyzzz-slice"))) || !f.get("pin-track").startsWith("Arranger: Pin Track isn't available"))
             throw new AssertionError("Doctor.failures: " + f);
         if (!failures("PREPARE_OK mods=3\n").isEmpty()) throw new AssertionError("Doctor.failures on success");
+        Crash cr = crash("[2026-12-05 14:12:38.487 ramona-server error] Connection broken with client:\n\tjava.io.EOFException\n"
+            + "[2026-12-05 14:12:39.001 gui-toolkit-core error] Application crashing due to exception:\n\tjava.nio.file.AccessDeniedException: /Users/u/.activation-12\n\tat x.Y.z(Y.java:1)\n");
+        if (cr == null || !cr.line().equals("Application crashing due to exception: java.nio.file.AccessDeniedException: /Users/u/.activation-12") || !cr.details().contains("at x.Y.z"))
+            throw new AssertionError("Doctor.crash: " + cr);
+        Crash ex = crash("[t info] started\njava.lang.IllegalStateException: boom\n\tat a.B.c(B.java:2)\n");
+        if (ex == null || !ex.line().equals("java.lang.IllegalStateException: boom")) throw new AssertionError("Doctor.crash exception: " + ex);
+        if (crash("[t info] started\n[t info] Application event loop has finished\n") != null) throw new AssertionError("Doctor.crash on a clean log");
         // Windows output: CRLF line ends, and a closing line after the list
         Map<String, String> w = failures("Preparing 2 mods for Bitwig 6.1.10\r\nPREPARE_FAILED: Selected mods can't load:\r\n"
             + "  Flügel Tool (fluegel-tool) needs a newer map.\r\nRun Patchbay for details.\r\n  Not (a-mod) in the list.\r\n");
