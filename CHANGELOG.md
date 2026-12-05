@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.16
+
+- **Re-packed Bitwig jars get the official map.** A bitwig.jar that says the same version as an official release but was re-packed or patched (so its checksum differs) now uses that release's official map, laid over the jar, instead of a map built from scratch that lost symbols. On a re-packed 6.1 for Windows, 63 of 66 mods load again instead of 5. A map the launcher built earlier for such a jar is replaced, and it is only removed once the new one is in place.
+- **Mods that can't load are shown in a tidy list.** In the launcher's own colours and scrollable when there are many: one line per mod with Patchbay's reason, the Bitwig version once at the top, and mods that only fail because a helper they need fails listed under that helper. Hover over a mod or click it for the full text. You can switch them off and start Bitwig, only switch them off, or leave them.
+
 ## 1.0.15
 
 - **Lists no longer use up GitHub's hourly limit.** Mods, Devices, Themes and the Sources cards now come from one index file that fatyzzz tools rebuilds every hour and publishes as a release download, which GitHub doesn't count against its limit. A cold start made about 40 API requests before and makes none now, and Browse fills in about half the time. Sources you added that aren't in the index, and every source when the index can't be had or is more than six hours old, are read from GitHub as before.

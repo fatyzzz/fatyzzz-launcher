@@ -22,7 +22,7 @@ import java.util.zip.ZipEntry;
  * Not affiliated with Patchbay's author or with Bitwig GmbH.
  */
 public final class PatchbayLauncher {
-    static final String VERSION = "1.0.15";
+    static final String VERSION = "1.0.16";
     static final String APP_NAME = "fatyzzz Launcher";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
     static String t(String en) { return I18n.t(en); }
@@ -3579,7 +3579,7 @@ public final class PatchbayLauncher {
             check(compareVersions("1.0.10", "1.0.9") > 0, "1.0.10 > 1.0.9 (a self-update offer from 1.0.9)");
             check(compareVersions("1.0.11", "1.0.10") > 0, "1.0.11 > 1.0.10");
             check(compareVersions("1.0.12", "1.0.11") > 0, "1.0.12 > 1.0.11");
-            check(compareVersions("1.0.15", "1.0.14") > 0, "1.0.15 > 1.0.14");
+            check(compareVersions("1.0.16", "1.0.15") > 0, "1.0.16 > 1.0.15");
             check(compareVersions("0.36.0-dev.17-fz.1", "0.36.0-dev.17") > 0 && compareVersions("0.36.0-dev.17-fz.2", "0.36.0-dev.17-fz.1") > 0
                 && compareVersions("0.36.0-dev.18", "0.36.0-dev.17-fz.1") > 0, "fz builds sort above their stock version");
             check(compareVersions("1.0.0", "0.9.11") > 0 && compareVersions("0.9.11", "1.0.0") < 0, "1.0.0 > 0.9.11");
