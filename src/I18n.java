@@ -513,9 +513,8 @@ final class I18n {
         add("Untick all", "Auswahl aufheben", "Tout décocher");
         add("Install ticked (", "Ausgewählte installieren (", "Installer la sélection (");
         add("Installing: ", "Installation: ", "Installation : ");
-        add("Done. Tick the mods in the Patchbay window and click Load.",
-            "Fertig. Aktiviere die Mods im Patchbay-Fenster und klicke auf Load.",
-            "Terminé. Cochez les mods dans la fenêtre Patchbay et cliquez sur Load.");
+        add("Done. Switch on new mods in their rows.", "Fertig. Schalte neue Mods in ihrer Zeile ein.", "Terminé. Activez les nouveaux mods dans leur ligne.");
+        add("Switch on new mods in their rows.", "Schalte neue Mods in ihrer Zeile ein.", "Activez les nouveaux mods dans leur ligne.");
 
         // Themes
         add("Themes", "Themes", "Thèmes");

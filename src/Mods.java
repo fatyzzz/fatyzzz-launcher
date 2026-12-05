@@ -762,6 +762,10 @@ final class Mods {
         private boolean busy, notified, reloadAgain;
         /** GitHub is asked behind the catalogue kept from the last run (controls stay usable); keepScroll: the fresh list leaves the scroll alone. */
         private boolean refreshing, keepScroll;
+        /** refilter's selection: what it kept last time (it scrolls only when that moves); userCleared: Esc or Clear left nothing selected, so no row is picked for the user. */
+        private Set<String> lastKeep = Set.of();
+        private int lastFirst = -1;
+        private boolean refiltering, userCleared;
         private int infoRun;
 
         /** A bar over the list with the gap under it; hidden with its bar. */
@@ -958,6 +962,7 @@ final class Mods {
                     if (on) table.getColumnModel().addColumn(cols[m]);
                     else table.getColumnModel().removeColumn(cols[m]);
                     saveColumns();
+                    if (!on && sortBy.equals(COLS[m])) { sortBy = ""; I18n.remember("modsOrder", ""); refilter(); } // no head left to show the sort
                 }));
             menu.show(e.getComponent(), e.getX(), e.getY());
         }
@@ -999,7 +1004,7 @@ final class Mods {
                     case SOURCE -> row.available() == null ? null : row.available().repo();
                     case NEEDS, CATEGORY -> textOf(row, c).isEmpty() ? null : textOf(row, c);
                     case COMPAT -> verdict(row).reason().isEmpty() ? null : verdict(row).reason();
-                    case SWITCH -> row.installed() == null ? null : loading ? PatchbayLauncher.t("checking…") : switchedOn.contains(row.id()) ? PatchbayLauncher.t("Switched on") : PatchbayLauncher.t("Switched off");
+                    case SWITCH -> row.installed() == null ? null : switchedOn.contains(row.id()) ? PatchbayLauncher.t("Switched on") : PatchbayLauncher.t("Switched off");
                     default -> null;
                 };
                 setToolTipText(tip);
@@ -1110,10 +1115,8 @@ final class Mods {
                         g2.drawString(fit(textOf(row, column), fm, w - 14), 10, (h + fm.getAscent() - fm.getDescent()) / 2);
                     }
                     default -> {
-                        if (row.installed() != null && loading) { // a quiet pill until the sources have answered: neither on nor off
-                            g2.setColor(Theme.CONTROL);
-                            g2.fillRoundRect((w - 36) / 2, (h - 20) / 2, 36, 20, 20, 20);
-                        } else if (row.installed() != null) Theme.paintSwitch(g2, (w - 36) / 2, (h - 20) / 2, switchedOn.contains(row.id()), !busy);
+                        // on or off comes from the disk, so it shows while the sources load
+                        if (row.installed() != null) Theme.paintSwitch(g2, (w - 36) / 2, (h - 20) / 2, switchedOn.contains(row.id()), !busy);
                         else if (installable(row)) {
                             String word = PatchbayLauncher.t("Install");
                             key(g2, word, w - keyWidth(this, word) - 14, false);
@@ -1148,7 +1151,12 @@ final class Mods {
             table.getTableHeader().setReorderingAllowed(true); // drag a head to move its column
             SidePanel.starClicks(table, STAR, r -> rows.get(r).id(), favourites, "favouriteMods", this::refilter);
             Rows.menuOn(table, this::rowMenu);
-            table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) { showSelected(); refreshButtons(); } });
+            table.getSelectionModel().addListSelectionListener(e -> {
+                if (e.getValueIsAdjusting()) return;
+                if (!refiltering) userCleared = table.getSelectedRowCount() == 0;
+                showSelected();
+                refreshButtons();
+            });
             // the switch, Install and Update sit in the row: a click on them acts on that mod
             table.addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mouseClicked(java.awt.event.MouseEvent e) {
@@ -1731,8 +1739,8 @@ final class Mods {
         /** The list's order; mods that can't run on this Bitwig always come last, and so do the ones with nothing in the sorted column. */
         private Comparator<Row> order() {
             Comparator<Row> usable = Comparator.comparing(this::unavailable);
-            Comparator<Row> byName = Comparator.comparing(this::nameOf, String.CASE_INSENSITIVE_ORDER);
-            if (sortBy.isEmpty()) return usable.thenComparingInt(Row::rank).thenComparing(Row::id);
+            Comparator<Row> byName = Comparator.comparing((Row r) -> withoutCategory(nameOf(r)), String.CASE_INSENSITIVE_ORDER); // as the cell shows it
+            if (sortBy.isEmpty()) return usable.thenComparingInt(Row::rank).thenComparing(byName);
             int column = List.of(COLS).indexOf(sortBy);
             Comparator<Row> by = switch (column) {
                 // a mod without a category goes after the named ones
@@ -1767,6 +1775,8 @@ final class Mods {
         private void refilter() {
             Set<String> keep = new HashSet<>();
             for (Row r : selectedRows()) keep.add(r.id());
+            int leadRow = table.getSelectionModel().getLeadSelectionIndex();
+            String leadId = leadRow >= 0 && leadRow < rows.size() && table.isRowSelected(leadRow) ? rows.get(leadRow).id() : null;
             boolean bundledShown = "true".equals(String.valueOf(I18n.setting("showPatchbayMods")));
             rows.clear();
             List<Row> shown = new ArrayList<>();
@@ -1791,6 +1801,7 @@ final class Mods {
             rows.sort(browse ? Comparator.comparing(this::unavailable).thenComparing(Store.order(store.sortBox.chosen(),
                 r -> r.available() == null ? -1 : r.available().downloads(), r -> r.available() == null ? "" : r.available().added(),
                 r -> r.available() == null ? "" : r.available().published(), r -> withoutCategory(nameOf(r)))) : order());
+            refiltering = true; // the table drops its selection on the new data; that is not the user clearing it
             model.fireTableDataChanged();
             store.recommend(browse ? recommended(list) : List.of());
             showSort();
@@ -1803,20 +1814,41 @@ final class Mods {
 
             String select = System.getProperty("launcher.select"); // offline test: show this mod's details
             if (select != null) keep = Set.of(select);
+            // one selection event for the lot, and the lead (the mod on the card) added last so it stays the lead
+            ListSelectionModel sm = table.getSelectionModel();
+            sm.setValueIsAdjusting(true);
             table.clearSelection();
-            int first = -1;
+            int first = -1, lead = -1;
             for (int r = 0; r < rows.size(); r++)
-                if (keep.contains(rows.get(r).id())) { table.addRowSelectionInterval(r, r); if (first < 0) first = r; }
-            if (first < 0 && !rows.isEmpty()) { first = 0; table.setRowSelectionInterval(0, 0); }
-            if (first >= 0 && !keepScroll) table.scrollRectToVisible(table.getCellRect(first, 0, true));
+                if (keep.contains(rows.get(r).id())) {
+                    if (rows.get(r).id().equals(leadId)) lead = r; else table.addRowSelectionInterval(r, r);
+                    if (first < 0) first = r;
+                }
+            if (lead >= 0) table.addRowSelectionInterval(lead, lead);
+            // nothing kept: the row where the gone one was (an uninstall), or the first, unless the user cleared the selection
+            Set<String> kept = keep;
+            boolean vanished = !kept.isEmpty() && all.stream().noneMatch(r -> kept.contains(r.id()));
+            if (first < 0 && !rows.isEmpty() && vanished) first = Math.min(Math.max(lastFirst, 0), rows.size() - 1);
+            else if (first < 0 && !rows.isEmpty() && !userCleared) first = 0;
+            if (first >= 0 && table.getSelectedRowCount() == 0) table.setRowSelectionInterval(first, first);
+            sm.setValueIsAdjusting(false);
+            refiltering = false;
+            // a refilter that didn't move the selection (a manifest arriving, a star) leaves the scroll alone
+            if (first >= 0 && !keepScroll && (first != lastFirst || !keep.equals(lastKeep))) table.scrollRectToVisible(table.getCellRect(first, 0, true));
             keepScroll = false;
+            lastFirst = first;
+            lastKeep = keep;
             updateAllButton.setText(PatchbayLauncher.t("Update all (") + updates + ")");
             updateAllButton.setVisible(updates > 0);
 
             // what is wrong, by reason; the banner goes once its list is the one shown
             int[] kinds = new int[SHORT.length];
             int problems = 0;
-            for (Row r : all) { Problem p = problemOf(r); if (p != null) { kinds[p.kind()]++; problems++; } }
+            for (Row r : all) {
+                if (!browse && r.rank() == 2) continue; // My gear doesn't list it, so its Problems list wouldn't either
+                Problem p = problemOf(r);
+                if (p != null) { kinds[p.kind()]++; problems++; }
+            }
             String[] reasons = {
                 PatchbayLauncher.t("failed install"), PatchbayLauncher.t("invalid manifest"),
                 PatchbayLauncher.t("incompatible with your Bitwig"), PatchbayLauncher.t("missing required mod"),
@@ -1921,9 +1953,9 @@ final class Mods {
                 batchBar.add(clear);
                 if (!toInstall.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Install") + " (" + toInstall.size() + ")", "primary", () -> installRows(toInstall)));
                 if (!toUpdate.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Update") + " (" + toUpdate.size() + ")", "primary", () -> installRows(toUpdate)));
-                if (!off.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Switch on"), "secondary", () -> switchMods(off, true)));
-                if (!on.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Switch off"), "secondary", () -> switchMods(on, false)));
-                if (!mine.isEmpty()) batchBar.add(small(PatchbayLauncher.t("Uninstall"), "danger", () -> uninstallMods(mine)));
+                if (!off.isEmpty()) batchBar.add(small(Rows.counted(PatchbayLauncher.t("Switch on"), off.size()), "secondary", () -> switchMods(off, true)));
+                if (!on.isEmpty()) batchBar.add(small(Rows.counted(PatchbayLauncher.t("Switch off"), on.size()), "secondary", () -> switchMods(on, false)));
+                if (!mine.isEmpty()) batchBar.add(small(Rows.counted(PatchbayLauncher.t("Uninstall"), mine.size()), "danger", () -> uninstallMods(mine)));
             }
             selectLink.setText(chosen.size() >= 2 ? PatchbayLauncher.t("Clear selection ({n})").replace("{n}", String.valueOf(chosen.size())) : PatchbayLauncher.t("Select all"));
             selectLink.setVisible(!rows.isEmpty());
@@ -1965,20 +1997,23 @@ final class Mods {
             if (files.length == 0) return;
             setBusy(true, "");
             new Thread(() -> {
-                List<String> added = new ArrayList<>(), refused = new ArrayList<>();
+                List<String> added = new ArrayList<>(), refused = new ArrayList<>(), ids = new ArrayList<>();
                 for (java.io.File f : files) {
                     try {
                         Checked c = check(f.toPath(), mods);
                         install(c, mods);
                         added.add(c.name() + " " + c.version());
+                        ids.add(c.id());
                     } catch (IOException | RuntimeException ex) {
                         refused.add(f.getName() + ": " + ex.getMessage());
                     }
                 }
                 SwingUtilities.invokeLater(() -> {
+                    for (String id : ids) failed.remove(id);
+                    if (!ids.isEmpty()) changesMade.accept(ids.size());
                     rebuild();
                     setBusy(false, added.isEmpty() ? "" : PatchbayLauncher.t("Added: ") + String.join(", ", added)
-                        + ". " + PatchbayLauncher.t("Turn it on with the switch in its row."));
+                        + ". " + PatchbayLauncher.t("Switch on new mods in their rows."));
                     if (!refused.isEmpty())
                         JOptionPane.showMessageDialog(this, String.join("\n", refused), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
                 });
@@ -2050,12 +2085,14 @@ final class Mods {
             String remove = PatchbayLauncher.t("Uninstall"), cancel = PatchbayLauncher.t("Cancel");
             if (JOptionPane.showOptionDialog(this, Theme.message(question), "fatyzzz Launcher", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[] { remove, cancel }, cancel) != 0) return;
+            int done = 0;
             try {
-                for (Row r : chosen) { uninstall(r.id(), modsDir()); failed.remove(r.id()); }
-                changesMade.accept(chosen.size());
+                for (Row r : chosen) { uninstall(r.id(), modsDir()); failed.remove(r.id()); done++; }
+                changesMade.accept(done);
                 rebuild();
                 status.setText(PatchbayLauncher.t("Uninstalled: ") + named(chosen));
             } catch (IOException ex) {
+                if (done > 0) changesMade.accept(done); // the ones before it are gone
                 rebuild();
                 JOptionPane.showMessageDialog(this, String.valueOf(ex.getMessage()), "fatyzzz Launcher", JOptionPane.ERROR_MESSAGE);
             }
@@ -2085,7 +2122,7 @@ final class Mods {
                         for (Available a : picks) failed.remove(a.id());
                         changesMade.accept(started.get());
                         rebuild();
-                        setBusy(false, PatchbayLauncher.t("Done. Tick the mods in the Patchbay window and click Load."));
+                        setBusy(false, PatchbayLauncher.t("Done. Switch on new mods in their rows."));
                         if (!notes.isEmpty())
                             JOptionPane.showMessageDialog(this, String.join("\n", notes), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
                     });
