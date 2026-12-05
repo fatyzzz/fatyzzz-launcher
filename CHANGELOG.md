@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.7
+
+- **Mods checked against a new map:** after the launcher gets a map by itself, BML prepares your switched-on mods with it in the background, so a mod that can't load with your Bitwig shows as such before you press Start (macOS and Linux). Start doesn't wait for it.
+- **Map progress on every page:** a thin line under the top bar runs while a map is got or checked, wherever you are.
+- **Readable map errors:** long paths in the error are cut in the middle, the full text is in the tooltip, and Copy details puts it on the clipboard.
+- **Windows and Linux:** the new map folder is renamed again if Windows holds it for a moment; on Linux other than x86-64 the launcher says it can only download a published map, not build one.
+
 ## 1.0.6
 
 - **No more false "Not compatible" on a new Bitwig:** when Patchbay has no map for the installed Bitwig (6.1.10, say), the launcher now gets one right away in the background, our published map or one built here from your Bitwig, instead of waiting for Start. Meanwhile the mod details say the map is being got rather than "Not compatible, update Patchbay or Bitwig", and a missing map no longer counts as a problem or hides mods in Browse. If getting it fails, the details show why, with a Get a map key.

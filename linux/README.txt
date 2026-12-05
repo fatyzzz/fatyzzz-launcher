@@ -1,4 +1,4 @@
-fatyzzz Launcher 1.0.6 for Linux (beta)
+fatyzzz Launcher 1.0.7 for Linux (beta)
 ========================================
 
 Installs, updates and starts Patchbay (the mod loader for Bitwig Studio) and
@@ -17,7 +17,7 @@ Requirements
 
 Install
 1. Unpack the archive anywhere, for example into your home folder:
-     tar -xzf fatyzzz-Launcher-1.0.6-linux.tar.gz
+     tar -xzf fatyzzz-Launcher-1.0.7-linux.tar.gz
 2. Start it: double-click "fatyzzz-launcher" in the folder (choose "Run" if
    asked), or in a terminal:
      ./fatyzzz-Launcher/fatyzzz-launcher
