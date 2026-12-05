@@ -110,9 +110,10 @@ final class Automap {
     /**
      * Removes our packs (…-autoN) for a build that also has an official pack in root/maps: the same target jar, or the
      * same platform and version with a patch number. Patchbay refuses two packs for one jar, and the official one is
-     * the better map (a re-packed jar gets a copy of it, see alias). Returns the removed pack ids.
+     * the better map (a re-packed jar gets a copy of it, see alias). Also (jar not null) ours naming the installed jar
+     * when an official pack is made for its build (Compat.byBuild): the copy of that pack replaces it. Returns the ids.
      */
-    static List<String> dropSuperseded(Path root) {
+    static List<String> dropSuperseded(Path root, Compat.JarId jar) {
         List<String> gone = new ArrayList<>();
         Map<Path, Compat.Target> all = new LinkedHashMap<>();
         if (root == null) return gone;
@@ -124,13 +125,15 @@ final class Automap {
         } catch (IOException | RuntimeException e) {
             return gone; // no maps folder
         }
+        Compat.Target build = Compat.byBuild(root, jar);
+        boolean officialBuild = build != null && !ours(build);
         for (Map.Entry<Path, Compat.Target> e : all.entrySet()) {
             Compat.Target t = e.getValue();
             if (!ours(t)) continue;
             boolean official = all.values().stream().anyMatch(o -> !ours(o) && !alias(o) && o.platform().equalsIgnoreCase(t.platform())
                 && ((o.jarSha() != null && o.jarSha().equalsIgnoreCase(t.jarSha()))
                     || (t.bitwig() != null && t.bitwig().equals(o.bitwig()) && t.bitwig().matches("\\d+\\.\\d+\\.\\d+"))));
-            if (!official) continue;
+            if (!official && !(officialBuild && jar.sha256().equalsIgnoreCase(t.jarSha()))) continue;
             try { PatchbayLauncher.deleteTree(e.getKey()); gone.add(t.packId()); }
             catch (IOException ignored) { } // in use or read-only: Patchbay reports the conflict itself
         }
@@ -169,12 +172,20 @@ final class Automap {
      * Patchbay picks a pack by the jar's SHA-256 only, so a re-packed or patched bitwig.jar of a mapped build finds none.
      * This copies the build's pack (original, see Compat.byBuild) to maps/&lt;id&gt;-local naming this jar: the target jar
      * hash in map.json, and in builds.json the target build's entry (replaced, never added), with file_sha256 updated and
-     * only the listed files. Only when the jar has the build's classes (sameClasses), else null: automap builds a map from
-     * the jar instead. Checked as Patchbay checks a pack before it goes in; on any failure maps/ is left as it was.
+     * only the listed files, when the build's kept jar proves the classes alike (sameClasses). Else automap lays the pack
+     * over the jar (overlay), checking every member the pack names; a plain copy only when automap can't run here and
+     * the jar has every class the pack maps to. Checked as Patchbay checks a pack before it goes in; on any failure
+     * maps/ is left as it was and this throws. Null only when original is no pack to copy.
      */
-    static Path alias(Path root, Path original, Path jarPath, Compat.JarId jar) throws IOException {
+    static Path alias(Path root, Path original, Path jarPath, Compat.JarId jar) throws IOException, InterruptedException {
         Compat.Target t = Compat.readPack(original);
-        if (t == null || alias(t) || !sameClasses(jarPath, original, t)) return null;
+        if (t == null || alias(t)) return null;
+        boolean fits = sameClasses(jarPath, original, t), kept = t.jarSha() != null && keptJars().containsKey(t.jarSha().toLowerCase(Locale.ROOT));
+        if (!fits || !kept) {
+            Path prog;
+            try { prog = program(); } catch (IOException e) { if (!fits) throw e; prog = null; } // shortcut: names-only check without automap (Linux on Arm)
+            if (prog != null) return overlay(root, t, prog, jarPath, jar, s -> { });
+        }
         String id = t.packId() + "-local", sha = jar.sha256().toLowerCase(Locale.ROOT);
         Path maps = root.resolve("maps"), tmp = Files.createTempDirectory(maps, ".alias-"), dir = tmp.resolve(id);
         try {
@@ -212,6 +223,35 @@ final class Automap {
             throw new IOException(id + ": " + e.getMessage(), e);
         } finally {
             PatchbayLauncher.deleteTree(tmp);
+        }
+    }
+
+    /**
+     * The pack t laid over a re-packed jar of its build whose classes differ a little (automap build --source K --target K
+     * --id &lt;id&gt;-local): every remap row whose target class or member is in the jar as it is (same name and
+     * descriptor) is kept verbatim; only rows into the patched classes are matched again, and a row that can't be is
+     * dropped alone, so only the mods using it can't load (Patchbay says which). No data beyond the pack and the jar;
+     * a patched method body with the same signature goes unseen. Installed as maps/&lt;id&gt;-local like a copy.
+     */
+    static Path overlay(Path root, Compat.Target t, Path prog, Path jarPath, Compat.JarId jar, Consumer<String> log) throws IOException, InterruptedException {
+        String id = t.packId() + "-local";
+        Path kept = t.jarSha() == null ? null : keptJars().get(t.jarSha().toLowerCase(Locale.ROOT));
+        Path out = Files.createTempDirectory(root.resolve("maps"), ".alias-");
+        try {
+            List<String> cmd = new ArrayList<>(List.of(prog.toString(), "build", "--maps", root.resolve("maps").toString(), "--jar", jarPath.toString(),
+                "--target", t.build().key(), "--source", t.build().key(), "--id", id, "--out", out.toString()));
+            if (Files.isDirectory(root.resolve("mods"))) cmd.addAll(List.of("--mods", root.resolve("mods").toString()));
+            if (kept != null) cmd.addAll(List.of("--source-jar", kept.toString()));
+            run(cmd, log);
+            Path made = out.resolve(id), dest = root.resolve("maps").resolve(id);
+            Compat.Target m = Compat.readPack(made);
+            String bad = m == null || !jar.sha256().equalsIgnoreCase(m.jarSha()) ? "no pack for this jar" : invalidPack(made);
+            if (bad != null) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + id + ": " + bad);
+            PatchbayLauncher.deleteTree(dest);
+            PatchbayLauncher.moveFolder(made, dest);
+            return dest;
+        } finally {
+            PatchbayLauncher.deleteTree(out);
         }
     }
 
@@ -372,23 +412,7 @@ final class Automap {
                 "--jar", jarPath.toString(), "--target", jar.key(), "--source", t.build().key(), "--out", out.toString()));
             if (Files.isDirectory(root.resolve("mods"))) cmd.addAll(List.of("--mods", root.resolve("mods").toString()));
             if (kept != null) cmd.addAll(List.of("--source-jar", kept.toString()));
-            Path errors = Platform.data().resolve("logs").resolve("automap.log"); // a crash's own words, named in the error
-            Files.createDirectories(errors.getParent());
-            Process p = new ProcessBuilder(cmd).redirectError(errors.toFile()).start();
-            String error = null;
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                for (String line; (line = r.readLine()) != null; ) {
-                    Map<String, Object> m;
-                    try { m = Mods.Json.object(Mods.Json.parse(line)); } catch (RuntimeException e) { continue; } // not a progress line
-                    String msg = String.valueOf(m.get("msg"));
-                    if ("error".equals(m.get("stage"))) error = msg;
-                    else if (m.get("pct") instanceof Number n) log.accept(n.intValue() + " % " + msg);
-                }
-            } finally {
-                if (p.isAlive()) p.destroy();
-            }
-            int code = p.waitFor();
-            if (code != 0) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + (error != null ? error : "automap exit code " + code + " (" + errors + ")"));
+            run(cmd, log);
             Path made = out.resolve(jar.key() + "-auto1"), dest = root.resolve("maps").resolve(made.getFileName().toString());
             Compat.Target m = Compat.readPack(made);
             if (m == null || !jar.sha256().equalsIgnoreCase(m.jarSha())) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + "no pack for " + jar.key());
@@ -400,6 +424,27 @@ final class Automap {
         }
     }
 
+    /** Runs automap, passing its progress lines ("60 % matched …") to log; throws with its error line when it fails. */
+    private static void run(List<String> cmd, Consumer<String> log) throws IOException, InterruptedException {
+        Path errors = Platform.data().resolve("logs").resolve("automap.log"); // a crash's own words, named in the error
+        Files.createDirectories(errors.getParent());
+        Process p = new ProcessBuilder(cmd).redirectError(errors.toFile()).start();
+        String error = null;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            for (String line; (line = r.readLine()) != null; ) {
+                Map<String, Object> m;
+                try { m = Mods.Json.object(Mods.Json.parse(line)); } catch (RuntimeException e) { continue; } // not a progress line
+                String msg = String.valueOf(m.get("msg"));
+                if ("error".equals(m.get("stage"))) error = msg;
+                else if (m.get("pct") instanceof Number n) log.accept(n.intValue() + " % " + msg);
+            }
+        } finally {
+            if (p.isAlive()) p.destroy();
+        }
+        int code = p.waitFor();
+        if (code != 0) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + (error != null ? error : "automap exit code " + code + " (" + errors + ")"));
+    }
+
     /** --automap-get ROOT JAR [build]: what "Get a map" does, without the mod check and the window. --automap-identify JAR. */
     static void cli(String[] a) throws IOException, InterruptedException {
         switch (a[0]) {
@@ -408,7 +453,7 @@ final class Automap {
                 Compat.JarId jar = Compat.identify(jarPath);
                 if (jar == null) throw new IOException("not a Bitwig jar: " + a[2]);
                 long t0 = System.nanoTime();
-                dropSuperseded(root);
+                System.out.println("superseded removed: " + dropSuperseded(root, jar));
                 System.out.println("stale copies removed: " + dropStaleAliases(root, jar));
                 Compat.Target same = Compat.select(root, jar) == null ? Compat.byBuild(root, jar) : null;
                 Path pack = same == null ? null : alias(root, root.resolve("maps").resolve(same.packId()), jarPath, jar);
