@@ -12,7 +12,8 @@ import javax.swing.*;
  * drawn by the system and are not in the picture. Run it on Java 22+ (shots.sh does) for the tall Mac title bar.
  * A tab ending in "+filtered" ticks the first category and Not installed in Browse first.
  * A "+q=text" ending types the text into the showing search field first. The tab "stress"
- * switches the tabs fast many times and fails (exit 1) on any exception on the event thread.
+ * switches the tabs fast many times and fails (exit 1) on any exception on the event thread. The tab
+ * "mods-dialog=<Patchbay folder>,<BML preparer log>" shoots the dialog naming the mods that log says can't load.
  */
 public class Shot {
     static final int OFF = -6000;
@@ -48,7 +49,13 @@ public class Shot {
         for (int a = 2; a < args.length; a++) {
             String tab = args[a];
             if (tab.equals("stress")) { stress(app[0], frame); continue; }
-            if (tab.equals("bml-prompt")) { prompt(app[0], new File(out, args[1] + "-bml-prompt.png")); continue; }
+            if (tab.equals("bml-prompt")) { prompt(app[0], new File(out, args[1] + "-bml-prompt.png"), "askOurBml", "0.36.0-dev.17-fz.1"); continue; }
+            if (tab.startsWith("mods-dialog=")) { // mods-dialog=<Patchbay folder>,<BML preparer log>: the mods that can't load
+                String[] r = tab.substring(12).split(",", 2);
+                java.util.Map<String, String> failing = Doctor.failures(java.nio.file.Files.readString(java.nio.file.Path.of(r[1])));
+                prompt(app[0], new File(out, args[1] + "-mods-dialog-" + failing.size() + ".png"), "offerSwitchOff", java.nio.file.Path.of(r[0]), failing, I18n.t("These mods can't load with your Bitwig:"));
+                continue;
+            }
             SwingUtilities.invokeAndWait(() -> {
                 try {
                     String[] q = tab.split("\\+q=", 2);
@@ -80,9 +87,9 @@ public class Shot {
     }
 
     /** Opens the "Install our BML" question and paints it (the dialog is left open). */
-    static void prompt(Object app, File f) throws Exception {
+    static void prompt(Object app, File f, String method, Object... args) throws Exception {
         SwingUtilities.invokeLater(() -> {
-            try { call(app, "askOurBml", "0.36.0-dev.17-fz.1"); } catch (Exception e) { throw new RuntimeException(e); }
+            try { call(app, method, args); } catch (Exception e) { throw new RuntimeException(e); }
         });
         JDialog d = null;
         for (int i = 0; i < 50 && d == null; i++) {
