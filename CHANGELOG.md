@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.15
+
+- **Lists no longer use up GitHub's hourly limit.** Mods, Devices, Themes and the Sources cards now come from one index file that fatyzzz tools rebuilds every hour and publishes as a release download, which GitHub doesn't count against its limit. A cold start made about 40 API requests before and makes none now, and Browse fills in about half the time. Sources you added that aren't in the index, and every source when the index can't be had or is more than six hours old, are read from GitHub as before.
+- **Answers GitHub already gave are only checked again.** Each remaining GitHub request sends the kept answer's ETag and date, so an unchanged answer costs nothing against the limit.
+
 ## 1.0.14
 
 - **Picking a repository in Sources is instant.** A click in Source list or Recommended only marks the row and fills the card beside it; before, both lists and both cards were built again on every click and once more when GitHub answered.
