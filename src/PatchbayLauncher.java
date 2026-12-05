@@ -2538,9 +2538,11 @@ public final class PatchbayLauncher {
 
     /**
      * Quits Bitwig if it runs, then starts it through BML with these mods; then watches the start: mods BML refuses,
-     * or Bitwig closing within a minute, end in a dialog naming the mod. started (if any) runs once Bitwig is up.
+     * or Bitwig closing within a minute, end in a dialog naming the mod. started (if any) gets the result instead:
+     * true when Bitwig stayed up a minute, false when it closed right after starting (the faulty-mod search counts that
+     * as "the problem is there" rather than offering a new search).
      */
-    private void launch(Path root, boolean quitFirst, List<String> ids, Runnable started) {
+    private void launch(Path root, boolean quitFirst, List<String> ids, java.util.function.Consumer<Boolean> started) {
         setBusy(true, quitFirst ? t("Quitting Bitwig…") : t("Starting Bitwig…"));
         if (prepTimer != null) prepTimer.stop();
         int taken = pendingChanges; // changes made while this start prepares wait for the next one
@@ -2563,7 +2565,7 @@ public final class PatchbayLauncher {
     }
 
     /** After a start, on its own thread: what BML refused, or which mod's exception closed Bitwig right away. */
-    private void watchStart(Path root, List<String> ids, Process prep, Runnable started, int taken) {
+    private void watchStart(Path root, List<String> ids, Process prep, java.util.function.Consumer<Boolean> started, int taken) {
         try {
             try { prep.waitFor(); } finally { launching = false; }
             String out = Files.exists(launchLog()) ? Files.readString(launchLog()) : "";
@@ -2601,7 +2603,8 @@ public final class PatchbayLauncher {
                     return;
                 }
                 setBusy(false, "");
-                if (ok) { if (started != null) started.run(); return; }
+                if (started != null) { started.accept(ok); return; }
+                if (ok) return;
                 modsPanel.cantLoad(suspects, false);
                 if (!suspects.isEmpty()) offerSwitchOff(root, suspects, t("Bitwig closed right after starting. The error comes from:"));
                 else if (JOptionPane.showConfirmDialog(frame, t("Bitwig closed right after starting and its log names no mod. Find the faulty mod (a few starts)?"), APP_NAME, JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
@@ -2695,7 +2698,13 @@ public final class PatchbayLauncher {
         }
         List<String> half = suspects.subList(0, suspects.size() / 2), rest = suspects.subList(suspects.size() / 2, suspects.size());
         List<String> ids = Doctor.withRequirements(root.resolve("mods"), half);
-        launch(root, bitwigRunning(), ids, () -> {
+        launch(root, bitwigRunning(), ids, stayed -> {
+            // Bitwig closing right after this start is the problem showing itself: go on with this half
+            if (!stayed) {
+                statusLabel.setText(t("Bitwig closed right after starting: the problem is in this half."));
+                bisectStep(root, new ArrayList<>(half), step + 1, steps);
+                return;
+            }
             Object[] keys = { t("The problem is there"), t("The problem is gone"), t("Stop") };
             int a = JOptionPane.showOptionDialog(frame, "<html><body style='width:440px'><p><b>" + t("Step ") + step + " / " + steps + "</b></p><br><p>"
                 + t("Bitwig runs with {n} of the suspected mods. See whether the problem is there, then come back here.")

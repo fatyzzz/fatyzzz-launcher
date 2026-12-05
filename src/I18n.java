@@ -754,6 +754,7 @@ final class I18n {
         add("Bitwig is starting…", "Bitwig startet…", "Bitwig démarre…");
         add("Bitwig closed right after starting. The error comes from:", "Bitwig hat sich direkt nach dem Start geschlossen. Der Fehler kommt von:", "Bitwig s'est fermé juste après le démarrage. L'erreur vient de :");
         add("Bitwig closed right after starting and its log names no mod. Find the faulty mod (a few starts)?", "Bitwig hat sich direkt nach dem Start geschlossen, und sein Protokoll nennt keinen Mod. Den fehlerhaften Mod finden (einige Starts)?", "Bitwig s'est fermé juste après le démarrage et son journal ne cite aucun mod. Trouver le mod défectueux (quelques démarrages) ?");
+        add("Bitwig closed right after starting: the problem is in this half.", "Bitwig hat sich direkt nach dem Start geschlossen: Das Problem steckt in dieser Hälfte.", "Bitwig s'est fermé juste après le démarrage : le problème est dans cette moitié.");
         add("Switch off and start", "Ausschalten und starten", "Désactiver et démarrer");
         add("Leave them", "So lassen", "Les laisser");
         add("Every switched-on mod loads with your Bitwig.", "Jeder eingeschaltete Mod lädt mit deinem Bitwig.", "Chaque mod activé se charge avec votre Bitwig.");
