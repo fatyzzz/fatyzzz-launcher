@@ -6,8 +6,7 @@
  *
  * Java, in order: PATCHBAY_LAUNCHER_JAVA; the Bitwig chosen in Patchbay's settings
  * (%LOCALAPPDATA%\BML\bml.properties, bitwig.executable); the newest Bitwig Studio in Windows' list of
- * installed programs; %ProgramFiles%\Bitwig Studio; <drive>:\Bitwig Studio and Program Files on every
- * fixed drive; JAVA_HOME.
+ * installed programs; %ProgramFiles%\Bitwig Studio; JAVA_HOME.
  *
  * Build: x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s launcher.c resources.o -o "fatyzzz Launcher.exe"
  */
@@ -165,23 +164,6 @@ static int java_from_registry(wchar_t *java, size_t size) {
     return 1;
 }
 
-/* <drive>:\Bitwig Studio, \Program Files\Bitwig Studio and \Program Files (x86)\Bitwig Studio on every fixed drive. */
-static int java_on_drives(wchar_t *java, size_t size) {
-    static const wchar_t *dirs[3] = { L"Bitwig Studio", L"Program Files\\Bitwig Studio", L"Program Files (x86)\\Bitwig Studio" };
-    DWORD drives = GetLogicalDrives();
-    for (int d = 2; d < 26; d++) { /* from C: */
-        if (!(drives & (1u << d))) continue;
-        wchar_t root[4] = { (wchar_t) (L'A' + d), L':', L'\\', 0 }, exe[LONG_PATH];
-        if (GetDriveTypeW(root) != DRIVE_FIXED) continue;
-        for (int i = 0; i < 3; i++) {
-            _snwprintf(exe, LONG_PATH, L"%ls%ls\\Bitwig Studio.exe", root, dirs[i]);
-            exe[LONG_PATH - 1] = 0;
-            if (java_beside(exe, java, size)) return 1;
-        }
-    }
-    return 0;
-}
-
 static int find_java(wchar_t *java, size_t size) {
     wchar_t buf[LONG_PATH], file[LONG_PATH];
     if (env(L"PATCHBAY_LAUNCHER_JAVA", buf, LONG_PATH) && is_file(buf)) {
@@ -201,7 +183,6 @@ static int find_java(wchar_t *java, size_t size) {
         file[LONG_PATH - 1] = 0;
         if (java_beside(file, java, size)) return 1;
     }
-    if (java_on_drives(java, size)) return 1;
     if (env(L"JAVA_HOME", buf, LONG_PATH)) {
         _snwprintf(java, size, L"%ls\\bin\\javaw.exe", buf);
         java[size - 1] = 0;

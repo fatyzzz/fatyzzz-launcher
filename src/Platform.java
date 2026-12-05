@@ -116,7 +116,7 @@ final class Platform {
         List<String> cmd = new ArrayList<>(WINDOWS
             ? List.of("cmd.exe", "/c", root.resolve("launch-bitwig.cmd").toString())
             : List.of("/bin/sh", root.resolve("launch-bitwig.sh").toString()));
-        Path bitwig = WINDOWS ? windowsBitwigExe() : chosenBitwig(); // Windows: also one found on another drive
+        Path bitwig = WINDOWS ? windowsBitwigExe() : chosenBitwig(); // Windows: also one from the installed programs list
         if (bitwig != null) cmd.add(bitwig.toString());
         ProcessBuilder pb = new ProcessBuilder(cmd);
         Map<String, String> env = pb.environment();
@@ -235,12 +235,12 @@ final class Platform {
         return null;
     }
 
-    /** Bitwig Studio.exe found the last time, so the registry and the drives aren't asked on every look. */
+    /** Bitwig Studio.exe found the last time, so the registry isn't asked on every look. */
     private static volatile Path foundExe;
 
     /**
      * Bitwig Studio.exe: the one chosen (Patchbay's settings, the launcher's), else the newest in Windows' list of
-     * installed programs, else Program Files, else <drive>\Bitwig Studio and Program Files on every drive; null when none.
+     * installed programs, else %ProgramFiles%\Bitwig Studio; null when none (the user is then asked to select it).
      */
     static Path windowsBitwigExe() {
         Path chosen = chosenBitwig();
@@ -251,11 +251,8 @@ final class Platform {
         for (String key : UNINSTALL_KEYS) {
             try { tries.addAll(registryBitwigs(run("reg", "query", key, "/s"))); } catch (IOException | InterruptedException | RuntimeException absent) { /* the next one */ }
         }
-        for (String pf : new String[] { System.getenv("ProgramFiles"), System.getenv("ProgramW6432"), System.getenv("ProgramFiles(x86)") })
-            if (pf != null && !pf.isBlank()) tries.add(Path.of(pf, "Bitwig Studio", "Bitwig Studio.exe"));
-        List<Path> roots = new ArrayList<>();
-        for (java.io.File r : java.io.File.listRoots()) roots.add(r.toPath());
-        tries.addAll(driveTries(roots));
+        String pf = System.getenv("ProgramFiles");
+        if (pf != null && !pf.isBlank()) tries.add(Path.of(pf, "Bitwig Studio", "Bitwig Studio.exe"));
         for (Path p : tries) {
             try { if (Files.isRegularFile(p)) return foundExe = p; } catch (RuntimeException badPath) { /* the next one */ }
         }
@@ -313,18 +310,6 @@ final class Platform {
 
     /** A Windows path as a Path on any system (the tests run on macOS too). */
     private static Path winPath(String s) { return WINDOWS ? Path.of(s) : Path.of(s.replace('\\', '/')); }
-
-    /** Cheap guesses on every drive: <drive>\Bitwig Studio, <drive>\Program Files and Program Files (x86). */
-    static List<Path> driveTries(List<Path> roots) {
-        List<Path> out = new ArrayList<>();
-        for (Path r : roots) {
-            String letter = r.toString().toUpperCase(Locale.ROOT);
-            if (letter.startsWith("A:") || letter.startsWith("B:")) continue; // floppy drives: a look can hang
-            for (String dir : new String[] { "Bitwig Studio", "Program Files/Bitwig Studio", "Program Files (x86)/Bitwig Studio" })
-                out.add(r.resolve(dir).resolve("Bitwig Studio.exe"));
-        }
-        return out;
-    }
 
     /**
      * The executable for a Bitwig the user picked (platform "windows": Bitwig Studio.exe or its folder; "macos": the
