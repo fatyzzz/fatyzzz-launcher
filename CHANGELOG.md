@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.11
+
+- **Maps are built from official maps only.** A map built on your computer now always starts from the nearest official Patchbay map for your platform, never from one of the launcher's own maps: building on top of a built map added its mistakes to the new ones.
+- **An official map replaces the launcher's.** When Patchbay has an official map for your Bitwig (imported on its Maps page, say), the launcher's own map for that Bitwig is removed and none is downloaded or built: Patchbay stops when two maps fit one Bitwig.
+
 ## 1.0.10
 
 - **Find the faulty mod starts without mods first.** If Bitwig closes even then, a mod isn't the cause: the search stops and shows the line of Bitwig's log that says why, with Copy details and Open the log. If Bitwig still closes after the found mod is switched off, the launcher says the problem may be in more than one mod or outside the mods instead of starting over.
