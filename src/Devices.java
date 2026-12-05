@@ -182,8 +182,8 @@ final class Devices {
         return parseTree(tree, parseReadme(readme), repo, folder);
     }
 
-    /** Every enabled device source's files; a source that fails is skipped unless all fail. */
-    static List<Item> fetch() throws IOException {
+    /** Every enabled device source's files; a source that fails is skipped unless all fail, and noted in failed ("owner/name: why"). */
+    static List<Item> fetch(List<String> failed) throws IOException {
         List<Item> all = new ArrayList<>();
         IOException failure = null;
         for (Sources.Source s : Sources.enabled(Sources.DEVICES)) {
@@ -193,6 +193,7 @@ final class Devices {
             } catch (IOException | RuntimeException ex) {
                 failure = ex instanceof IOException io ? io : new IOException(s.repo() + ": " + ex.getMessage());
                 Sources.answered(Sources.DEVICES, s.repo(), failure);
+                failed.add(s.repo() + ": " + ex.getMessage());
             }
         }
         if (all.isEmpty() && failure != null) throw failure;
@@ -612,21 +613,23 @@ final class Devices {
                     SwingUtilities.invokeLater(() -> { timed = "devices from the kept list"; listed(found, pulled, detected, null); });
                 }
                 try {
-                    List<Item> listed = fetch();
+                    List<String> failed = new ArrayList<>();
+                    List<Item> listed = fetch(failed);
                     List<Item> found = new ArrayList<>(listed);
                     found.addAll(leftovers(listed));
                     Map<String, String> pulled = withdrawn();
                     String detected = bitwigVersion();
                     boolean stale = ListCache.cutOff();
-                    if (!stale) ListCache.save("devices", Sources.DEVICES, listed, Map.of("withdrawn", pulled));
-                    String note = stale && kept != null ? ListCache.offlineNote(kept.saved()) : "";
+                    if (!stale && failed.isEmpty()) ListCache.save("devices", Sources.DEVICES, listed, Map.of("withdrawn", pulled));
+                    ListCache.Kept<Item> saved = kept != null || !stale ? kept : ListCache.read("devices", Sources.DEVICES, Item.class); // a refresh keeps no list in hand
+                    String note = stale && saved != null ? ListCache.offlineNote(saved.saved()) : Themes.failedNote(failed);
                     SwingUtilities.invokeLater(() -> { timed = "devices from GitHub"; listed(found, pulled, detected, note); });
                 } catch (IOException | RuntimeException ex) {
                     if (kept != null) { SwingUtilities.invokeLater(() -> settle(ListCache.offlineNote(kept.saved()))); return; } // the kept list stays
                     // GitHub couldn't be read: the downloaded files are still listed, so they can be switched off or uninstalled
                     List<Item> found = leftovers(List.of());
                     String detected = bitwigVersion();
-                    SwingUtilities.invokeLater(() -> listed(found, Map.of(), detected, String.valueOf(ex.getMessage())));
+                    SwingUtilities.invokeLater(() -> listed(found, Map.of(), detected, PatchbayLauncher.t("Can't reach GitHub. Showing what's installed.")));
                 }
             }, "devices-list").start();
         }
@@ -668,12 +671,13 @@ final class Devices {
             };
         }
 
+        private int rebuildGen; // event thread only
         private final Set<String> askedCreators = java.util.concurrent.ConcurrentHashMap.newKeySet();
         private final javax.swing.Timer refilterSoon = new javax.swing.Timer(400, e -> refilter());
 
         /** In the background, reads the makers not known yet of these devices, then lists again once. */
         private void askCreators(List<Item> some) {
-            List<Item> todo = some.stream().filter(i -> i.sha() != null && !i.path().isEmpty()
+            List<Item> todo = some.stream().filter(i -> i.sha() != null && !i.sha().isEmpty() && !i.path().isEmpty()
                 && !CREATORS.containsKey(i.sha()) && askedCreators.add(i.sha())).toList();
             if (todo.isEmpty()) return;
             new Thread(() -> {
@@ -694,6 +698,7 @@ final class Devices {
 
         /** Reads the state of the chosen build's devices again (hashing the downloaded files, off the event thread), then shows them. */
         private void rebuild() {
+            int gen = ++rebuildGen;
             List<Item> inBuild = visible(items, build());
             readCreators();
             askCreators(inBuild);
@@ -707,6 +712,7 @@ final class Devices {
                     every.add(new Row(i, pulled && rank == 0 ? 1 : rank));
                 }
                 SwingUtilities.invokeLater(() -> {
+                    if (gen != rebuildGen) return; // a newer rebuild is on its way
                     allRows.clear();
                     allRows.addAll(every);
                     refilter();
@@ -774,13 +780,14 @@ final class Devices {
             // what is wrong, by reason; the banner goes once its list is the one shown
             int[] kinds = new int[3];
             int problems = 0;
-            for (Row r : allRows) { Problem p = problemOf(r); if (p != null) { kinds[p.kind()]++; problems++; } }
+            // the rows this panel shows, so the banner's list isn't empty
+            for (Row r : found) { Problem p = problemOf(r); if (p != null) { kinds[p.kind()]++; problems++; } }
             String[] reasons = { PatchbayLauncher.t("failed install"), PatchbayLauncher.t("withdrawn by the author"),
                 PatchbayLauncher.t("removed from the repository") };
             List<String> why = new ArrayList<>();
             for (int k = 0; k < kinds.length; k++) if (kinds[k] > 0) why.add(kinds[k] + " " + reasons[k]);
             problemBar.show(problems, String.join(" · ", why));
-            problemRow.setVisible(problems > 0 && !list.equals(Rows.PROBLEMS));
+            problemRow.setVisible(!browse && problems > 0 && !list.equals(Rows.PROBLEMS)); // Browse has no Problems list
             showSelected();
             refreshButtons();
         }
@@ -885,6 +892,7 @@ final class Devices {
 
         private void setBusy(boolean b, String text) {
             busy = b;
+            table.putClientProperty("launcher.busy", b); // no "Nothing here" line while the list loads
             if (store != null) store.busy(b);
             status.setText(text == null || text.isEmpty() ? " " : text);
             if (b) leds.run(); else leds.stop();
@@ -928,7 +936,7 @@ final class Devices {
             Theme.Switch sw = null;
             if (row.rank() != 2) {
                 sw = new Theme.Switch(row.rank() != 3, PatchbayLauncher.t("Switch this device on or off"),
-                    on -> { switchDevices(List.of(item), on); SwingUtilities.invokeLater(this::showSelected); });
+                    on -> switchDevices(List.of(item), on)); // rebuild redraws the card
                 sw.setEnabled(!busy);
             }
             col.add(Rows.stateLine(versionLine(row), stateOf(row), sw));
@@ -1066,7 +1074,8 @@ final class Devices {
 
         /** Switches devices on or off; one already in that state is left as it is. */
         private void switchDevices(List<Item> chosen, boolean on) {
-            if (chosen.isEmpty() || !bitwigClosed()) return;
+            if (chosen.isEmpty()) return;
+            if (!bitwigClosed()) { SwingUtilities.invokeLater(this::showSelected); return; } // the card's switch goes back
             try {
                 for (Item item : chosen) if ((rank(item) == 3) == on) setOn(item, on);
                 status.setText((on ? PatchbayLauncher.t("Switched on: ") : PatchbayLauncher.t("Switched off: ")) + named(chosen));
@@ -1119,6 +1128,7 @@ final class Devices {
                         rebuild();
                     });
                 } catch (Exception ex) {
+                    try { register(foldersFor(shown)); } catch (IOException | RuntimeException ignored) { } // the ones that did download
                     SwingUtilities.invokeLater(() -> {
                         if (current.get() != null) failed.put(key(current.get()), String.valueOf(ex.getMessage()));
                         setBusy(false, "");

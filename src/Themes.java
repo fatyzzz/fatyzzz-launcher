@@ -542,6 +542,7 @@ final class Themes {
         private final Store store;
         private List<Item> items = List.of();
         private boolean busy, loaded;
+        private int rebuildGen; // event thread only
         /** GitHub is asked behind a list kept from the last run (controls stay usable); keepScroll: the fresh list leaves the scroll alone. */
         private boolean refreshing, keepScroll;
         /** For -Dlauncher.timing: what the next list shown is. */
@@ -677,12 +678,14 @@ final class Themes {
                     List<Item> found = fetch(failed);
                     boolean stale = ListCache.cutOff();
                     if (!stale && failed.isEmpty()) ListCache.save("themes", Sources.THEMES, found, Map.of());
-                    String note = stale && kept != null ? ListCache.offlineNote(kept.saved()) : failedNote(failed);
+                    ListCache.Kept<Item> saved = kept != null || !stale ? kept : ListCache.read("themes", Sources.THEMES, Item.class); // a refresh keeps no list in hand
+                    String note = stale && saved != null ? ListCache.offlineNote(saved.saved()) : failedNote(failed);
                     SwingUtilities.invokeLater(() -> { items = found; timed = timed == null ? "themes from GitHub" : timed; settle(note); rebuild(); });
                 } catch (IOException | RuntimeException ex) {
                     if (kept != null) { SwingUtilities.invokeLater(() -> settle(ListCache.offlineNote(kept.saved()))); return; } // the kept list stays
                     // GitHub couldn't be read: the installed themes are still listed (rebuild adds the ones on disk)
-                    SwingUtilities.invokeLater(() -> { items = List.of(); setBusy(false, String.valueOf(ex.getMessage())); rebuild(); });
+                    // items kept as they are: on a refresh the last list still names the GitHub themes, on the first load it is empty
+                    SwingUtilities.invokeLater(() -> { setBusy(false, PatchbayLauncher.t("Can't reach GitHub. Showing what's installed.")); rebuild(); });
                 }
             }, "themes-list").start();
         }
@@ -709,6 +712,7 @@ final class Themes {
 
         /** Installed state, the active theme and the check of the files are read off the event thread. */
         private void rebuild() {
+            int gen = ++rebuildGen;
             List<Item> shown = items;
             Path components = components();
             new Thread(() -> {
@@ -723,6 +727,7 @@ final class Themes {
                 fresh.sort(Comparator.comparing((Row r) -> !r.active()).thenComparingInt(Row::rank)
                     .thenComparing(r -> r.item().name(), String.CASE_INSENSITIVE_ORDER));
                 SwingUtilities.invokeLater(() -> {
+                    if (gen != rebuildGen) return; // a newer rebuild is on its way
                     allRows.clear();
                     allRows.addAll(fresh);
                     refilter();
@@ -788,9 +793,9 @@ final class Themes {
             keepScroll = false;
             updateAllButton.setText(PatchbayLauncher.t("Update all (") + updates + ")");
             updateAllButton.setVisible(updates > 0);
-            int problems = (int) allRows.stream().filter(r -> r.fault() != null).count();
+            int problems = (int) found.stream().filter(r -> r.fault() != null).count(); // the rows this panel shows
             problemBar.show(problems, PatchbayLauncher.t("for an older Bitwig"));
-            problemRow.setVisible(problems > 0 && !list.equals(Rows.PROBLEMS));
+            problemRow.setVisible(!browse && problems > 0 && !list.equals(Rows.PROBLEMS)); // Browse has no Problems list
             showSelected();
             refreshButtons();
         }
@@ -848,6 +853,7 @@ final class Themes {
 
         private void setBusy(boolean b, String text) {
             busy = b;
+            table.putClientProperty("launcher.busy", b); // no "Nothing here" line while the list loads
             if (store != null) store.busy(b);
             status.setText(text == null || text.isEmpty() ? " " : text);
             if (b) leds.run(); else leds.stop();
@@ -888,7 +894,7 @@ final class Themes {
             Theme.Switch sw = null;
             if (row.rank() != 2 && components != null) {
                 sw = new Theme.Switch(row.active(), PatchbayLauncher.t("Use this theme, or turn themes off"),
-                    on -> { flip(row); SwingUtilities.invokeLater(this::showSelected); });
+                    on -> flip(row)); // rebuild redraws the card
                 sw.setEnabled(!busy);
             }
             col.add(Rows.stateLine(row.rank() == 0 ? versionLine(row) : null, stateOf(row), sw));
@@ -1010,7 +1016,7 @@ final class Themes {
         }
 
         private void choose(Item item, Path components) {
-            if (!patchbayClosed()) return;
+            if (!patchbayClosed()) { SwingUtilities.invokeLater(this::showSelected); return; } // the card's switch goes back
             try {
                 Themes.choose(idOf(components, item));
                 status.setText(PatchbayLauncher.t("Theme set: \"") + item.name()
@@ -1022,7 +1028,7 @@ final class Themes {
         }
 
         private void turnOff() {
-            if (!patchbayClosed()) return;
+            if (!patchbayClosed()) { SwingUtilities.invokeLater(this::showSelected); return; } // the card's switch goes back
             try {
                 Themes.choose(null);
                 status.setText(PatchbayLauncher.t("Themes are off. Bitwig gets its own colours back at the next start."));

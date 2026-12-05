@@ -281,7 +281,7 @@ final class Rows {
         return new JLayer<>(Theme.framed(table), new javax.swing.plaf.LayerUI<>() {
             @Override public void paint(Graphics g, JComponent c) {
                 super.paint(g, c);
-                if (table.getRowCount() > 0 || !table.isShowing()) return;
+                if (table.getRowCount() > 0 || !table.isShowing() || Boolean.TRUE.equals(table.getClientProperty("launcher.busy"))) return;
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 g2.setFont(Theme.text(13f));
