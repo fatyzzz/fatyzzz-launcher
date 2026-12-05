@@ -948,7 +948,9 @@ final class Themes {
             BufferedImage have = previews.get(k);
             if (have != null) { preview.setImage(have); return; }
             new Thread(() -> {
-                BufferedImage icon = loadPreview(item);
+                BufferedImage got;
+                try { got = loadPreview(item); } catch (java.io.UncheckedIOException offline) { got = null; } // the card just has no picture
+                BufferedImage icon = got;
                 SwingUtilities.invokeLater(() -> {
                     if (icon != null) previews.put(k, icon);
                     if (k.equals(shownPreview)) { preview.setImage(icon); details.revalidate(); }
