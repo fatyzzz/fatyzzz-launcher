@@ -5,7 +5,9 @@
  * The Java's output goes to %LOCALAPPDATA%\PatchbayLauncher\logs\launcher.log.
  *
  * Java, in order: PATCHBAY_LAUNCHER_JAVA; the Bitwig chosen in Patchbay's settings
- * (%LOCALAPPDATA%\BML\bml.properties, bitwig.executable); %ProgramFiles%\Bitwig Studio; JAVA_HOME.
+ * (%LOCALAPPDATA%\BML\bml.properties, bitwig.executable); the newest Bitwig Studio in Windows' list of
+ * installed programs; %ProgramFiles%\Bitwig Studio; <drive>:\Bitwig Studio and Program Files on every
+ * fixed drive; JAVA_HOME.
  *
  * Build: x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s launcher.c resources.o -o "fatyzzz Launcher.exe"
  */
@@ -94,6 +96,92 @@ static int java_beside(const wchar_t *bitwig_exe, wchar_t *java, size_t size) {
     return is_file(java);
 }
 
+/* A registry string value, quotes and a trailing ",<icon index>" removed; 1 when non-empty. */
+static int reg_text(HKEY key, const wchar_t *name, wchar_t *out, DWORD chars) {
+    DWORD type, bytes = (chars - 1) * sizeof(wchar_t);
+    if (RegQueryValueExW(key, name, NULL, &type, (BYTE *) out, &bytes) != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ)) return 0;
+    out[bytes / sizeof(wchar_t)] = 0;
+    wchar_t *comma = wcsrchr(out, L',');
+    if (comma && comma > wcsrchr(out, L'\\')) *comma = 0;
+    wchar_t *s = out;
+    while (*s == L' ' || *s == L'"') s++;
+    if (*s == 0) return 0;
+    memmove(out, s, (wcslen(s) + 1) * sizeof(wchar_t));
+    wchar_t *q = wcschr(out, L'"');
+    if (q) *q = 0;
+    size_t n = wcslen(out);
+    while (n > 0 && (out[n - 1] == L' ' || out[n - 1] == L'\\')) out[--n] = 0;
+    return n > 0;
+}
+
+/* Numbers of a version ("6.1.10") compared; >0 when a is newer. */
+static int version_cmp(const wchar_t *a, const wchar_t *b) {
+    while (*a || *b) {
+        long x = wcstol(a, (wchar_t **) &a, 10), y = wcstol(b, (wchar_t **) &b, 10);
+        if (x != y) return x > y ? 1 : -1;
+        while (*a && !iswdigit(*a)) a++;
+        while (*b && !iswdigit(*b)) b++;
+    }
+    return 0;
+}
+
+/* The newest Bitwig Studio in the Uninstall keys (machine and user, 64- and 32-bit views) with Java beside it. */
+static int java_from_registry(wchar_t *java, size_t size) {
+    static const wchar_t *path = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+    HKEY roots[2] = { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER };
+    REGSAM views[2] = { KEY_WOW64_64KEY, KEY_WOW64_32KEY };
+    wchar_t best[LONG_PATH] = L"", best_version[64] = L"";
+    for (int r = 0; r < 2; r++) for (int v = 0; v < 2; v++) {
+        HKEY list;
+        if (RegOpenKeyExW(roots[r], path, 0, KEY_READ | views[v], &list) != ERROR_SUCCESS) continue;
+        wchar_t sub[256];
+        for (DWORD i = 0;; i++) {
+            DWORD len = 256;
+            if (RegEnumKeyExW(list, i, sub, &len, NULL, NULL, NULL, NULL) != ERROR_SUCCESS) break;
+            HKEY entry;
+            if (RegOpenKeyExW(list, sub, 0, KEY_READ | views[v], &entry) != ERROR_SUCCESS) continue;
+            wchar_t name[256], dir[LONG_PATH], exe[LONG_PATH], found[LONG_PATH], version[64] = L"";
+            if (reg_text(entry, L"DisplayName", name, 256) && _wcsnicmp(name, L"Bitwig Studio", 13) == 0) {
+                exe[0] = 0;
+                if (reg_text(entry, L"InstallLocation", dir, LONG_PATH)) _snwprintf(exe, LONG_PATH, L"%ls\\Bitwig Studio.exe", dir);
+                else if (reg_text(entry, L"DisplayIcon", dir, LONG_PATH) || reg_text(entry, L"UninstallString", dir, LONG_PATH)) {
+                    parent(dir);
+                    _snwprintf(exe, LONG_PATH, L"%ls\\Bitwig Studio.exe", dir);
+                }
+                exe[LONG_PATH - 1] = 0;
+                reg_text(entry, L"DisplayVersion", version, 64);
+                if (exe[0] && java_beside(exe, found, LONG_PATH) && (!best[0] || version_cmp(version, best_version) > 0)) {
+                    wcscpy(best, found);
+                    wcscpy(best_version, version);
+                }
+            }
+            RegCloseKey(entry);
+        }
+        RegCloseKey(list);
+    }
+    if (!best[0]) return 0;
+    wcsncpy(java, best, size - 1);
+    java[size - 1] = 0;
+    return 1;
+}
+
+/* <drive>:\Bitwig Studio, \Program Files\Bitwig Studio and \Program Files (x86)\Bitwig Studio on every fixed drive. */
+static int java_on_drives(wchar_t *java, size_t size) {
+    static const wchar_t *dirs[3] = { L"Bitwig Studio", L"Program Files\\Bitwig Studio", L"Program Files (x86)\\Bitwig Studio" };
+    DWORD drives = GetLogicalDrives();
+    for (int d = 2; d < 26; d++) { /* from C: */
+        if (!(drives & (1u << d))) continue;
+        wchar_t root[4] = { (wchar_t) (L'A' + d), L':', L'\\', 0 }, exe[LONG_PATH];
+        if (GetDriveTypeW(root) != DRIVE_FIXED) continue;
+        for (int i = 0; i < 3; i++) {
+            _snwprintf(exe, LONG_PATH, L"%ls%ls\\Bitwig Studio.exe", root, dirs[i]);
+            exe[LONG_PATH - 1] = 0;
+            if (java_beside(exe, java, size)) return 1;
+        }
+    }
+    return 0;
+}
+
 static int find_java(wchar_t *java, size_t size) {
     wchar_t buf[LONG_PATH], file[LONG_PATH];
     if (env(L"PATCHBAY_LAUNCHER_JAVA", buf, LONG_PATH) && is_file(buf)) {
@@ -107,11 +195,13 @@ static int find_java(wchar_t *java, size_t size) {
         wchar_t chosen[LONG_PATH];
         if (bitwig_from_properties(file, chosen, LONG_PATH) && java_beside(chosen, java, size)) return 1;
     }
+    if (java_from_registry(java, size)) return 1;
     if (env(L"ProgramFiles", buf, LONG_PATH)) {
         _snwprintf(file, LONG_PATH, L"%ls\\Bitwig Studio\\Bitwig Studio.exe", buf);
         file[LONG_PATH - 1] = 0;
         if (java_beside(file, java, size)) return 1;
     }
+    if (java_on_drives(java, size)) return 1;
     if (env(L"JAVA_HOME", buf, LONG_PATH)) {
         _snwprintf(java, size, L"%ls\\bin\\javaw.exe", buf);
         java[size - 1] = 0;
@@ -151,10 +241,10 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE prev, PWSTR args, int show) {
         return 2;
     }
     if (!find_java(java, LONG_PATH)) {
-        fail(L"Nie znaleziono Bitwig Studio.\n\nfatyzzz Launcher działa na Javie wbudowanej w Bitwig Studio. Zainstaluj Bitwig Studio (domyślnie C:\\Program Files\\Bitwig Studio) i spróbuj ponownie.",
-             L"Bitwig Studio wurde nicht gefunden.\n\nfatyzzz Launcher läuft mit der Java von Bitwig Studio. Installiere Bitwig Studio (standardmäßig C:\\Program Files\\Bitwig Studio) und versuche es erneut.",
-             L"Bitwig Studio est introuvable.\n\nfatyzzz Launcher utilise le Java fourni avec Bitwig Studio. Installez Bitwig Studio (par défaut C:\\Program Files\\Bitwig Studio) et réessayez.",
-             L"Bitwig Studio wasn't found.\n\nfatyzzz Launcher runs on the Java that comes with Bitwig Studio. Install Bitwig Studio (by default C:\\Program Files\\Bitwig Studio) and try again.");
+        fail(L"Nie znaleziono Bitwig Studio.\n\nfatyzzz Launcher działa na Javie wbudowanej w Bitwig Studio. Zainstaluj Bitwig Studio w zwykłym miejscu (np. C:\\Program Files\\Bitwig Studio) albo ustaw zmienną środowiskową PATCHBAY_LAUNCHER_JAVA na pełną ścieżkę do javaw.exe, np. D:\\Bitwig Studio\\jre\\bin\\javaw.exe. Potem uruchom launcher ponownie.",
+             L"Bitwig Studio wurde nicht gefunden.\n\nfatyzzz Launcher läuft mit der Java von Bitwig Studio. Installiere Bitwig Studio am üblichen Ort (z. B. C:\\Program Files\\Bitwig Studio) oder setze die Umgebungsvariable PATCHBAY_LAUNCHER_JAVA auf den vollen Pfad von javaw.exe, z. B. D:\\Bitwig Studio\\jre\\bin\\javaw.exe. Starte den Launcher dann neu.",
+             L"Bitwig Studio est introuvable.\n\nfatyzzz Launcher utilise le Java fourni avec Bitwig Studio. Installez Bitwig Studio à l'emplacement habituel (par ex. C:\\Program Files\\Bitwig Studio) ou définissez la variable d'environnement PATCHBAY_LAUNCHER_JAVA sur le chemin complet de javaw.exe, par ex. D:\\Bitwig Studio\\jre\\bin\\javaw.exe. Relancez ensuite le launcher.",
+             L"Bitwig Studio wasn't found.\n\nfatyzzz Launcher runs on the Java that comes with Bitwig Studio. Install Bitwig Studio in the usual place (for example C:\\Program Files\\Bitwig Studio), or set the environment variable PATCHBAY_LAUNCHER_JAVA to the full path of javaw.exe, for example D:\\Bitwig Studio\\jre\\bin\\javaw.exe. Then start the launcher again.");
         return 3;
     }
     static wchar_t cmd[3 * LONG_PATH + 128];
