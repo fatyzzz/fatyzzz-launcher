@@ -164,7 +164,11 @@ final class Platform {
     static boolean quitBitwig(int timeoutSeconds) throws InterruptedException {
         if (!bitwigRunning()) return true;
         try {
-            if (MAC) new ProcessBuilder("osascript", "-e", "tell application \"Bitwig Studio\" to quit").start().waitFor();
+            if (MAC) {
+                Process ask = new ProcessBuilder("osascript", "-e", "tell application \"Bitwig Studio\" to quit").redirectErrorStream(true).start();
+                String said = new String(ask.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                if (ask.waitFor() != 0 && said.contains("-128")) return false; // Cancel in Bitwig's save dialog
+            }
             else if (WINDOWS) new ProcessBuilder("taskkill", "/IM", "Bitwig Studio.exe").start().waitFor(); // no /F: a polite close
             else ProcessHandle.allProcesses().filter(ph -> ph.info().commandLine().orElse("").contains("com.bitwig.flt.app.BitwigStudioMain"))
                 .forEach(ProcessHandle::destroy);
@@ -243,13 +247,18 @@ final class Platform {
         });
     }
 
+    static final String PATCHBAY_WINDOW = "-jar .*bml-control\\.jar";
+
+    static boolean patchbayWindow(String commandLine) { return java.util.regex.Pattern.compile(PATCHBAY_WINDOW).matcher(commandLine).find(); }
+
     /** Windows hides other processes' arguments from Java, so the Java processes are asked through PowerShell. */
     static boolean patchbayRunning() {
-        if (MAC) return pgrep("-f", "bml-control.jar");
+        // the window runs as "-jar …/bml-control.jar" (bml-ui.sh); BML's preparer uses the same jar with -cp: not a window
+        if (MAC) return pgrep("-u", System.getProperty("user.name"), "-f", "--", PATCHBAY_WINDOW);
         if (LINUX) {
             String me = System.getProperty("user.name");
             return ProcessHandle.allProcesses().anyMatch(ph -> me.equals(ph.info().user().orElse(""))
-                && ph.info().commandLine().orElse("").contains("bml-control.jar"));
+                && patchbayWindow(ph.info().commandLine().orElse("")));
         }
         try {
             String out = run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",

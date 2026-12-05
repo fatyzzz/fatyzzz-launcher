@@ -151,6 +151,14 @@ final class SelfUpdate {
         Path stage = parent.resolve(".fatyzzz-launcher-update");
         Themes.remove(stage);
         Files.createDirectories(stage);
+        try { stage(r, root, stage, status); }
+        catch (IOException | InterruptedException | RuntimeException e) {
+            try { Themes.remove(stage); } catch (IOException ignored) { }
+            throw e;
+        } // no half download left beside the app
+    }
+
+    private static void stage(Release r, Path root, Path stage, Consumer<String> status) throws IOException, InterruptedException {
         String name = r.url().substring(r.url().lastIndexOf('/') + 1);
         Path archive = stage.resolve(name);
         status.accept(PatchbayLauncher.t("Downloading the launcher ") + r.version() + "…");

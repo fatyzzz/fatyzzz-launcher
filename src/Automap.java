@@ -160,7 +160,9 @@ final class Automap {
                 "--jar", jarPath.toString(), "--target", jar.key(), "--source", t.build().key(), "--out", out.toString()));
             if (Files.isDirectory(root.resolve("mods"))) cmd.addAll(List.of("--mods", root.resolve("mods").toString()));
             if (kept != null) cmd.addAll(List.of("--source-jar", kept.toString()));
-            Process p = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            Path errors = Platform.data().resolve("logs").resolve("automap.log"); // a crash's own words, named in the error
+            Files.createDirectories(errors.getParent());
+            Process p = new ProcessBuilder(cmd).redirectError(errors.toFile()).start();
             String error = null;
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 for (String line; (line = r.readLine()) != null; ) {
@@ -174,7 +176,7 @@ final class Automap {
                 if (p.isAlive()) p.destroy();
             }
             int code = p.waitFor();
-            if (code != 0) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + (error != null ? error : "automap exit code " + code));
+            if (code != 0) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + (error != null ? error : "automap exit code " + code + " (" + errors + ")"));
             Path made = out.resolve(jar.key() + "-auto1"), dest = root.resolve("maps").resolve(made.getFileName().toString());
             Compat.Target m = Compat.readPack(made);
             if (m == null || !jar.sha256().equalsIgnoreCase(m.jarSha())) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + "no pack for " + jar.key());

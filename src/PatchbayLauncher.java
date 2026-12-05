@@ -922,7 +922,7 @@ public final class PatchbayLauncher {
             try { Platform.startPlainBitwig(); } catch (IOException ex) { error(ex.getMessage()); }
         }));
         startMenu.addSeparator();
-        startMenu.add(Theme.item(t("Check mods with this Bitwig"), null, true, this::checkMods));
+        if (!Platform.WINDOWS) startMenu.add(Theme.item(t("Check mods with this Bitwig"), null, true, this::checkMods)); // Doctor runs BML's shell preparer
         startMenu.add(Theme.item(t("Find the faulty mod…"), null, true, this::bisect));
         return startMenu;
     }
@@ -2194,6 +2194,7 @@ public final class PatchbayLauncher {
 
     /** Downloads the new launcher, then quits; a script swaps it in and starts it again. A copy that can't update itself opens the release page. */
     private void updateLauncher(SelfUpdate.Release r, JLabel status, JButton update) {
+        if (busy) { status.setText(t("Wait until the launcher finishes what it is doing.")); return; } // the restart would cut it off
         Path root = SelfUpdate.installRoot();
         if (root == null) {
             status.setText(t("This copy can't update itself: get the new version from the release page."));
@@ -2298,7 +2299,7 @@ public final class PatchbayLauncher {
                 Compat.Selected chosen = Compat.select(root, jar);
                 if (chosen == null || !chosen.target().packId().equals(pack.getFileName().toString()))
                     throw new IOException(t("Patchbay wouldn't pick the new map for your Bitwig."));
-            } catch (IOException | InterruptedException e) {
+            } catch (Exception e) { // any failure must give the window back
                 problem = String.valueOf(e.getMessage());
                 if (pack != null) try { deleteTree(pack); } catch (IOException ignored) { }
             }
@@ -2309,7 +2310,7 @@ public final class PatchbayLauncher {
                     Doctor.Check c = Doctor.check(root, switchedOnMods(root));
                     if (!c.failing().isEmpty()) note = (note == null ? "" : note + " ") + t("These mods can't load with your Bitwig:") + " " + String.join(", ", c.failing().keySet());
                     else if (c.otherError() != null && !Platform.WINDOWS) note = (note == null ? "" : note + "\n\n") + tail(c.otherError(), 1500);
-                } catch (IOException | InterruptedException e) {
+                } catch (Exception e) {
                     note = (note == null ? "" : note + "\n\n") + e.getMessage();
                 }
             }
@@ -2340,9 +2341,11 @@ public final class PatchbayLauncher {
             String want = Automap.sumOf(sums, file);
             if (want == null) return null;
             status.accept(t("Downloading the map…"));
-            download(MAPS_URL + file, zip, (done, total) ->
-                status.accept(t("Downloading the map… ") + (total > 0 ? done * 100 / total + " %" : done / 1_000_000 + " MB")));
-            if (!want.equalsIgnoreCase(Mods.sha256(zip))) throw new IOException(t("The downloaded map is damaged (SHA-256 differs)."));
+            try {
+                download(MAPS_URL + file, zip, (done, total) ->
+                    status.accept(t("Downloading the map… ") + (total > 0 ? done * 100 / total + " %" : done / 1_000_000 + " MB")));
+            } catch (IOException e) { return null; } // the pack didn't come: build it here
+            if (!want.equalsIgnoreCase(Mods.sha256(zip))) return null; // damaged on the way: build it here
             Path unpacked = tmp.resolve("pack");
             Files.createDirectories(unpacked);
             Platform.unzip(zip, unpacked);
@@ -2386,6 +2389,7 @@ public final class PatchbayLauncher {
     private void launch(Path root, boolean quitFirst, List<String> ids, Runnable started) {
         setBusy(true, quitFirst ? t("Quitting Bitwig…") : t("Starting Bitwig…"));
         if (prepTimer != null) prepTimer.stop();
+        int taken = pendingChanges; // changes made while this start prepares wait for the next one
         new Thread(() -> {
             synchronized (prepLock) { launching = true; } // waits for a background preparation to finish
             String problem = null;
@@ -2398,14 +2402,14 @@ public final class PatchbayLauncher {
                     if (!patchbayRunning() && !"stock".equals(DEMO)) FastPrepare.apply(root, currentVersion());
                     prep = Platform.startBitwig(root, ids, launchLog());
                 }
-            } catch (IOException | InterruptedException ex) { problem = String.valueOf(ex.getMessage()); }
+            } catch (Exception ex) { problem = String.valueOf(ex.getMessage()); } // any failure must give the window back
             if (problem != null) { launching = false; String failed = problem; SwingUtilities.invokeLater(() -> { setBusy(false, ""); error(failed); }); return; }
-            watchStart(root, ids, prep, started);
+            watchStart(root, ids, prep, started, taken);
         }, "bitwig-start").start();
     }
 
     /** After a start, on its own thread: what BML refused, or which mod's exception closed Bitwig right away. */
-    private void watchStart(Path root, List<String> ids, Process prep, Runnable started) {
+    private void watchStart(Path root, List<String> ids, Process prep, Runnable started, int taken) {
         try {
             try { prep.waitFor(); } finally { launching = false; }
             String out = Files.exists(launchLog()) ? Files.readString(launchLog()) : "";
@@ -2420,7 +2424,7 @@ public final class PatchbayLauncher {
                 return;
             }
             SwingUtilities.invokeLater(() -> {
-                pendingChanges = 0;
+                pendingChanges = Math.max(0, pendingChanges - taken);
                 bitwigSeen = true;
                 showPending();
                 setBusy(true, t("Bitwig is starting…"));
@@ -2428,11 +2432,20 @@ public final class PatchbayLauncher {
             // Bitwig up within 30 s, then still there a minute later: a good start
             boolean up = false;
             for (int i = 0; i < 60 && !up; i++) { up = bitwigRunning(); if (!up) Thread.sleep(500); }
+            // a plain start gives the window back once Bitwig is up and watches the next minute quietly;
+            // the faulty-mod search waits the minute, its next step needs it
+            boolean quiet = up && started == null;
+            if (quiet) SwingUtilities.invokeLater(() -> setBusy(false, ""));
             boolean stayed = up;
             for (int i = 0; i < 60 && stayed; i++) { Thread.sleep(1000); stayed = bitwigRunning(); }
             boolean ok = stayed;
             Map<String, String> suspects = ok ? Map.of() : Doctor.suspects(Files.exists(Doctor.bitwigLog()) ? Files.readString(Doctor.bitwigLog()) : "", root.resolve("mods"), ids);
             SwingUtilities.invokeLater(() -> {
+                if (quiet) {
+                    // quit by hand, or a new start under way: only a mod named in Bitwig's log is worth a word
+                    if (!ok && !suspects.isEmpty() && !busy) { modsPanel.cantLoad(suspects, false); offerSwitchOff(root, suspects, t("Bitwig closed right after starting. The error comes from:")); }
+                    return;
+                }
                 setBusy(false, "");
                 if (ok) { if (started != null) started.run(); return; }
                 modsPanel.cantLoad(suspects, false);
@@ -2440,8 +2453,9 @@ public final class PatchbayLauncher {
                 else if (JOptionPane.showConfirmDialog(frame, t("Bitwig closed right after starting and its log names no mod. Find the faulty mod (a few starts)?"), APP_NAME, JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
                     bisect();
             });
-        } catch (IOException | InterruptedException ex) {
-            SwingUtilities.invokeLater(() -> setBusy(false, ""));
+        } catch (Exception ex) {
+            launching = false;
+            SwingUtilities.invokeLater(() -> { setBusy(false, ""); if (!(ex instanceof InterruptedException)) error(String.valueOf(ex.getMessage())); });
         }
     }
 
@@ -2548,7 +2562,8 @@ public final class PatchbayLauncher {
 
     /** Patchbay's own window, for those who want it. */
     private void openPatchbay() {
-        if (busy || patchbayRunning()) return;
+        if (busy) return;
+        if (patchbayRunning()) { statusLabel.setText(t("Patchbay is already running.")); return; }
         try {
             startPatchbay();
             setBusy(true, t("Starting Patchbay…"));
@@ -2934,6 +2949,9 @@ public final class PatchbayLauncher {
             listCacheTest();
             compatSelectTest();
             hoverTest();
+            check(Platform.patchbayWindow("/x/java -Xdock:name=Patchbay -Dbml.root=/a b -jar /a b/loader/app/bml-control.jar")
+                && !Platform.patchbayWindow("/x/java -cp /a b/loader/app/bml-control.jar dev.bitwigre.bml.JavaPreparer --loader-root /a"),
+                "Patchbay's window counts as open, BML's preparer (same jar) doesn't");
             if (!GraphicsEnvironment.isHeadless()) SwingUtilities.invokeAndWait(SelfTest::windowStateTest);
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
