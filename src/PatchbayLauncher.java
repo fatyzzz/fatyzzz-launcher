@@ -22,7 +22,7 @@ import java.util.zip.ZipEntry;
  * Not affiliated with Patchbay's author or with Bitwig GmbH.
  */
 public final class PatchbayLauncher {
-    static final String VERSION = "1.0.4";
+    static final String VERSION = "1.0.5";
     static final String APP_NAME = "fatyzzz Launcher";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
     static String t(String en) { return I18n.t(en); }

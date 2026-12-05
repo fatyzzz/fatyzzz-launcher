@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- **Theme card picture offline:** when a theme's picture can't be downloaded, the details card shows none instead of the previous theme's picture.
+
 ## 1.0.4
 
 - **Menu hover no longer sticks:** a menu line the pointer left kept its lit box, and a drop-down list kept the line under the pointer marked. Both clear now. The click that closes a menu no longer opens it again, and the Start, Status and Category menus use the launcher's menu look.
