@@ -310,22 +310,25 @@ final class Platform {
 
     /** The installed Bitwig's bitwig.jar (the one chosen in Patchbay first), or null. */
     static Path bitwigJar() {
-        Path chosen = chosenBitwig();
+        for (Path p : jarTries(suffix(), chosenBitwig(), WINDOWS ? windowsBitwigExe() : null, System.getProperty("user.home"))) if (Files.isRegularFile(p)) return p;
+        return null;
+    }
+
+    /** Where a bitwig.jar may be on the platform ("macos", "windows", "linux"), best first: chosen, Patchbay's Bitwig; exe, the Windows Bitwig Studio.exe. */
+    static List<Path> jarTries(String platform, Path chosen, Path exe, String home) {
         List<Path> tries = new ArrayList<>();
-        if (MAC) {
+        if (platform.equals("macos")) {
             for (Path p = chosen; p != null; p = p.getParent())
                 if (p.getFileName() != null && p.getFileName().toString().endsWith(".app")) { tries.add(p.resolve("Contents/Java/bitwig.jar")); break; }
             tries.add(Path.of("/Applications/Bitwig Studio.app/Contents/Java/bitwig.jar"));
-            tries.add(Path.of(System.getProperty("user.home"), "Applications/Bitwig Studio.app/Contents/Java/bitwig.jar"));
-        } else if (WINDOWS) {
-            Path exe = windowsBitwigExe();
+            tries.add(Path.of(home, "Applications/Bitwig Studio.app/Contents/Java/bitwig.jar"));
+        } else if (platform.equals("windows")) {
             if (exe != null) tries.add(exe.resolveSibling("bin").resolve("bitwig.jar"));
         } else {
             if (chosen != null) tries.add(chosen.resolveSibling("bin").resolve("bitwig.jar"));
             tries.add(Path.of("/opt/bitwig-studio/bin/bitwig.jar"));
         }
-        for (Path p : tries) if (Files.isRegularFile(p)) return p;
-        return null;
+        return tries;
     }
 
     /** Where the kept jars of earlier Bitwig versions are: <version>/bitwig.jar. */

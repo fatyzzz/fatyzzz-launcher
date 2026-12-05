@@ -1363,7 +1363,7 @@ final class Mods {
             String mine = bitwig() + " · " + Compat.platformName(Platform.suffix());
             if (detectedBitwig == null) return v.reason(); // a Bitwig chosen by hand: the launcher gets maps only for the installed one
             if (mapGetting) return PatchbayLauncher.t("No map for Bitwig {mine} yet: getting one…").replace("{mine}", mine);
-            if (mapProblem != null) return v.reason() + " " + PatchbayLauncher.t("Getting one failed:") + " " + mapProblem;
+            if (mapProblem != null) return v.reason() + " " + PatchbayLauncher.t("Getting one failed:") + " " + PatchbayLauncher.shortPaths(mapProblem);
             return v.reason();
         }
 
@@ -1542,11 +1542,21 @@ final class Mods {
                 JPanel box = new Theme.Card(new BorderLayout(0, 6), Theme.WELL);
                 box.setBorder(new EmptyBorder(10, 12, 10, 12));
                 box.add(Theme.label(PatchbayLauncher.t("No map for your Bitwig yet"), Theme.bold(13f), Theme.TEXT), BorderLayout.NORTH);
-                box.add(Theme.wrapped(noMapText(v), 166, Theme.SOFT, 13f), BorderLayout.CENTER);
-                if (!mapGetting && detectedBitwig != null && getMap != null && PatchbayLauncher.currentVersion() != null) {
+                JLabel words = Theme.wrapped(noMapText(v), 166, Theme.SOFT, 13f);
+                box.add(words, BorderLayout.CENTER);
+                String mapError = mapGetting || detectedBitwig == null ? null : mapProblem;
+                boolean getKey = !mapGetting && detectedBitwig != null && getMap != null && PatchbayLauncher.currentVersion() != null;
+                if (mapError != null) words.setToolTipText("<html><body style='width:420px'>" + mapError.replace("&", "&amp;").replace("<", "&lt;") + "</body></html>");
+                if (getKey || mapError != null) {
                     JPanel keyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
                     keyRow.setOpaque(false);
-                    keyRow.add(small(PatchbayLauncher.t("Get a map"), "secondary", getMap));
+                    if (getKey) keyRow.add(small(PatchbayLauncher.t("Get a map"), "secondary", getMap));
+                    if (mapError != null) { // the full words, paths and all, for a bug report
+                        JButton copy = Theme.button(PatchbayLauncher.t("Copy details"), "link");
+                        copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(mapError), null));
+                        keyRow.add(Box.createHorizontalStrut(12));
+                        keyRow.add(copy);
+                    }
                     box.add(keyRow, BorderLayout.SOUTH);
                 }
                 col.add(line(box));

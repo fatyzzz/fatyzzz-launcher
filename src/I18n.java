@@ -407,6 +407,9 @@ final class I18n {
         add("No map for Bitwig {mine} yet: getting one…", "Noch keine Map für Bitwig {mine}: wird besorgt…", "Pas encore de map pour Bitwig {mine} : obtention en cours…");
         add("No map for your Bitwig yet", "Noch keine Map für dein Bitwig", "Pas encore de map pour votre Bitwig");
         add("Getting one failed:", "Das Besorgen ist fehlgeschlagen:", "L'obtention a échoué :");
+        add("Copy details", "Details kopieren", "Copier les détails");
+        add("No permission to write:", "Keine Schreibberechtigung:", "Pas le droit d'écrire :");
+        add("The launcher can't build maps on this computer (its automap program is for x86-64 Linux), and there is no published map for your Bitwig yet.", "Der Launcher kann auf diesem Computer keine Maps bauen (sein automap-Programm ist für x86-64-Linux), und für dein Bitwig gibt es noch keine veröffentlichte Map.", "Le lanceur ne peut pas construire de map sur cet ordinateur (son programme automap est pour Linux x86-64), et il n'y a pas encore de map publiée pour votre Bitwig.");
         add("Getting a map for Bitwig {v}…", "Map für Bitwig {v} wird besorgt…", "Obtention d'une map pour Bitwig {v}…");
         add("Couldn't get a map for your Bitwig:", "Konnte keine Map für dein Bitwig besorgen:", "Impossible d'obtenir une map pour votre Bitwig :");
         add("The mod is built for Bitwig {built}. Patchbay's map for your Bitwig ({mine}) doesn't know that build, so it can't run.", "Der Mod ist für Bitwig {built} gebaut. Die Patchbay-Map für dein Bitwig ({mine}) kennt diesen Build nicht, daher kann er nicht laufen.", "Le mod est compilé pour Bitwig {built}. La map Patchbay de votre Bitwig ({mine}) ne connaît pas cette version, il ne peut donc pas fonctionner.");

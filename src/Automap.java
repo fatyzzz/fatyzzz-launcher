@@ -116,6 +116,11 @@ final class Automap {
     // ---- the automap program ----------------------------------------------------------------------------------------
     static String exeName() { return Platform.WINDOWS ? "automap.exe" : "automap"; }
 
+    /** The packages ship automap universal on macOS, x86-64 on Windows (Windows on Arm runs it emulated) and x86-64 only on Linux. */
+    static boolean shippedRuns(String platform, String arch) {
+        return !platform.equals("linux") || arch.equals("amd64") || arch.equals("x86_64");
+    }
+
     /**
      * The automap program, copied out of the app into the launcher's data: a downloaded Mac app may run from a
      * read-only place with its files quarantined. -Dlauncher.automap names another one (for testing).
@@ -123,6 +128,8 @@ final class Automap {
     static Path program() throws IOException {
         String override = System.getProperty("launcher.automap");
         if (override != null) return Path.of(override);
+        if (!shippedRuns(Platform.suffix(), System.getProperty("os.arch", "")))
+            throw new IOException(PatchbayLauncher.t("The launcher can't build maps on this computer (its automap program is for x86-64 Linux), and there is no published map for your Bitwig yet."));
         Path shipped = null;
         for (String cp : System.getProperty("java.class.path", "").split(java.io.File.pathSeparator)) {
             Path p = Path.of(cp).toAbsolutePath().getParent();

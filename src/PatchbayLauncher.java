@@ -1652,7 +1652,18 @@ public final class PatchbayLauncher {
         JPanel root = Theme.rack() ? new Theme.Faceplate(new BorderLayout()) : new JPanel(new BorderLayout());
         root.setBackground(Theme.WELL);
         JComponent top = topBar();
-        root.add(top, BorderLayout.NORTH);
+        JPanel head = new JPanel(new BorderLayout());
+        head.setOpaque(false);
+        head.add(top, BorderLayout.CENTER);
+        topLine.setIndeterminate(true);
+        topLine.setPreferredSize(new Dimension(10, 3));
+        topLine.setVisible(false);
+        JPanel lineRoom = new JPanel(new BorderLayout()); // its room stays when it goes, so the pages don't jump
+        lineRoom.setOpaque(false);
+        lineRoom.setPreferredSize(new Dimension(10, 3));
+        lineRoom.add(topLine);
+        head.add(lineRoom, BorderLayout.SOUTH);
+        root.add(head, BorderLayout.NORTH);
         root.add(content, BorderLayout.CENTER);
         if (Theme.rack()) { // the window as a rack unit: an ear down each side
             JPanel unit = new JPanel(new BorderLayout());
@@ -1778,6 +1789,7 @@ public final class PatchbayLauncher {
     }
 
     private void refreshButtons() {
+        topLine.setVisible(mapping || mapCheck);
         String cur = currentVersion();
         String sel = (String) versionBox.getSelectedItem();
         startButton.setEnabled(!busy && !mapping && cur != null); // Start needs the map being got
@@ -2353,7 +2365,9 @@ public final class PatchbayLauncher {
     }
 
     /** Getting a map in the background (see autoMap); mapFailedFor: the jar it last failed for, not tried again by itself. */
-    private volatile boolean mapping;
+    private volatile boolean mapping, mapCheck;
+    /** A thin running line under the top bar while a map is got or checked, seen from every page (the Settings bar is on one). */
+    private final JProgressBar topLine = new JProgressBar();
     private static String mapFailedFor;
 
     /** A map is worth getting by itself: a readable jar, a Patchbay that uses maps, none of them picked for the jar, not failed for it already. */
@@ -2385,7 +2399,8 @@ public final class PatchbayLauncher {
                     try {
                         fetchMap(root, jarPath, jar, false, line -> SwingUtilities.invokeLater(() -> quiet(line)));
                     } catch (Exception e) {
-                        problem = String.valueOf(e.getMessage());
+                        // a refused folder's exception says only its path
+                        problem = (e instanceof java.nio.file.AccessDeniedException ? t("No permission to write:") + " " : "") + e.getMessage();
                         mapFailedFor = jar.sha256();
                     }
                 }
@@ -2395,12 +2410,56 @@ public final class PatchbayLauncher {
             SwingUtilities.invokeLater(() -> {
                 mapping = false;
                 if (!done) { if (!busy) setBusy(false, ""); else refreshButtons(); return; }
-                if (!busy) setBusy(false, failed == null ? "" : t("Couldn't get a map for your Bitwig:") + " " + failed);
+                if (!busy) setBusy(false, failed == null ? "" : t("Couldn't get a map for your Bitwig:") + " " + shortPaths(failed));
                 modsPanel.mapState(false, failed);
-                if (failed == null) { mapFailedFor = null; showMap(); prepareSoon(); }
+                if (failed == null) { mapFailedFor = null; showMap(); prepareSoon(); checkWithMap(root); }
             });
         }, "map-auto").start();
     }
+
+    /**
+     * After a map came by itself, BML prepares the switched-on mods with it in a throwaway folder, as Get a map does,
+     * so the mods it refuses show as such. Start doesn't wait for it; the mod list takes the answer when it comes.
+     */
+    private void checkWithMap(Path root) {
+        List<String> on = switchedOnMods(root);
+        if (Platform.WINDOWS || on.isEmpty() || mapCheck) return; // Doctor runs BML's shell preparer
+        mapCheck = true;
+        refreshButtons();
+        quiet(t("Checking the mods with your Bitwig…"));
+        new Thread(() -> {
+            Doctor.Check c;
+            try { c = Doctor.check(root, on); }
+            catch (IOException | InterruptedException e) { c = new Doctor.Check(Map.of(), String.valueOf(e.getMessage())); }
+            Doctor.Check r = c;
+            SwingUtilities.invokeLater(() -> {
+                mapCheck = false;
+                refreshButtons();
+                if (r.ok() || !r.failing().isEmpty()) modsPanel.cantLoad(r.failing(), true); // another failure says nothing about the mods
+                quiet(r.failing().isEmpty() ? "" : t("These mods can't load with your Bitwig:") + " " + String.join(", ", r.failing().keySet()));
+            });
+        }, "map-check").start();
+    }
+
+    /**
+     * Long paths in an error cut to their start and their last two parts ("/Users/…/maps/x.zip"), so the words around
+     * them stay readable in a narrow box; the full text goes in a tooltip.
+     */
+    static String shortPaths(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = LONG_PATH.matcher(text);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String p = m.group(), sep = p.contains("\\") ? "\\" : "/";
+            String[] parts = p.split(java.util.regex.Pattern.quote(sep), -1);
+            // parts[0] is "" ("/a/b") or a drive ("C:"), parts[1] the first folder
+            String cut = parts.length > 4 && p.length() > 40 ? parts[0] + sep + parts[1] + sep + "…" + sep + parts[parts.length - 2] + sep + parts[parts.length - 1] : p;
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(cut));
+        }
+        return m.appendTail(out).toString();
+    }
+
+    private static final java.util.regex.Pattern LONG_PATH = java.util.regex.Pattern.compile("(?:[A-Za-z]:)?[/\\\\](?:[^/\\\\:\\n\"']+[/\\\\])+[^/\\\\\\s:\"',;)]*");
 
     /** Background words in the status line, unless other work holds it. */
     private void quiet(String line) {
@@ -2774,6 +2833,23 @@ public final class PatchbayLauncher {
                     "failed for this jar: not tried again by itself (a new jar is)");
                 check(new Compat.JarId("6.1.8", r1, "linux", "").key().equals("linux-6.1.8") && new Compat.JarId("6.1", r1, "macos", "").key().equals("macos-6.1-11111111"),
                     "a generated map is named after the jar: the revision joins a version without a patch number");
+                // Windows and Linux, checked on any computer: where the jar is, which automap runs, which pack a map comes from
+                Path winExe = Path.of("/C/Program Files/Bitwig Studio/Bitwig Studio.exe"), linExe = Path.of("/opt/bitwig-studio/bitwig-studio");
+                check(Platform.jarTries("windows", null, winExe, "/home/u").equals(List.of(Path.of("/C/Program Files/Bitwig Studio/bin/bitwig.jar"))), "windows: bitwig.jar in bin beside Bitwig Studio.exe");
+                check(Platform.jarTries("windows", null, null, "/home/u").isEmpty(), "windows without a Bitwig: no jar to try");
+                check(Platform.jarTries("linux", Path.of("/home/u/bw/bitwig-studio"), null, "/home/u").equals(List.of(Path.of("/home/u/bw/bin/bitwig.jar"), linExe.resolveSibling("bin").resolve("bitwig.jar"))),
+                    "linux: the chosen Bitwig's bin, then /opt/bitwig-studio/bin");
+                check(Platform.jarTries("macos", Path.of("/X/Bitwig Studio.app/Contents/MacOS/BitwigStudio"), null, "/Users/u").get(0).equals(Path.of("/X/Bitwig Studio.app/Contents/Java/bitwig.jar")),
+                    "macos: the chosen app's Contents/Java first");
+                check(Automap.shippedRuns("linux", "amd64") && !Automap.shippedRuns("linux", "aarch64") && Automap.shippedRuns("windows", "aarch64") && Automap.shippedRuns("macos", "aarch64"),
+                    "automap ships for x86-64 Linux only; Windows on Arm runs the x86-64 one");
+                Path winSrc = Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "windows", "ee".repeat(32)), Set.of());
+                check(winSrc != null && winSrc.getFileName().toString().equals("windows-6.1.9-auto1"), "a Windows map is built from a Windows pack: " + winSrc);
+                check(Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "linux", "ee".repeat(32)), Set.of()) == null, "no Linux pack: nothing to build a Linux map from");
+                String err = "Couldn't write /Users/someone/Library/Application Support/PatchbayLauncher/installs/BML-0.36/maps/.download-123/macos-6.1.10-auto1_map.zip: denied";
+                check(shortPaths(err).equals("Couldn't write /Users/…/.download-123/macos-6.1.10-auto1_map.zip: denied"), "a long path is cut in the middle: " + shortPaths(err));
+                check(shortPaths("C:\\Users\\someone\\AppData\\Roaming\\PatchbayLauncher\\installs\\maps\\x.zip is busy").equals("C:\\Users\\…\\maps\\x.zip is busy"), "a Windows path too");
+                check(shortPaths("see /tmp/a.zip and/or this").equals("see /tmp/a.zip and/or this"), "short paths and words with a slash stay");
                 // a map is built from the newest pack at or below the jar's version, an official one before ours
                 Path src = Automap.sourcePack(root, new Compat.JarId("6.1.9", r3, "macos", "ee".repeat(32)), Set.of());
                 check(src != null && src.getFileName().toString().startsWith("macos-6.1.8-auto"), "built from the newest pack below: " + src);
