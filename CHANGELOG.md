@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.9
+
+- **Fixed: Find the faulty mod started over instead of going on.** When Bitwig closed right after a step's start, the launcher offered a new search; now that counts as the problem showing up in that half, and the search goes on with it.
+
 ## 1.0.8
 
 - **Mod check on Windows:** the check of your switched-on mods (after the launcher gets a map by itself, from the Start menu's Check mods with this Bitwig, and the preparing ahead that makes Start faster) now runs on Windows too, the way BML's own Windows scripts run its preparer. A mod that can't load with your Bitwig shows as such before you press Start.
