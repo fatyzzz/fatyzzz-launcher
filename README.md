@@ -4,7 +4,7 @@
 
 A desktop app for macOS, Windows and Linux that installs and updates [Patchbay](https://github.com/shaboogen-dev/Patchbay) (BML, the mod loader for Bitwig Studio), gets mods, devices and themes from GitHub, and starts Bitwig with your mods, with no Terminal.
 
-It is a fork of [Patchbay Launcher](https://github.com/arius77R/patchbay-launcher) by Marius R. It is not made by the authors of Patchbay, of the mods it downloads, or by Bitwig GmbH. Questions and problems go to this repository's [Issues](https://github.com/fatyzzz/fatyzzz-launcher/issues).
+It is a fork of [Patchbay Launcher](https://github.com/arius77R/patchbay-launcher) by Marius R. It is not made by the authors of Patchbay, of the mods it downloads, or by Bitwig GmbH. Questions and problems go to this repository's [Issues](https://github.com/fatyzzz/fatyzzz-launcher/issues). Found a bug? Please [report it](https://github.com/fatyzzz/fatyzzz-launcher/issues); [pull requests](https://github.com/fatyzzz/fatyzzz-launcher/pulls) are welcome.
 
 <p align="center"><img src="docs/screenshots/my-gear.png" width="820" alt="My gear, Mods: installed mods in a table with on/off switches, category, version, source and requirements; details of the selected mod on the right"></p>
 
@@ -18,7 +18,7 @@ Bitwig Studio must be installed: the launcher runs on the Java that comes with B
 |---|---|---|
 | macOS | `fatyzzz-Launcher-<version>-macos.zip` | Unzip and drag `fatyzzz Launcher.app` to Applications. |
 | Windows 10 / 11, 64-bit | `fatyzzz-Launcher-<version>-windows.zip` | Unzip and start `fatyzzz Launcher\fatyzzz Launcher.exe`. |
-| Linux x64 (beta) | `fatyzzz-Launcher-<version>-linux.tar.gz` | `tar -xzf` it and run `fatyzzz-Launcher/fatyzzz-launcher`. Needs Bitwig from bitwig.com (`/opt/bitwig-studio`); with Bitwig from Flathub, install a Java 21 runtime. |
+| Linux x64 (beta) | `fatyzzz-Launcher-<version>-linux.tar.gz` | `tar -xzf` it and run `fatyzzz-Launcher/fatyzzz-launcher`. Needs Bitwig from bitwig.com (`/opt/bitwig-studio`); with Bitwig from Flathub, install a Java 21 runtime. On ARM Linux the launcher downloads published maps; building maps there isn't supported yet. |
 
 The app is not signed, so the system asks once:
 
