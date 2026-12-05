@@ -111,7 +111,8 @@ final class Automap {
      * Removes our packs (…-autoN) for a build that also has an official pack in root/maps: the same target jar, or the
      * same platform and version with a patch number. Patchbay refuses two packs for one jar, and the official one is
      * the better map (a re-packed jar gets a copy of it, see alias). Also (jar not null) ours naming the installed jar
-     * when an official pack is made for its build (Compat.byBuild): the copy of that pack replaces it. Returns the ids.
+     * when an official pack is made for its build (Compat.byBuild), once the copy of that pack naming the jar is in
+     * maps/: until then ours stays, so a failed copy leaves the jar a map. Returns the ids.
      */
     static List<String> dropSuperseded(Path root, Compat.JarId jar) {
         List<String> gone = new ArrayList<>();
@@ -126,7 +127,8 @@ final class Automap {
             return gone; // no maps folder
         }
         Compat.Target build = Compat.byBuild(root, jar);
-        boolean officialBuild = build != null && !ours(build);
+        boolean officialBuild = build != null && !ours(build)
+            && all.values().stream().anyMatch(o -> alias(o) && jar.sha256().equalsIgnoreCase(o.jarSha()));
         for (Map.Entry<Path, Compat.Target> e : all.entrySet()) {
             Compat.Target t = e.getValue();
             if (!ours(t)) continue;
@@ -140,6 +142,13 @@ final class Automap {
         return gone;
     }
 
+    /** chosen is ours (naming the jar) while an official pack is made for the jar's build: the copy of that (alias) is the better map. */
+    static boolean superseded(Path root, Compat.JarId jar, Compat.Selected chosen) {
+        if (chosen == null || !ours(chosen.target())) return false;
+        Compat.Target b = Compat.byBuild(root, jar);
+        return b != null && !ours(b);
+    }
+
     // ---- revision alias ---------------------------------------------------------------------------------------------
 
     /** A pack the launcher made of another for a re-packed jar of the same build: id "&lt;original id&gt;-local". */
@@ -149,7 +158,8 @@ final class Automap {
 
     /**
      * Removes aliases that no longer fit: their original pack is gone or targets another build, another pack also names
-     * their jar (Patchbay stops on two), or (jar not null) they name another jar than the installed one. Returns the ids.
+     * their jar (Patchbay stops on two; ours doesn't count, dropSuperseded removes it), or (jar not null) they name
+     * another jar than the installed one. Returns the ids.
      */
     static List<String> dropStaleAliases(Path root, Compat.JarId jar) {
         List<String> gone = new ArrayList<>();
@@ -159,7 +169,7 @@ final class Automap {
             if (!alias(t)) continue;
             String orig = t.packId().substring(0, t.packId().length() - "-local".length());
             boolean stale = all.stream().noneMatch(o -> o.packId().equals(orig) && o.build().key().equals(t.build().key()))
-                || all.stream().anyMatch(o -> !o.packId().equals(t.packId()) && o.jarSha() != null && o.jarSha().equalsIgnoreCase(t.jarSha()))
+                || all.stream().anyMatch(o -> !o.packId().equals(t.packId()) && !ours(o) && o.jarSha() != null && o.jarSha().equalsIgnoreCase(t.jarSha()))
                 || (jar != null && !jar.sha256().equalsIgnoreCase(t.jarSha()));
             if (!stale) continue;
             try { PatchbayLauncher.deleteTree(root.resolve("maps").resolve(t.packId())); gone.add(t.packId()); }
@@ -455,9 +465,10 @@ final class Automap {
                 long t0 = System.nanoTime();
                 System.out.println("superseded removed: " + dropSuperseded(root, jar));
                 System.out.println("stale copies removed: " + dropStaleAliases(root, jar));
-                Compat.Target same = Compat.select(root, jar) == null ? Compat.byBuild(root, jar) : null;
+                Compat.Selected had = Compat.select(root, jar);
+                Compat.Target same = had == null || superseded(root, jar, had) ? Compat.byBuild(root, jar) : null;
                 Path pack = same == null ? null : alias(root, root.resolve("maps").resolve(same.packId()), jarPath, jar);
-                if (pack != null) System.out.println("copied " + same.packId());
+                if (pack != null) System.out.println("copied " + same.packId() + ", superseded removed: " + dropSuperseded(root, jar));
                 else if (a.length <= 3) pack = PatchbayLauncher.downloadMap(root, jarPath, jar, System.out::println);
                 System.out.println(pack != null ? "got " + pack.getFileName() : "building");
                 if (pack == null) {

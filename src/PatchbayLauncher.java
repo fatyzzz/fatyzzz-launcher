@@ -2423,8 +2423,11 @@ public final class PatchbayLauncher {
         Automap.dropStaleAliases(root, jar);
         Compat.Selected had = Compat.select(root, jar);
         if (had != null && !Automap.ours(had.target())) return null; // an official map (or a copy of one): never one of ours beside it
-        Compat.Target same = had == null ? Compat.byBuild(root, jar) : null; // a re-packed jar of a mapped build: a copy naming it
-        if (same != null && Automap.alias(root, root.resolve("maps").resolve(same.packId()), jarPath, jar) != null) return null; // throws rather than build a worse map beside it
+        Compat.Target same = had == null || Automap.superseded(root, jar, had) ? Compat.byBuild(root, jar) : null; // a re-packed jar of a mapped build: a copy naming it
+        if (same != null && Automap.alias(root, root.resolve("maps").resolve(same.packId()), jarPath, jar) != null) { // throws rather than build a worse map beside it
+            Automap.dropSuperseded(root, jar); // ours for the jar goes only now that the copy is in place
+            return null;
+        }
         try {
             if (!build) pack = downloadMap(root, jarPath, jar, status);
             if (pack == null) {
@@ -2486,7 +2489,8 @@ public final class PatchbayLauncher {
             synchronized (prepLock) {
                 Automap.dropSuperseded(root, jar);
                 Automap.dropStaleAliases(root, jar);
-                if (!launching && jarPath != null && needsMap(jar, asked ? List.of("asked") : Compat.versions(root, Platform.suffix()), Compat.select(root, jar), asked ? null : mapFailedFor)) {
+                Compat.Selected had = Compat.select(root, jar);
+                if (!launching && jarPath != null && needsMap(jar, asked ? List.of("asked") : Compat.versions(root, Platform.suffix()), Automap.superseded(root, jar, had) ? null : had, asked ? null : mapFailedFor)) {
                     tried = true;
                     String getting = t("Getting a map for Bitwig {v}…").replace("{v}", jar.version());
                     SwingUtilities.invokeLater(() -> { modsPanel.mapState(true, null); refreshButtons(); quiet(getting); });
@@ -2610,7 +2614,7 @@ public final class PatchbayLauncher {
             if (root != null) { Automap.dropSuperseded(root, jar); Automap.dropStaleAliases(root, jar); } // an official map imported meanwhile replaces ours
             Compat.Selected chosen = jar == null || root == null ? null : Compat.select(root, jar);
             String text = jar == null || root == null ? "" : Compat.describe(jar, chosen);
-            boolean want = root != null && needsMap(jar, Compat.versions(root, Platform.suffix()), chosen, mapFailedFor);
+            boolean want = root != null && needsMap(jar, Compat.versions(root, Platform.suffix()), Automap.superseded(root, jar, chosen) ? null : chosen, mapFailedFor);
             SwingUtilities.invokeLater(() -> {
                 mapLabel.setText(text.isEmpty() ? " " : text);
                 mapButton.setVisible(jar != null && root != null);
@@ -3071,6 +3075,18 @@ public final class PatchbayLauncher {
                 // the stand-in automap (overlayTried) is a shell script
                 if (!Platform.WINDOWS) check(overlayTried(root, pack, mine, jar).contains("build --maps " + maps + " --jar " + mine + " --target macos-6.1.7 --source macos-6.1.7 --id macos-6.1.7-map1-local --out ")
                     && !Files.exists(maps.resolve("macos-6.1.7-map1-local")), "a class the map names differs in the jar: automap lays the pack over the jar, no plain copy");
+                // a map automap built for the jar earlier stays until the copy is in place: a failed overlay leaves the jar that map
+                Path old = realPack(maps, "macos-6.1.7-7777777-auto1", "macos-6.1.7-7777777", msha, List.of("a"));
+                check(Automap.superseded(root, jar, Compat.select(root, jar)) && Automap.dropSuperseded(root, jar).isEmpty(), "ours for the jar beside its build's official pack: to be replaced, kept until then");
+                if (!Platform.WINDOWS) {
+                    boolean failed = false;
+                    String prog = System.getProperty("launcher.automap");
+                    System.setProperty("launcher.automap", root.resolve("fake-automap.sh").toString());
+                    try { fetchMap(root, mine, jar, true, line -> { }); } catch (IOException e) { failed = true; }
+                    finally { if (prog == null) System.clearProperty("launcher.automap"); else System.setProperty("launcher.automap", prog); }
+                    check(failed && Files.isDirectory(old) && Compat.select(root, jar).target().packId().equals("macos-6.1.7-7777777-auto1"), "the overlay failing: the jar keeps the map built before");
+                }
+                rmTree(old);
                 pack = realPack(maps, "macos-6.1.7-map1", "macos-6.1.7", osha, List.of("a"));
                 Path kept = Files.createDirectories(root.resolve("bitwig-jars").resolve("6.1.7"));
                 Map<String, String> patched = new LinkedHashMap<>(cls);
@@ -3079,6 +3095,10 @@ public final class PatchbayLauncher {
                 Files.copy(orig, kept.resolve("bitwig.jar"));
                 if (!Platform.WINDOWS) check(overlayTried(root, pack, patchedJar, jar).contains("--source-jar " + kept.resolve("bitwig.jar")), "the build's jar kept and a class differs: the overlay, matched with that jar");
                 check(Automap.alias(root, pack, mine, jar) != null, "the build's jar kept and every class alike: a copy");
+                rmTree(maps.resolve("macos-6.1.7-map1-local"));
+                old = realPack(maps, "macos-6.1.7-7777777-auto1", "macos-6.1.7-7777777", msha, List.of("a"));
+                check(fetchMap(root, mine, jar, true, line -> { }) == null && !Files.exists(old) && Compat.select(root, jar).target().packId().equals("macos-6.1.7-map1-local"),
+                    "the copy in place: the map built before for the jar goes, Patchbay picks the copy");
             } finally {
                 if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
                 rmTree(root);
@@ -3121,9 +3141,14 @@ public final class PatchbayLauncher {
                 fakePack(maps, "windows-6.1-94a90411-auto1", "windows-6.1-94a90411", "51".repeat(32), Compat.RELEASE_REV.get("6.1"));
                 fakePack(maps, "windows-6.1-eeeeeeee-auto1", "windows-6.1-eeeeeeee", "52".repeat(32), "e".repeat(40));
                 check(Automap.dropSuperseded(root, early).isEmpty(), "the early-access build's own map stays");
+                check(Automap.superseded(root, release, Compat.select(root, release)) && !Automap.superseded(root, early, Compat.select(root, early)),
+                    "a map automap built for the re-packed release jar is to be replaced by the official pack's copy, early access's isn't");
+                check(Automap.dropSuperseded(root, release).isEmpty(), "it stays while no copy names the jar");
+                fakePack(maps, "windows-6.1-map1-local", "windows-6.1", "51".repeat(32), null);
+                check(Automap.dropStaleAliases(root, release).isEmpty(), "the copy stays beside ours for the same jar");
                 check(Automap.dropSuperseded(root, release).equals(List.of("windows-6.1-94a90411-auto1")) && Files.isDirectory(maps.resolve("windows-6.1-eeeeeeee-auto1")),
-                    "a map automap built for the re-packed release jar goes: the official pack laid over the jar replaces it");
-                check(Compat.select(root, release) == null && Compat.byBuild(root, release).packId().equals("windows-6.1-map1"), "then the jar gets the official pack's copy");
+                    "once the copy is in place ours goes");
+                check(Compat.select(root, release).target().packId().equals("windows-6.1-map1-local"), "then Patchbay picks the official pack's copy");
             } finally {
                 if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
                 rmTree(root);
