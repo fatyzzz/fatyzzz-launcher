@@ -125,6 +125,8 @@ public final class Theme {
     }
 
     private static void paintRow(JTable t, int r) {
+        // a row painted alone during a page's fade would show at full strength; the fade repaints it each frame anyway
+        for (Container a = t.getParent(); a != null; a = a.getParent()) if (a instanceof Fade f && f.shown < 1) return;
         if (r >= 0 && r < t.getRowCount()) t.repaint(0, r * t.getRowHeight(), t.getWidth(), t.getRowHeight());
     }
 
@@ -335,7 +337,13 @@ public final class Theme {
 
         static Dimension size(JComponent c, String words, String hint) {
             FontMetrics fm = c.getFontMetrics(text(13f));
-            return new Dimension(28 + fm.stringWidth(words) + (hint == null ? 0 : 28 + fm.stringWidth(hint)) + 14, 24);
+            return new Dimension(28 + fm.stringWidth(words) + (hint == null ? 0 : 28 + c.getFontMetrics(hintFont(hint)).stringWidth(hint)) + 14, 24);
+        }
+
+        /** Lato has no ⌘: such a hint is drawn in the system's font, which has it. */
+        static Font hintFont(String hint) {
+            Font f = text(13f);
+            return f.canDisplayUpTo(hint) < 0 ? f : new Font(Font.DIALOG, Font.PLAIN, 13);
         }
 
         static void paint(Graphics g, JComponent c, String words, String hint, Boolean on, boolean lit) {
@@ -356,7 +364,8 @@ public final class Theme {
             g2.drawString(words, 28, base);
             if (hint != null) {
                 if (!lit && c.isEnabled()) g2.setColor(MUTED);
-                g2.drawString(hint, w - 12 - fm.stringWidth(hint), base);
+                g2.setFont(hintFont(hint));
+                g2.drawString(hint, w - 12 - g2.getFontMetrics().stringWidth(hint), base);
             }
             g2.dispose();
         }
@@ -366,7 +375,26 @@ public final class Theme {
     }
 
     /** Sets the look before any window is built. */
+    private static boolean unhoverOn;
+
+    /** A key that opened a dialog or file chooser never hears the pointer leave: its window going inactive unlights it. */
+    private static void unhoverOnDeactivate() {
+        if (unhoverOn) return;
+        unhoverOn = true;
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (e.getID() == java.awt.event.WindowEvent.WINDOW_DEACTIVATED && e.getSource() instanceof Window w) unhover(w);
+        }, AWTEvent.WINDOW_EVENT_MASK);
+    }
+
+    private static void unhover(Container c) {
+        for (Component k : c.getComponents()) {
+            if (k instanceof AbstractButton b && b.getModel().isRollover()) b.getModel().setRollover(false);
+            if (k instanceof Container in) unhover(in);
+        }
+    }
+
     static void install() {
+        unhoverOnDeactivate();
         SPLITS.clear(); // panes of a window built before (language or appearance changed)
         try {
             UIManager.setLookAndFeel(new MetalLookAndFeel());
@@ -457,6 +485,7 @@ public final class Theme {
             b.setContentAreaFilled(false);
             b.setFocusPainted(false);
             b.setRolloverEnabled(true);
+            b.setRequestFocusEnabled(false); // a click doesn't leave the focus ring on the key; Tab still reaches it
             b.setBorder(new EmptyBorder(0, 14, 0, 14));
             b.setFont(k.equals("primary") || k.equals("start") ? bold(13f) : text(13f));
             b.setHorizontalAlignment(SwingConstants.CENTER);
@@ -651,7 +680,20 @@ public final class Theme {
             comboBox.setBackground(CONTROL);
             comboBox.setForeground(TEXT);
             comboBox.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            comboBox.addMouseListener(hover);
         }
+
+        @Override protected void uninstallDefaults() { comboBox.removeMouseListener(hover); super.uninstallDefaults(); }
+
+        /** Under the pointer it lights as a key does; the arrow is a child, so it reports too. */
+        private boolean over;
+        private final java.awt.event.MouseAdapter hover = new java.awt.event.MouseAdapter() {
+            @Override public void mouseEntered(java.awt.event.MouseEvent e) { over = true; comboBox.repaint(); }
+            @Override public void mouseExited(java.awt.event.MouseEvent e) {
+                over = comboBox.isShowing() && comboBox.getMousePosition(true) != null; // into the arrow is still over
+                comboBox.repaint();
+            }
+        };
 
         @Override protected JButton createArrowButton() {
             JButton b = new JButton() {
@@ -673,13 +715,14 @@ public final class Theme {
             b.setBorder(new EmptyBorder(0, 0, 0, 0));
             b.setPreferredSize(new Dimension(28, 28));
             b.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Open the list"));
+            b.addMouseListener(hover);
             return b;
         }
 
         @Override public void paint(Graphics g, JComponent c) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(!c.isEnabled() ? FRAME : comboBox.isPopupVisible() ? CONTROL_HOVER : CONTROL);
+            g2.setColor(!c.isEnabled() ? FRAME : comboBox.isPopupVisible() || over ? CONTROL_HOVER : CONTROL);
             int arc = c.getHeight();
             g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), arc, arc);
             if (comboBox.hasFocus()) {
@@ -764,7 +807,8 @@ public final class Theme {
             if (r.isEmpty()) return;
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(isThumbRollover() ? LINE : thumbColor);
+            // in light the hover grey would vanish on the pale track
+            g2.setColor(light ? (isThumbRollover() ? MUTED : LINE) : isThumbRollover() ? LINE : thumbColor);
             g2.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 6, 6);
             g2.dispose();
         }
@@ -786,7 +830,7 @@ public final class Theme {
                 g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.drawPolyline(new int[] { x + 4, x + 8, x + 14 }, new int[] { y + 9, y + 13, y + 5 }, 3);
             } else {
-                g2.setColor(enabled ? DIM : HAIR);
+                g2.setColor(enabled ? (light ? MUTED : DIM) : HAIR); // light's DIM barely shows on the table
                 g2.setStroke(new BasicStroke(1.5f));
                 g2.drawRoundRect(x + 1, y + 1, 16, 16, 5, 5);
             }

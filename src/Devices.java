@@ -540,11 +540,13 @@ final class Devices {
                     if (table.getTableHeader().columnAtPoint(e.getPoint()) != 1) return;
                     sort = (sort + 1) % 3;
                     I18n.remember("devicesSort", String.valueOf(sort));
+                    sortHead();
                     refilter();
                 }
             });
             table.getTableHeader().setToolTipText(PatchbayLauncher.t("Click a column's head to sort"));
             try { sort = Math.floorMod(Integer.parseInt(String.valueOf(I18n.setting("devicesSort"))), 3); } catch (RuntimeException none) { sort = 0; }
+            sortHead();
             Theme.focusSearch(this, searchField);
 
             details.setBorder(new EmptyBorder(18, 18, 18, 18));
@@ -659,6 +661,13 @@ final class Devices {
             if (message != null) settle(message);
             else refreshButtons();
             rebuild();
+        }
+
+        /** The Device head says how the list is sorted (by state, the default, says nothing). */
+        private void sortHead() {
+            String head = PatchbayLauncher.t("Device") + (sort == 1 ? "  · " + PatchbayLauncher.t("by type") : sort == 2 ? "  ↑" : "");
+            table.getColumnModel().getColumn(1).setHeaderValue(head);
+            table.getTableHeader().repaint();
         }
 
         /** The list's order for a Sort choice. */

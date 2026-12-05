@@ -206,7 +206,7 @@ final class Rows {
     static JButton selectAll(JTable table) {
         JButton b = Theme.button(PatchbayLauncher.t("Select all"), "link");
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setToolTipText(Platform.MAC ? "⌘A, Esc" : "Ctrl+A, Esc");
+        b.setToolTipText(Platform.MAC ? "Cmd+A, Esc" : "Ctrl+A, Esc");
         b.addActionListener(e -> {
             if (table.getSelectedRowCount() > 1) table.clearSelection();
             else if (table.getRowCount() > 0) { table.selectAll(); table.requestFocusInWindow(); }
