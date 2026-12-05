@@ -26,7 +26,9 @@ final class Guide {
     /** The guide's page for the main window: the text, scrolling, with links that open in the browser. */
     static JComponent page() {
         JEditorPane text = new JEditorPane("text/html", "<html><body style='font-family:" + Theme.text(14f).getFamily() + "; font-size:14pt; color:"
-            + Theme.hex(Theme.SOFT) + "; margin:0 4px 24px 0'>" + html(markdown()) + "</body></html>");
+            + Theme.hex(Theme.SOFT) + "; margin:0 4px 24px 0'>"
+            + (I18n.lang().equals("en") ? "" : "<p style='color:" + Theme.hex(Theme.MUTED) + "'>" + PatchbayLauncher.t("The guide is in English only.") + "</p>")
+            + html(markdown()) + "</body></html>");
         text.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
         text.setFont(Theme.text(14f));
         text.setEditable(false);

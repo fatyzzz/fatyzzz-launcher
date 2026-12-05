@@ -4,10 +4,10 @@ fatyzzz's fork of Patchbay Launcher (arius77R/patchbay-launcher), an unofficial 
 
 ## Patchbay
 
-In the Patchbay tab you install, update and switch Patchbay versions. Your mods and themes move to the new version by themselves.
+In Settings → Patchbay (BML) you install, update and switch Patchbay versions. Your mods and themes move to the new version by themselves.
 
 - **Restore Patchbay's mods:** the button shows when a mod that came with Patchbay is missing, e.g. after a framework was uninstalled. The launcher gets the same version again and adds only the missing mods, switched on. Nothing is overwritten. Bitwig and the Patchbay window must be closed.
-- **Show Patchbay's mods in the Mods tab:** a switch under the version picker. Off by default, so the frameworks that came with Patchbay don't take up room in the Mods list. Switch it on when you want to see them.
+- **Show Patchbay's mods in My gear:** a switch under the version picker. Off by default, so the frameworks that came with Patchbay don't take up room in My gear. Switch it on when you want to see them.
 
 ## Mods
 
@@ -29,7 +29,7 @@ Switching off and uninstalling need Bitwig and the Patchbay window closed.
 
 | State | What it means | What to do |
 | --- | --- | --- |
-| from Patchbay | The mod came with Patchbay (frameworks: Actions and Menus, Browser, Themes, Nitro Devices and others). Other mods, devices and themes need it. | Keep it. It is updated with Patchbay. Hidden by default: show it with the switch in the Patchbay tab. |
+| from Patchbay | The mod came with Patchbay (frameworks: Actions and Menus, Browser, Themes, Nitro Devices and others). Other mods, devices and themes need it. | Keep it. It is updated with Patchbay. Hidden by default: show it with the switch in Settings → Patchbay (BML). |
 | removed | The author removed the mod from the repository. It still works, but won't get updates. | Keep it or uninstall it. |
 | withdrawn | The author withdrew the mod because of problems. The reason is in the details. The launcher asks once whether to switch it off. | Best switch it off or uninstall it. |
 | not in sources | No source you have switched on offers it: it was added by hand, or its repository is gone. | Keep it or uninstall it. |
@@ -96,7 +96,7 @@ GitHub allows 60 requests an hour from one address. When they run out, the launc
 - **The launcher's page:** click "fatyzzz Launcher" at the top left. You see your version, "What's new" and the system information. When a new version is out, "Update" is there, and "New version" beside the version number in the top bar.
 - **System information:** the versions of the launcher, the system, Java, Bitwig, Patchbay and the list of mods, with no paths or personal data. "Copy" puts it on the clipboard.
 - **Report a problem** (the ? menu on the top bar): opens a new issue on GitHub with the system information filled in. Add what happened and what should have happened.
-- **Bitwig warning:** before "Start Patchbay" the launcher checks that Patchbay supports your Bitwig. If not, it shows the supported versions and asks: Cancel or Start anyway.
+- **Bitwig warning:** before "Start Bitwig" the launcher checks that Patchbay supports your Bitwig. If not, it shows the supported versions and asks: Cancel or Start anyway.
 - **Window:** the first time it fits the screen, then it opens where and as big as it was when you closed it.
 - **Connection lamp** (under the list in Mods, Devices, Themes and Sources): **Online** (amber), GitHub answers; **Offline** (grey), no internet, the launcher shows the lists it kept; **GitHub limit** (red), GitHub holds requests back (60 an hour), the tooltip says when they come back. A click checks the connection at once and doesn't use up the limit.
 - **Small squares** (after ON and OFF): while a list loads they light one by one in amber; when you install several mods or devices they show how far it got, with the count beside them (for example 3 / 8).
@@ -104,7 +104,7 @@ GitHub allows 60 requests an hour from one address. When they run out, the launc
 ## When something doesn't add up
 
 1. **Refresh:** in Mods, Devices, Themes or Sources. That's usually enough.
-2. **Restore Patchbay's mods** (Patchbay tab), when mods, devices or themes stopped working after something was uninstalled.
+2. **Restore Patchbay's mods** (Settings → Patchbay (BML)), when mods, devices or themes stopped working after something was uninstalled.
 3. **Clear the GitHub memory** (Settings). A last resort, when after "Refresh" the launcher still shows a mod, device or theme its repository no longer has, doesn't see a new version that is already on GitHub, or shows errors while getting lists. It deletes the kept lists and fetches everything again. Installed mods, devices, themes and settings stay. It uses part of GitHub's limit (60 requests an hour), so don't use it often. It doesn't remove files not in sources; "Uninstall" does that.
 4. **Report a problem,** if none of this helped.
 

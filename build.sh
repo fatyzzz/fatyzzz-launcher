@@ -20,6 +20,9 @@ echo "fatyzzz Launcher $VERSION"
 AUTOMAP=${AUTOMAP_TARGET:-../fatyzzz-tools/automap-rs/target}
 automap_bin() { [ -f "$AUTOMAP/$1" ] && echo "$AUTOMAP/$1" || { echo "  missing $AUTOMAP/$1 (build fatyzzz-tools/automap-rs first)" >&2; exit 1; }; }
 
+# 0. every t("...") text has its German and French row
+if command -v python3 >/dev/null; then python3 test/i18n_check.py | grep -v '^unused' >&2 || exit 1; fi
+
 # 1. launcher.jar
 javac --release 21 -d "$OUT/classes" $(ls src/*.java | grep -v -e MacTitleBar.java -e MacStart.java)
 # the Mac title bar and MacStart (the Mac app's entry point on Java 22+, for its Dock icon) use Java's foreign function

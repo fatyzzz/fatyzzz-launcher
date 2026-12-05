@@ -176,15 +176,15 @@ final class I18n {
         add("downloaded", "geladen", "téléchargé");
         add("Show folder", "Ordner zeigen", "Afficher le dossier");
         add("Project page", "Projektseite", "Page du projet");
-        add("Loading the device list…", "Geräteliste wird geladen…", "Chargement de la liste des périphériques…");
+        add("Loading the device list…", "Geräteliste wird geladen…", "Chargement de la liste des appareils…");
         add("Updating…", "Wird aktualisiert…", "Mise à jour…");
         add("Offline: showing the list from {time}", "Offline: Liste vom {time}", "Hors ligne : liste du {time}");
         add("Download ticked (", "Ausgewählte laden (", "Télécharger la sélection (");
         add("Quit Bitwig Studio, then try again.", "Beende Bitwig Studio und versuche es dann erneut.", "Quittez Bitwig Studio, puis réessayez.");
         add("Downloading: ", "Download: ", "Téléchargement : ");
-        add("Done. In Patchbay tick \"Framework: Nitro Devices\" and click Load.",
-            "Fertig. Aktiviere in Patchbay „Framework: Nitro Devices“ und klicke auf Load.",
-            "Terminé. Dans Patchbay, cochez « Framework: Nitro Devices » et cliquez sur Load.");
+        add("Done. In My gear switch on \"Framework: Nitro Devices\" and click Start Bitwig.",
+            "Fertig. Schalte unter My gear „Framework: Nitro Devices“ ein und klicke auf Bitwig starten.",
+            "Terminé. Dans My gear, activez « Framework: Nitro Devices » et cliquez sur Démarrer Bitwig.");
         add("the file differs from the listed version. Click Refresh and try again.",
             "die Datei weicht von der gelisteten Version ab. Klicke auf Neu laden und versuche es erneut.",
             "le fichier diffère de la version listée. Cliquez sur Actualiser et réessayez.");
@@ -252,7 +252,7 @@ final class I18n {
         add("Not in sources", "Nicht in Quellen", "Hors sources");
         add("New", "Neu", "Nouveaux");
         add("Removed", "Entfernt", "Supprimés");
-        add("Show Patchbay's mods in the Mods tab", "Patchbay-Mods im Tab Mods anzeigen", "Afficher les mods de Patchbay dans l'onglet Mods");
+        add("Show Patchbay's mods in My gear", "Patchbay-Mods unter My gear anzeigen", "Afficher les mods de Patchbay dans My gear");
         add("frameworks that came with Patchbay; other mods need them", "Frameworks, die mit Patchbay kamen; andere Mods brauchen sie", "frameworks venus avec Patchbay ; d'autres mods en ont besoin");
         add("Clear the GitHub memory", "GitHub-Speicher leeren", "Vider la mémoire GitHub");
         add("Cleared", "Geleert", "Vidée");
@@ -294,9 +294,6 @@ final class I18n {
         add("Checking the Bitwig version…", "Bitwig-Version wird geprüft…", "Vérification de la version de Bitwig…");
         add(" doesn't support your Bitwig ", " unterstützt dein Bitwig nicht: ", " ne prend pas en charge votre Bitwig ");
         add("Supported Bitwig versions (", "Unterstützte Bitwig-Versionen (", "Versions de Bitwig prises en charge (");
-        add("Patchbay won't start with this Bitwig (it stops with \"exit code 1\"). Check the Patchbay section for a newer version, or install a supported Bitwig version.",
-            "Mit diesem Bitwig startet Patchbay nicht (es endet mit „exit code 1“). Sieh im Bereich Patchbay nach einer neueren Version oder installiere eine unterstützte Bitwig-Version.",
-            "Patchbay ne démarrera pas avec ce Bitwig (il s'arrête avec « exit code 1 »). Cherchez une version plus récente dans la section Patchbay, ou installez une version de Bitwig prise en charge.");
         add("Start anyway", "Trotzdem starten", "Démarrer quand même");
         add("Get a map", "Map besorgen", "Obtenir une map");
         add("Build a map for this Bitwig", "Map für dieses Bitwig erstellen", "Créer une map pour ce Bitwig");
@@ -304,30 +301,30 @@ final class I18n {
         add("map", "Map", "map");
         add("revision", "Revision", "révision");
         add("no map in this Patchbay", "keine Map in diesem Patchbay", "aucune map dans ce Patchbay");
-        add("Getting a map for your Bitwig…", "Map für dein Bitwig wird besorgt…", "Obtention d'une map pour ton Bitwig…");
+        add("Getting a map for your Bitwig…", "Map für dein Bitwig wird besorgt…", "Obtention d'une map pour votre Bitwig…");
         add("Building the map: ", "Map wird erstellt: ", "Création de la map : ");
         add("Downloading the map…", "Map wird geladen…", "Téléchargement de la map…");
         add("Downloading the map… ", "Map wird geladen… ", "Téléchargement de la map… ");
         add("Without a map Patchbay won't start (it stops with \"exit code 1\"). The launcher can get a map made by automap: ours if we have one for your Bitwig, else it builds one here from your Bitwig in about half a minute. Every name a mod uses is checked and unsure ones are left out, so such a mod shows as unavailable instead of loading the wrong code.",
             "Ohne Map startet Patchbay nicht (es endet mit „exit code 1“). Der Launcher kann eine mit automap erstellte Map besorgen: unsere, falls es eine für dein Bitwig gibt, sonst erstellt er sie hier aus deinem Bitwig in etwa einer halben Minute. Jeder Name, den ein Mod benutzt, wird geprüft, unsichere werden weggelassen: so ein Mod erscheint dann als nicht verfügbar, statt falschen Code zu laden.",
-            "Sans map, Patchbay ne démarre pas (il s'arrête avec « exit code 1 »). Le launcher peut obtenir une map faite par automap : la nôtre s'il en existe une pour ton Bitwig, sinon il la crée ici à partir de ton Bitwig en une demi-minute environ. Chaque nom utilisé par un mod est vérifié et les noms incertains sont laissés de côté : un tel mod apparaît alors indisponible au lieu de charger le mauvais code.");
+            "Sans map, Patchbay ne démarre pas (il s'arrête avec « exit code 1 »). Le lanceur peut obtenir une map faite par automap : la nôtre s'il en existe une pour votre Bitwig, sinon il la crée ici à partir de votre Bitwig en une demi-minute environ. Chaque nom utilisé par un mod est vérifié et les noms incertains sont laissés de côté : un tel mod apparaît alors indisponible au lieu de charger le mauvais code.");
         add("Builds a Patchbay map from your Bitwig's own bitwig.jar, checks the mods with it and keeps it in Patchbay's maps folder. Takes about half a minute.",
             "Erstellt eine Patchbay-Map aus dem bitwig.jar deines Bitwig, prüft die Mods damit und legt sie in Patchbays maps-Ordner. Dauert etwa eine halbe Minute.",
-            "Crée une map Patchbay à partir du bitwig.jar de ton Bitwig, vérifie les mods avec elle et la range dans le dossier maps de Patchbay. Prend une demi-minute environ.");
-        add("Checking the mods with your Bitwig…", "Mods werden mit deinem Bitwig geprüft…", "Vérification des mods avec ton Bitwig…");
+            "Crée une map Patchbay à partir du bitwig.jar de votre Bitwig, vérifie les mods avec elle et la range dans le dossier maps de Patchbay. Prend une demi-minute environ.");
+        add("Checking the mods with your Bitwig…", "Mods werden mit deinem Bitwig geprüft…", "Vérification des mods avec votre Bitwig…");
         add("Couldn't read Bitwig's bitwig.jar.", "Bitwigs bitwig.jar lässt sich nicht lesen.", "Impossible de lire le bitwig.jar de Bitwig.");
         add("Patchbay has no map for ", "Patchbay hat keine Map für ", "Patchbay n'a pas de map pour ");
         add(" to build from.", ", aus der sich eine erstellen ließe.", " à partir de laquelle en créer une.");
         add("Building the map failed: ", "Erstellen der Map fehlgeschlagen: ", "Échec de la création de la map : ");
-        add("Patchbay wouldn't pick the new map for your Bitwig.", "Patchbay würde die neue Map für dein Bitwig nicht wählen.", "Patchbay ne choisirait pas la nouvelle map pour ton Bitwig.");
+        add("Patchbay wouldn't pick the new map for your Bitwig.", "Patchbay würde die neue Map für dein Bitwig nicht wählen.", "Patchbay ne choisirait pas la nouvelle map pour votre Bitwig.");
         add("The automap program is missing from the launcher. Please reinstall the launcher.",
-            "Das Programm automap fehlt im Launcher. Bitte installiere den Launcher neu.", "Le programme automap manque dans le launcher. Réinstalle le launcher.");
+            "Das Programm automap fehlt im Launcher. Bitte installiere den Launcher neu.", "Le programme automap manque dans le lanceur. Réinstallez le lanceur.");
         add("The downloaded map is damaged (SHA-256 differs).", "Die geladene Map ist beschädigt (SHA-256 weicht ab).", "La map téléchargée est endommagée (SHA-256 différent).");
         add("The map was built in {n} s.", "Die Map wurde in {n} s erstellt.", "La map a été créée en {n} s.");
         add("It was built without the code of Bitwig {v} (the launcher keeps a version's bitwig.jar only once you have run it), so fewer mods may work.",
             "Sie wurde ohne den Code von Bitwig {v} erstellt (der Launcher behält das bitwig.jar einer Version erst, wenn du sie ausgeführt hast), daher funktionieren eventuell weniger Mods.",
-            "Elle a été créée sans le code de Bitwig {v} (le launcher ne garde le bitwig.jar d'une version qu'une fois que tu l'as lancée), donc moins de mods pourraient fonctionner.");
-        add("These mods can't load with your Bitwig:", "Diese Mods können mit deinem Bitwig nicht laden:", "Ces mods ne peuvent pas se charger avec ton Bitwig :");
+            "Elle a été créée sans le code de Bitwig {v} (le lanceur ne garde le bitwig.jar d'une version qu'une fois que vous l'avez lancée), donc moins de mods pourraient fonctionner.");
+        add("These mods can't load with your Bitwig:", "Diese Mods können mit deinem Bitwig nicht laden:", "Ces mods ne peuvent pas se charger avec votre Bitwig :");
         add("Starts Bitwig with the mods switched on, without Patchbay's window.", "Startet Bitwig mit den eingeschalteten Mods, ohne Patchbays Fenster.",
             "Démarre Bitwig avec les mods activés, sans la fenêtre de Patchbay.");
         add("Cancel", "Abbrechen", "Annuler");
@@ -364,8 +361,6 @@ final class I18n {
         add("1 change", "1 Änderung", "1 modification");
         add("{n} changes", "{n} Änderungen", "{n} modifications");
         add("Restart Bitwig", "Bitwig neu starten", "Redémarrer Bitwig");
-        add("Bitwig is running without these changes: quit it and start Patchbay.", "Bitwig läuft ohne diese Änderungen: beende es und starte Patchbay.", "Bitwig tourne sans ces modifications : quittez-le puis lancez Patchbay.");
-        add("The mod changes take effect when Patchbay starts.", "Die Mod-Änderungen wirken, sobald Patchbay startet.", "Les modifications des mods s'appliquent au lancement de Patchbay.");
         add("Switched-on mods that need them and will stop working: ", "Eingeschaltete Mods, die sie brauchen und nicht mehr funktionieren: ", "Mods activés qui en ont besoin et cesseront de fonctionner : ");
         add(" mods: ", " Mods: ", " mods : ");
         add(" devices: ", " Geräte: ", " appareils : ");
@@ -408,10 +403,10 @@ final class I18n {
         add("Built for exactly your Bitwig.", "Genau für dein Bitwig gebaut.", "Compilé exactement pour votre Bitwig.");
         add("Install anyway", "Trotzdem installieren", "Installer quand même");
         add("This mod won't run on your Bitwig, and Patchbay will show it as not available. Install it anyway?", "Dieser Mod läuft auf deinem Bitwig nicht, und Patchbay zeigt ihn als nicht verfügbar. Trotzdem installieren?", "Ce mod ne fonctionnera pas sur votre Bitwig, et Patchbay l'affichera comme indisponible. L'installer quand même ?");
-        add("This Patchbay has no map for Bitwig {mine}, so it can't load any mod. Update Patchbay or Bitwig.", "Dieses Patchbay hat keine Map für Bitwig {mine} und kann daher keinen Mod laden. Aktualisiere Patchbay oder Bitwig.", "Ce Patchbay n'a pas de carte pour Bitwig {mine} et ne peut donc charger aucun mod. Mettez à jour Patchbay ou Bitwig.");
-        add("The mod is built for Bitwig {built}. Patchbay's map for your Bitwig ({mine}) doesn't know that build, so it can't run.", "Der Mod ist für Bitwig {built} gebaut. Die Patchbay-Map für dein Bitwig ({mine}) kennt diesen Build nicht, daher kann er nicht laufen.", "Le mod est compilé pour Bitwig {built}. La carte Patchbay de votre Bitwig ({mine}) ne connaît pas cette version, il ne peut donc pas fonctionner.");
+        add("This Patchbay has no map for Bitwig {mine}, so it can't load any mod. Update Patchbay or Bitwig.", "Dieses Patchbay hat keine Map für Bitwig {mine} und kann daher keinen Mod laden. Aktualisiere Patchbay oder Bitwig.", "Ce Patchbay n'a pas de map pour Bitwig {mine} et ne peut donc charger aucun mod. Mettez à jour Patchbay ou Bitwig.");
+        add("The mod is built for Bitwig {built}. Patchbay's map for your Bitwig ({mine}) doesn't know that build, so it can't run.", "Der Mod ist für Bitwig {built} gebaut. Die Patchbay-Map für dein Bitwig ({mine}) kennt diesen Build nicht, daher kann er nicht laufen.", "Le mod est compilé pour Bitwig {built}. La map Patchbay de votre Bitwig ({mine}) ne connaît pas cette version, il ne peut donc pas fonctionner.");
         add("Built for Bitwig {built}. Patchbay translates it to your Bitwig {mine}.", "Gebaut für Bitwig {built}. Patchbay übersetzt ihn für dein Bitwig {mine}.", "Compilé pour Bitwig {built}. Patchbay le traduit pour votre Bitwig {mine}.");
-        add("The mod is built for Bitwig {built}, and Patchbay's map for your Bitwig ({mine}) has no translation from that build.", "Der Mod ist für Bitwig {built} gebaut, und die Patchbay-Map für dein Bitwig ({mine}) hat keine Übersetzung von diesem Build.", "Le mod est compilé pour Bitwig {built}, et la carte Patchbay de votre Bitwig ({mine}) n'a pas de traduction depuis cette version.");
+        add("The mod is built for Bitwig {built}, and Patchbay's map for your Bitwig ({mine}) has no translation from that build.", "Der Mod ist für Bitwig {built} gebaut, und die Patchbay-Map für dein Bitwig ({mine}) hat keine Übersetzung von diesem Build.", "Le mod est compilé pour Bitwig {built}, et la map Patchbay de votre Bitwig ({mine}) n'a pas de traduction depuis cette version.");
         add("Add to the applications menu", "Zum Anwendungsmenü hinzufügen", "Ajouter au menu des applications");
         add("Add fatyzzz Launcher to the applications menu?", "fatyzzz Launcher zum Anwendungsmenü hinzufügen?", "Ajouter fatyzzz Launcher au menu des applications ?");
         add("fatyzzz Launcher is in the applications menu now.", "fatyzzz Launcher ist jetzt im Anwendungsmenü.", "fatyzzz Launcher est maintenant dans le menu des applications.");
@@ -435,9 +430,9 @@ final class I18n {
         add("will be added", "wird mitgeladen", "sera ajouté");
         add("missing", "fehlt", "manquant");
         add("too old", "zu alt", "trop ancien");
-        add("Install Patchbay in the Patchbay section first.", "Installiere zuerst Patchbay im Bereich Patchbay.", "Installez d'abord Patchbay dans la section Patchbay.");
+        add("Install Patchbay in Settings → Patchbay (BML) first.", "Installiere zuerst Patchbay unter Einstellungen → Patchbay (BML).", "Installez d'abord Patchbay dans Réglages → Patchbay (BML).");
         add("Build", "Dateiversion", "Version des fichiers");
-        add("Click a device in the list to see its panel and description.", "Klicke auf ein Gerät in der Liste, um sein Panel und seine Beschreibung zu sehen.", "Cliquez sur un périphérique de la liste pour voir son panneau et sa description.");
+        add("Click a device in the list to see its panel and description.", "Klicke auf ein Gerät in der Liste, um sein Panel und seine Beschreibung zu sehen.", "Cliquez sur un appareil de la liste pour voir son panneau et sa description.");
         add("Panel preview: ", "Panel-Vorschau: ", "Aperçu du panneau : ");
         add("Size", "Größe", "Taille");
         add("all", "alle", "toutes");
@@ -450,13 +445,13 @@ final class I18n {
         add("The repository exists, but its releases have no mod ZIPs (name-version.zip).", "Das Repository existiert, aber seine Releases enthalten keine Mod-ZIPs (name-version.zip).", "Le dépôt existe, mais ses versions publiées ne contiennent aucun ZIP de mod (nom-version.zip).");
         add("Mods found: ", "Gefundene Mods: ", "Mods trouvés : ");
         add("The repository exists, but it holds no .bwdevice, .bwmodulator or .bwmodule files.", "Das Repository existiert, enthält aber keine .bwdevice-, .bwmodulator- oder .bwmodule-Dateien.", "Le dépôt existe, mais il ne contient aucun fichier .bwdevice, .bwmodulator ou .bwmodule.");
-        add("Device files found: ", "Gefundene Gerätedateien: ", "Fichiers de périphériques trouvés : ");
+        add("Device files found: ", "Gefundene Gerätedateien: ", "Fichiers d'appareils trouvés : ");
         add("There is no such repository, or it is private.", "Dieses Repository gibt es nicht, oder es ist privat.", "Ce dépôt n'existe pas ou il est privé.");
         add("Add source", "Quelle hinzufügen", "Ajouter une source");
-        add("GitHub repositories the launcher gets Patchbay, mods, devices and themes from.", "GitHub-Repositories, aus denen der Launcher Patchbay, Mods, Geräte und Themes lädt.", "Dépôts GitHub d'où le lanceur récupère Patchbay, les mods, les périphériques et les thèmes.");
+        add("GitHub repositories the launcher gets Patchbay, mods, devices and themes from.", "GitHub-Repositorys, aus denen der Launcher Patchbay, Mods, Geräte und Themes lädt.", "Dépôts GitHub d'où le lanceur récupère Patchbay, les mods, les appareils et les thèmes.");
         add("one active source", "eine aktive Quelle", "une seule source active");
         add("mod ZIPs from releases", "Mod-ZIPs aus Releases", "ZIP de mods des versions publiées");
-        add(".bwdevice and .bwmodulator files", ".bwdevice- und .bwmodulator-Dateien", "fichiers .bwdevice et .bwmodulator");
+        add(".bwdevice, .bwmodulator and .bwmodule files", ".bwdevice-, .bwmodulator- und .bwmodule-Dateien", "fichiers .bwdevice, .bwmodulator et .bwmodule");
         add("+ Add", "+ Hinzufügen", "+ Ajouter");
         add("Add source: ", "Quelle hinzufügen: ", "Ajouter une source : ");
         add("Turn off ", "Ausschalten: ", "Désactiver ");
@@ -477,14 +472,13 @@ final class I18n {
         add("Folder in the repository (empty = all)", "Ordner im Repository (leer = alle)", "Dossier du dépôt (vide = tous)");
         add("Patchbay comes from one source at a time. Switching this one on switches the others off.", "Patchbay kommt immer aus einer Quelle. Wenn du diese einschaltest, werden die anderen ausgeschaltet.", "Patchbay provient d'une seule source à la fois. Activer celle-ci désactive les autres.");
         add("Check", "Prüfen", "Vérifier");
-        add("Add", "Hinzufügen", "Ajouter");
         add("Save", "Speichern", "Enregistrer");
         add("Remove source", "Quelle entfernen", "Supprimer la source");
         add("Type the repository as owner/name, for example polarity/bitwig-mods.", "Gib das Repository als Besitzer/Name ein, zum Beispiel polarity/bitwig-mods.", "Saisissez le dépôt sous la forme propriétaire/nom, par exemple polarity/bitwig-mods.");
         add("Checking…", "Wird geprüft…", "Vérification…");
         add("Mods and devices are code that runs inside Bitwig, and themes change how it looks. Only add repositories you trust.\n\nAdd ",
-            "Mods und Geräte sind Code, der in Bitwig läuft, und Themes ändern sein Aussehen. Füge nur Repositories hinzu, denen du vertraust.\n\nHinzufügen: ",
-            "Les mods et les périphériques sont du code exécuté dans Bitwig, et les thèmes changent son apparence. N'ajoutez que des dépôts de confiance.\n\nAjouter ");
+            "Mods und Geräte sind Code, der in Bitwig läuft, und Themes ändern sein Aussehen. Füge nur Repositorys hinzu, denen du vertraust.\n\nHinzufügen: ",
+            "Les mods et les appareils sont du code exécuté dans Bitwig, et les thèmes changent son apparence. N'ajoutez que des dépôts de confiance.\n\nAjouter ");
         add("Added.", "Hinzugefügt.", "Ajoutée.");
         add("Saved.", "Gespeichert.", "Enregistrée.");
         add("Removed ", "Entfernt: ", "Supprimée : ");
@@ -529,9 +523,9 @@ final class I18n {
         add("active in Patchbay", "in Patchbay aktiv", "actif dans Patchbay");
         add("not installed", "nicht installiert", "non installé");
         add("a newer version is out", "eine neuere Version ist da", "une version plus récente existe");
-        add("After changing the theme, start Bitwig again from Patchbay (Load).",
-            "Starte Bitwig nach dem Theme-Wechsel erneut aus Patchbay (Load).",
-            "Après un changement de thème, relancez Bitwig depuis Patchbay (Load).");
+        add("After changing the theme, click Restart Bitwig.",
+            "Klicke nach dem Theme-Wechsel auf Bitwig neu starten.",
+            "Après un changement de thème, cliquez sur Redémarrer Bitwig.");
         add("Use this theme", "Dieses Theme verwenden", "Utiliser ce thème");
         add("Turn themes off", "Themes ausschalten", "Désactiver les thèmes");
         add("Close the Patchbay window, then try again.", "Schließe das Patchbay-Fenster und versuche es erneut.", "Fermez la fenêtre Patchbay, puis réessayez.");
@@ -589,7 +583,7 @@ final class I18n {
         add("Name", "Name", "Nom");
         add("Search", "Suchen", "Rechercher");
         add("Settings", "Einstellungen", "Réglages");
-        add("The launcher's data folder: the installed Patchbay versions, settings and logs.", "Der Datenordner des Launchers: die installierten Patchbay-Versionen, Einstellungen und Protokolle.", "Le dossier de données du launcher : les versions de Patchbay installées, les réglages et les journaux.");
+        add("The launcher's data folder: the installed Patchbay versions, settings and logs.", "Der Datenordner des Launchers: die installierten Patchbay-Versionen, Einstellungen und Protokolle.", "Le dossier de données du lanceur : les versions de Patchbay installées, les réglages et les journaux.");
         add("Close", "Schließen", "Fermer");
         add("fatyzzz Launcher couldn't start.", "fatyzzz Launcher konnte nicht gestartet werden.", "fatyzzz Launcher n'a pas pu démarrer.");
         add("Copy the details", "Details kopieren", "Copier les détails");
@@ -608,7 +602,6 @@ final class I18n {
         add("Couldn't restore the backup: ", "Sicherung konnte nicht wiederhergestellt werden: ", "Impossible de restaurer la sauvegarde : ");
         add("This isn't a fatyzzz Launcher settings backup.", "Das ist keine Einstellungs-Sicherung von fatyzzz Launcher.", "Ce n'est pas une sauvegarde des réglages de fatyzzz Launcher.");
         add("Cut", "Ausschneiden", "Couper");
-        add("Copy", "Kopieren", "Copier");
         add("Paste", "Einfügen", "Coller");
         add("Select all", "Alles auswählen", "Tout sélectionner");
         add("Clear selection ({n})", "Auswahl aufheben ({n})", "Effacer la sélection ({n})");
@@ -624,16 +617,15 @@ final class I18n {
         add("No permission to write in the folder ", "Keine Schreibrechte im Ordner ", "Pas le droit d'écrire dans le dossier ");
         add(". Download the new version from the project page.", ". Lade die neue Version von der Projektseite.", ". Téléchargez la nouvelle version depuis la page du projet.");
         add("Downloading the launcher ", "Launcher wird geladen: ", "Téléchargement du lanceur ");
-        add("Unpacking…", "Entpacken…", "Décompression…");
         add("The downloaded file differs from the release on GitHub. Try again.", "Die geladene Datei weicht vom Release auf GitHub ab. Versuche es erneut.", "Le fichier téléchargé diffère de la version sur GitHub. Réessayez.");
         add("The downloaded file holds no launcher.", "Die geladene Datei enthält keinen Launcher.", "Le fichier téléchargé ne contient pas de lanceur.");
         add("No sources. Click + Add or Restore built-in.", "Keine Quellen. Klicke auf + Hinzufügen oder Integrierte wiederherstellen.", "Aucune source. Cliquez sur + Ajouter ou Restaurer les sources intégrées.");
         add("Restore built-in", "Integrierte wiederherstellen", "Restaurer les sources intégrées");
         add("built-in · changed", "integriert · geändert", "intégrée · modifiée");
         add("Changed by you · ", "Von dir geändert · ", "Modifiée par vous · ");
-        add("A built-in source you changed. \"Restore default\" goes back to the launcher's settings.",
-            "Eine integrierte Quelle, die du geändert hast. „Standard wiederherstellen“ kehrt zu den Einstellungen des Launchers zurück.",
-            "Une source intégrée que vous avez modifiée. « Restaurer par défaut » revient aux réglages du lanceur.");
+        add("A built-in source you changed. \"Restore default\" goes back to the launcher's default.",
+            "Eine integrierte Quelle, die du geändert hast. „Standard wiederherstellen“ kehrt zur Vorgabe des Launchers zurück.",
+            "Une source intégrée que vous avez modifiée. « Restaurer par défaut » revient à la valeur par défaut du lanceur.");
         add("A source built into the launcher. You can change or remove it; \"Restore built-in\" at the top brings it back at any time.",
             "Eine im Launcher integrierte Quelle. Du kannst sie ändern oder entfernen; „Integrierte wiederherstellen“ oben holt sie jederzeit zurück.",
             "Une source intégrée au lanceur. Vous pouvez la modifier ou la supprimer ; « Restaurer les sources intégrées » en haut la rétablit à tout moment.");
@@ -671,7 +663,6 @@ final class I18n {
             "Pour un Bitwig plus ancien : sans les couleurs principales de Bitwig 6, il change très peu");
         add("for an older Bitwig", "für ein älteres Bitwig", "pour un Bitwig plus ancien");
         add("Use this theme, or turn themes off", "Dieses Theme verwenden oder Themes ausschalten", "Utiliser ce thème ou désactiver les thèmes");
-        add("Compatibility", "Kompatibilität", "Compatibilité");
         add("an older Bitwig", "älteres Bitwig", "Bitwig plus ancien");
         add("Files", "Dateien", "Fichiers");
         add("Added. Turn it on with the switch in its row.", "Hinzugefügt. Schalte es mit dem Schalter in seiner Zeile ein.", "Ajouté. Activez-le avec l'interrupteur de sa ligne.");
@@ -709,6 +700,67 @@ final class I18n {
         add("needs {x}", "braucht {x}", "nécessite {x}");
         add("needed by {x}", "gebraucht von {x}", "requis par {x}");
         add("Light appearance. Off: the dark look in the style of Minimal Dark. The switch at the lower left of the window does the same.", "Helles Erscheinungsbild. Aus: das dunkle Aussehen im Stil von Minimal Dark. Der Schalter unten links im Fenster macht dasselbe.", "Apparence claire. Désactivé : l'apparence sombre dans le style Minimal Dark. L'interrupteur en bas à gauche de la fenêtre fait la même chose.");
+        // launcher: My gear / Browse, starting Bitwig, finding a faulty mod
+        add("Click a column's head to sort", "Klicke auf einen Spaltenkopf, um zu sortieren", "Cliquez sur l'en-tête d'une colonne pour trier");
+        add("Can't reach GitHub. Showing what's installed.", "GitHub ist nicht erreichbar. Angezeigt wird, was installiert ist.", "GitHub est injoignable. Affichage de ce qui est installé.");
+        add("by type", "nach Typ", "par type");
+        add("Listed: ", "Aufgelistet: ", "Listés : ");
+        add("downloaded: ", "geladen: ", "téléchargés : ");
+        add("updates: ", "Updates: ", "mises à jour : ");
+        add("Bitwig not detected", "Bitwig nicht erkannt", "Bitwig non détecté");
+        add("detected Bitwig ", "erkanntes Bitwig ", "Bitwig détecté ");
+        add("installed: ", "installiert: ", "installés : ");
+        add("no active theme", "kein aktives Theme", "aucun thème actif");
+        add("active: ", "aktiv: ", "actif : ");
+        add("Checking mods works on macOS and Linux for now.", "Die Prüfung der Mods funktioniert vorerst unter macOS und Linux.", "La vérification des mods fonctionne pour l'instant sous macOS et Linux.");
+        add("The guide is in English only.", "Die Anleitung gibt es nur auf Englisch.", "Le guide n'existe qu'en anglais.");
+        add("Add mods…", "Mods hinzufügen…", "Ajouter des mods…");
+        add("Install mods from ZIP files on this computer, like Add Mod in Patchbay", "Mods aus ZIP-Dateien auf diesem Computer installieren, wie Add Mod in Patchbay", "Installer des mods depuis des fichiers ZIP sur cet ordinateur, comme Add Mod dans Patchbay");
+        add("Local", "Lokal", "Local");
+        add("Choose mod ZIP files", "Mod-ZIP-Dateien wählen", "Choisir des fichiers ZIP de mods");
+        add("Added: ", "Hinzugefügt: ", "Ajoutés : ");
+        add(" and ", " und ", " et ");
+        add(" more", " weitere", " de plus");
+        add("Start Bitwig", "Bitwig starten", "Démarrer Bitwig");
+        add("Quits Bitwig (it asks to save), then starts it with the mods switched on.", "Beendet Bitwig (es fragt nach dem Speichern) und startet es dann mit den eingeschalteten Mods.", "Quitte Bitwig (il propose d'enregistrer), puis le redémarre avec les mods activés.");
+        add("My gear", "My gear", "My gear");
+        add("Browse", "Browse", "Browse");
+        add("Other ways to start", "Andere Startarten", "Autres façons de démarrer");
+        add("Open Patchbay", "Patchbay öffnen", "Ouvrir Patchbay");
+        add("Start Bitwig without mods", "Bitwig ohne Mods starten", "Démarrer Bitwig sans mods");
+        add("Check mods with this Bitwig", "Mods mit diesem Bitwig prüfen", "Vérifier les mods avec ce Bitwig");
+        add("Find the faulty mod…", "Fehlerhaften Mod finden…", "Trouver le mod défectueux…");
+        add("Open the launcher's Discord channel", "Discord-Kanal des Launchers öffnen", "Ouvrir le canal Discord du lanceur");
+        add("Help: report a problem, project page, Discord", "Hilfe: Problem melden, Projektseite, Discord", "Aide : signaler un problème, page du projet, Discord");
+        add("Guide: how to use the launcher", "Anleitung: So benutzt du den Launcher", "Guide : comment utiliser le lanceur");
+        add("Backup restored.", "Sicherung wiederhergestellt.", "Sauvegarde restaurée.");
+        add("Light appearance. Off: the dark look in the style of Minimal Dark.", "Helles Erscheinungsbild. Aus: das dunkle Aussehen im Stil von Minimal Dark.", "Apparence claire. Désactivé : l'apparence sombre dans le style Minimal Dark.");
+        add("Patchbay is open: close it first, it holds the mod list.", "Patchbay ist offen: Schließe es zuerst, es hält die Mod-Liste.", "Patchbay est ouvert : fermez-le d'abord, il garde la liste des mods.");
+        add("Bitwig is running. Quit it (it asks to save) and start it again with the mods?", "Bitwig läuft. Beenden (es fragt nach dem Speichern) und mit den Mods neu starten?", "Bitwig est en cours d'exécution. Le quitter (il propose d'enregistrer) et le redémarrer avec les mods ?");
+        add("Quitting Bitwig…", "Bitwig wird beendet…", "Fermeture de Bitwig…");
+        add("Starting Bitwig…", "Bitwig wird gestartet…", "Démarrage de Bitwig…");
+        add("Bitwig is still running (a save dialog?). Quit it and try again.", "Bitwig läuft noch (ein Speichern-Dialog?). Beende es und versuche es erneut.", "Bitwig tourne encore (une fenêtre d'enregistrement ?). Quittez-le et réessayez.");
+        add("Preparing the mods and starting Bitwig…", "Mods werden vorbereitet und Bitwig wird gestartet…", "Préparation des mods et démarrage de Bitwig…");
+        add("Bitwig didn't start. Details: ", "Bitwig ist nicht gestartet. Details: ", "Bitwig n'a pas démarré. Détails : ");
+        add("Bitwig is starting…", "Bitwig startet…", "Bitwig démarre…");
+        add("Bitwig closed right after starting. The error comes from:", "Bitwig hat sich direkt nach dem Start geschlossen. Der Fehler kommt von:", "Bitwig s'est fermé juste après le démarrage. L'erreur vient de :");
+        add("Bitwig closed right after starting and its log names no mod. Find the faulty mod (a few starts)?", "Bitwig hat sich direkt nach dem Start geschlossen, und sein Protokoll nennt keinen Mod. Den fehlerhaften Mod finden (einige Starts)?", "Bitwig s'est fermé juste après le démarrage et son journal ne cite aucun mod. Trouver le mod défectueux (quelques démarrages) ?");
+        add("Switch off and start", "Ausschalten und starten", "Désactiver et démarrer");
+        add("Leave them", "So lassen", "Les laisser");
+        add("Every switched-on mod loads with your Bitwig.", "Jeder eingeschaltete Mod lädt mit deinem Bitwig.", "Chaque mod activé se charge avec votre Bitwig.");
+        add("Too few mods to search.", "Zu wenige Mods für eine Suche.", "Trop peu de mods pour une recherche.");
+        add("Bitwig starts a few times (about {n}), each time with half of the suspected mods. After each start you say whether the problem is there. Your mod list stays as it is.", "Bitwig startet einige Male (etwa {n}), jedes Mal mit der Hälfte der verdächtigen Mods. Nach jedem Start sagst du, ob das Problem da ist. Deine Mod-Liste bleibt, wie sie ist.", "Bitwig démarre quelques fois (environ {n}), chaque fois avec la moitié des mods suspects. Après chaque démarrage, vous indiquez si le problème est présent. Votre liste de mods reste telle quelle.");
+        add("Switch it off", "Ausschalten", "Le désactiver");
+        add("Leave it", "So lassen", "Le laisser");
+        add("The problem is in: ", "Das Problem liegt in: ", "Le problème vient de : ");
+        add("(Or in a mod it needs.)", "(Oder in einem Mod, den er braucht.)", "(Ou d'un mod dont il a besoin.)");
+        add("The problem is there", "Das Problem ist da", "Le problème est là");
+        add("The problem is gone", "Das Problem ist weg", "Le problème a disparu");
+        add("Stop", "Stopp", "Arrêter");
+        add("Step ", "Schritt ", "Étape ");
+        add("Bitwig runs with {n} of the suspected mods. See whether the problem is there, then come back here.", "Bitwig läuft mit {n} der verdächtigen Mods. Sieh nach, ob das Problem da ist, und komm dann hierher zurück.", "Bitwig tourne avec {n} des mods suspects. Vérifiez si le problème est présent, puis revenez ici.");
+        add("Open the panel", "Seitenleiste öffnen", "Ouvrir le panneau");
+        add("Fold the panel to icons", "Seitenleiste auf Symbole einklappen", "Réduire le panneau aux icônes");
     }
 
     /** "<mod> needs <id> [min version]" in the language in use; installedVersion is null when the needed mod is absent. */

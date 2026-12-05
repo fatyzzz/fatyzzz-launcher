@@ -910,7 +910,7 @@ final class Themes {
                 col.add(Rows.left(Theme.wrapped(row.fault() + ".", 226, Theme.FAULT_TEXT, 13f)));
                 col.add(Box.createVerticalStrut(12));
             }
-            col.add(Rows.left(Theme.wrapped(PatchbayLauncher.t("After changing the theme, start Bitwig again from Patchbay (Load)."), 226, Theme.SOFT, 13f)));
+            col.add(Rows.left(Theme.wrapped(PatchbayLauncher.t("After changing the theme, click Restart Bitwig."), 226, Theme.SOFT, 13f)));
             col.add(Box.createVerticalStrut(10));
             List<JButton> links = new ArrayList<>();
             if (!item.isLocal()) links.add(Rows.small(PatchbayLauncher.t("Project page"), "secondary", true,

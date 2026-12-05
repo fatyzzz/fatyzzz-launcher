@@ -578,6 +578,7 @@ final class Sources {
             discovered = topics == null ? List.of() : topics;
             buildOnline();
             if (view.equals("recommended") && isShowing()) markSeen(); else countUnseen();
+            if (refreshOnline != null) refreshOnline.setEnabled(true);
         }
 
         /**
@@ -585,6 +586,7 @@ final class Sources {
          * the author's list, the topic search and the repositories' cards, from GitHub again.
          */
         void refreshOnline() {
+            if (refreshOnline != null) refreshOnline.setEnabled(false); // an older answer landing last would undo the newer one
             changed.run();
             infos.clear();
             counts.clear();
@@ -897,7 +899,7 @@ final class Sources {
                 case PATCHBAY -> PatchbayLauncher.t("one active source");
                 case MODS -> PatchbayLauncher.t("mod ZIPs from releases");
                 case THEMES -> PatchbayLauncher.t(".bte themes");
-                default -> PatchbayLauncher.t(".bwdevice and .bwmodulator files");
+                default -> PatchbayLauncher.t(".bwdevice, .bwmodulator and .bwmodule files");
             };
             head.add(Theme.row(10, Theme.label(groupName(group), Theme.bold(15f), Theme.TEXT), Theme.label(hint, Theme.text(12f), Theme.MUTED)), BorderLayout.WEST);
             JButton add = Theme.button(PatchbayLauncher.t("+ Add"), "secondary");
@@ -1090,7 +1092,7 @@ final class Sources {
             add(col, filterField, 12);
 
             if (builtin) add(col, Theme.wrapped(changed(draft)
-                ? PatchbayLauncher.t("A built-in source you changed. \"Restore default\" goes back to the launcher's settings.")
+                ? PatchbayLauncher.t("A built-in source you changed. \"Restore default\" goes back to the launcher's default.")
                 : PatchbayLauncher.t("A source built into the launcher. You can change or remove it; \"Restore built-in\" at the top brings it back at any time."), 214, Theme.MUTED, 12f), 10);
             if (draftGroup.equals(PATCHBAY) && !builtin) add(col, Theme.wrapped(PatchbayLauncher.t("Patchbay comes from one source at a time. Switching this one on switches the others off."), 214, Theme.MUTED, 12f), 10);
             if (message.getText() != null && !message.getText().isEmpty()) {

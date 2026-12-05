@@ -1285,6 +1285,10 @@ public final class PatchbayLauncher {
     }
 
     private void restoreBackup() {
+        if (busy) { // the lists read again under an install would lose track of it
+            JOptionPane.showMessageDialog(frame, t("Wait until the launcher finishes what it is doing."), "fatyzzz Launcher", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
         if (bitwigRunning() || patchbayRunning()) {
             JOptionPane.showMessageDialog(frame, t("Close Patchbay and Bitwig, then restore the backup."),
                 "fatyzzz Launcher", JOptionPane.INFORMATION_MESSAGE);
@@ -1302,6 +1306,7 @@ public final class PatchbayLauncher {
         try {
             Backup.restore(Path.of(pick.getDirectory(), pick.getFile()), Devices.patchbaySettings(), Themes.components(), Sources.file());
             rebuild(); // the lists and sources are read again
+            JOptionPane.showMessageDialog(frame, t("Backup restored."), "fatyzzz Launcher", JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(frame, t("Couldn't restore the backup: ") + ex.getMessage(), "fatyzzz Launcher", JOptionPane.WARNING_MESSAGE);
         }
@@ -1373,11 +1378,11 @@ public final class PatchbayLauncher {
         v.add(statusLabel);
         // the mods that came with Patchbay (its frameworks) are kept out of the Mods list unless this is on
         Theme.Switch showBundled = new Theme.Switch("true".equals(String.valueOf(I18n.setting("showPatchbayMods"))),
-            t("Show Patchbay's mods in the Mods tab"), on -> {
+            t("Show Patchbay's mods in My gear"), on -> {
                 I18n.remember("showPatchbayMods", String.valueOf(on));
                 modsPanel.patchbayChanged();
             });
-        JPanel bundledRow = Theme.row(10, showBundled, Theme.label(t("Show Patchbay's mods in the Mods tab"), Theme.text(13f), Theme.TEXT),
+        JPanel bundledRow = Theme.row(10, showBundled, Theme.label(t("Show Patchbay's mods in My gear"), Theme.text(13f), Theme.TEXT),
             Theme.label(t("frameworks that came with Patchbay; other mods need them"), Theme.text(12f), Theme.MUTED));
         bundledRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         v.add(Box.createVerticalStrut(12));
@@ -1560,6 +1565,7 @@ public final class PatchbayLauncher {
 
     /** Deletes what the launcher kept from GitHub (lists, ETags, mod details) and fetches everything again. */
     private void clearGitHubMemory(JButton button) {
+        if (!button.isEnabled()) return;
         try {
             Path cache = data().resolve("cache");
             if (Files.exists(cache)) deleteTree(cache);
@@ -1568,7 +1574,12 @@ public final class PatchbayLauncher {
             return;
         }
         sourcesPanel.refreshOnline(); // reads the sources again, then Patchbay, Mods, Devices and Themes
+        String words = button.getText();
         button.setText(t("Cleared"));
+        button.setEnabled(false); // a second click would only start the same refresh again
+        javax.swing.Timer back = new javax.swing.Timer(2000, e -> { button.setText(words); button.setEnabled(true); });
+        back.setRepeats(false);
+        back.start();
     }
 
     /** The launcher's own GitHub page, where its problems are reported (not Patchbay's). */

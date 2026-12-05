@@ -1133,7 +1133,7 @@ final class Devices {
                     register(foldersFor(shown));
                     SwingUtilities.invokeLater(() -> {
                         for (Item i : picks) failed.remove(key(i));
-                        setBusy(false, PatchbayLauncher.t("Done. In Patchbay tick \"Framework: Nitro Devices\" and click Load."));
+                        setBusy(false, PatchbayLauncher.t("Done. In My gear switch on \"Framework: Nitro Devices\" and click Start Bitwig."));
                         rebuild();
                     });
                 } catch (Exception ex) {

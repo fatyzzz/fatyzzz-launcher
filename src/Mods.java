@@ -1584,7 +1584,7 @@ final class Mods {
             if (modsDir() == null) {
                 rows.clear();
                 model.fireTableDataChanged();
-                setBusy(false, PatchbayLauncher.t("Install Patchbay in the Patchbay section first."));
+                setBusy(false, PatchbayLauncher.t("Install Patchbay in Settings → Patchbay (BML) first."));
                 return;
             }
             loading = true;
