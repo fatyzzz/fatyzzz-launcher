@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.14
+
+- **Picking a repository in Sources is instant.** A click in Source list or Recommended only marks the row and fills the card beside it; before, both lists and both cards were built again on every click and once more when GitHub answered.
+- **Repository cards are ready before you click.** What each card shows (author, description, last change, licence, stars, what it holds) is kept on disk, shown at once on the next start and refreshed in the background after a day or a Refresh, using at most half of GitHub's hourly requests.
+- **Source switches flip at once.** The switch slides in place, Patchbay's other source slides off with it, and the other sections reload once, a moment after the last flip, so fast clicks are no longer lost.
+
 ## 1.0.13
 
 - **Change Bitwig location… is always in the start menu.** The small arrow beside Start Bitwig now offers it on every system, with the current Bitwig path as its tooltip; Settings has the same entry. The chosen Bitwig is checked (its bitwig.jar must be there) and kept in Patchbay's settings and the launcher's own.
