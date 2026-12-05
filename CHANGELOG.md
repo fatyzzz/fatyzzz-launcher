@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.10
+
+- **Find the faulty mod starts without mods first.** If Bitwig closes even then, a mod isn't the cause: the search stops and shows the line of Bitwig's log that says why, with Copy details and Open the log. If Bitwig still closes after the found mod is switched off, the launcher says the problem may be in more than one mod or outside the mods instead of starting over.
+- **README:** ARM Linux downloads published maps (building them there isn't supported yet), and a pointer to Issues and pull requests.
+
 ## 1.0.9
 
 - **Fixed: Find the faulty mod started over instead of going on.** When Bitwig closed right after a step's start, the launcher offered a new search; now that counts as the problem showing up in that half, and the search goes on with it.
