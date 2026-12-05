@@ -54,12 +54,13 @@ public class MapFlow {
                 shoot(frame, new File(out, args[1] + "-map-" + (n++) + ".png"));
                 last = now;
             }
-            if (picked && !(Boolean) Shot.field(app[0], "mapping")) break;
+            if (!picked && n > 1 && !(Boolean) Shot.field(app[0], "mapping")) break; // it failed
+            if (picked && !(Boolean) Shot.field(app[0], "mapping") && !(Boolean) Shot.field(app[0], "mapCheck")) break;
             if (!(Boolean) Shot.field(app[0], "mapping") && Shot.field(app[0], "mapFailedFor") != null) break; // failed: the box offers to try again
         }
         Thread.sleep(2500); // the list rebuilds with the map
         shoot(frame, new File(out, args[1] + "-map-after.png"));
-        System.out.println("picked now: " + Compat.select(root, jar));
+        System.out.println("picked now: " + Compat.select(root, jar) + "; status: " + status.getText() + "; can't load: " + Shot.field(Shot.field(app[0], "modsPanel"), "cantLoad"));
         System.exit(picked ? 0 : 1);
     }
 
