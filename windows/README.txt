@@ -1,4 +1,4 @@
-﻿fatyzzz Launcher 1.0.3 for Windows
+﻿fatyzzz Launcher 1.0.4 for Windows
 ===================================
 
 Installs, updates and starts Patchbay (the mod loader for Bitwig Studio) and

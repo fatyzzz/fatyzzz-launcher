@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.4
+
+- **Menu hover no longer sticks:** a menu line the pointer left kept its lit box, and a drop-down list kept the line under the pointer marked. Both clear now. The click that closes a menu no longer opens it again, and the Start, Status and Category menus use the launcher's menu look.
+- **No false "Patchbay is open":** only Patchbay's own window counts, not BML's preparer that uses the same jar. Start no longer waits on the Patchbay release check, mod changes made while a start prepares stay counted, and a cancelled save dialog stops the restart.
+- **Steadier lists:** My gear keeps its selection and scroll while the list refreshes in the background; row and card hover follows a scroll or a refilter; Browse keeps a ticked category during a search and retries pictures that failed offline.
+- **Devices and Themes:** the problems banner counts what the list shows, the card switch no longer flickers or stays wrong when a change is refused, the offline note stays after Refresh, and devices that did download are registered when a batch install fails.
+- **German and French:** about 60 texts that were still English (Start Bitwig, the tabs, the start menu, the start and crash messages) are translated, and the words are the same throughout. Messages and the guide no longer mention the removed Patchbay tab and Load button.
+- **Smaller fixes:** a window rebuilt for a new language or look keeps pending changes and the fetched releases; Cmd+Q saves the window size; restoring a backup confirms it; clicked keys don't keep the focus ring; the light scroll bar and empty check boxes are easier to see.
+
 ## 1.0.3
 
 - **Maps for any Bitwig, built in seconds:** when Patchbay has no map for your Bitwig, Start Bitwig offers to get one. The launcher downloads a ready map from github.com/fatyzzz/fatyzzz-tools (release "maps": macOS 6.1.5, 6.1.6, 6.1.8 to 6.1.10, Windows and Linux 6.1 to 6.1.10); if there is none for your build, it builds one on your computer from your own bitwig.jar with automap, which now ships inside the launcher (about 10 seconds). Names automap isn't sure of are left out, so a mod piece is reported missing instead of loading wrong code. The new map is checked with Patchbay's own preparation before Bitwig starts.
