@@ -36,7 +36,7 @@ final class Compat {
         String label() { return "Bitwig " + version + " (" + PatchbayLauncher.t("revision") + " " + revision.substring(0, 8) + ")"; }
     }
 
-    /** The pack Patchbay will load for a jar, and how it was chosen: "SHA-256", "revision" or "version". */
+    /** The pack Patchbay will load for a jar, and how it was chosen ("SHA-256"). */
     record Selected(Target target, String chosenBy) { }
 
     private static Object[] jarCache; // {path, size, mtime, JarId}
@@ -60,24 +60,38 @@ final class Compat {
     }
 
     /**
-     * The pack Patchbay (0.36.0-dev.17-fz.2 and later, MapPackCatalog) loads for this jar, or null when it would stop:
-     * 1. the one pack whose target jar has this SHA-256; else 2. the one whose target build names this revision on this
-     * platform; else 3. the one whose target build names no revision but this exact version, when the version has a
-     * patch number (an early-access 6.1 and the released 6.1 both say "6.1"); else none (fail-closed).
+     * The pack Patchbay (stock MapPackCatalog) loads for this jar: the one pack whose target jar has this SHA-256, else
+     * none (two or more stop it too). Patchbay also needs every pack in maps/ valid; Automap.invalidPack checks one.
      */
     static Selected select(Path patchbayRoot, JarId jar) {
         if (patchbayRoot == null || jar == null) return null;
-        List<Target> all = packs(patchbayRoot), bySha = new ArrayList<>(), byRevision = new ArrayList<>(), byVersion = new ArrayList<>();
-        for (Target t : all) if (jar.sha256().equalsIgnoreCase(t.jarSha())) bySha.add(t);
-        if (!bySha.isEmpty()) return bySha.size() == 1 ? new Selected(bySha.get(0), "SHA-256") : null;
-        for (Target t : all) {
-            if (!jar.platform().equalsIgnoreCase(t.build().platform())) continue;
+        List<Target> bySha = new ArrayList<>();
+        for (Target t : packs(patchbayRoot)) if (jar.sha256().equalsIgnoreCase(t.jarSha())) bySha.add(t);
+        return bySha.size() == 1 ? new Selected(bySha.get(0), "SHA-256") : null;
+    }
+
+    /**
+     * The pack made for this jar's build when none names the jar itself (a re-packed or patched bitwig.jar): on its
+     * platform, the pack whose target build names this revision, else, when the version has a patch number (an
+     * early-access 6.1 and the released 6.1 both say "6.1"), the one naming no revision but this exact version. An
+     * official pack before ours; aliases (Automap.alias) never count. Null when none, or two of a kind (fail-closed).
+     */
+    static Target byBuild(Path patchbayRoot, JarId jar) {
+        if (patchbayRoot == null || jar == null) return null;
+        List<Target> byRevision = new ArrayList<>(), byVersion = new ArrayList<>();
+        for (Target t : packs(patchbayRoot)) {
+            if (Automap.alias(t) || !jar.platform().equalsIgnoreCase(t.build().platform())) continue;
             String rev = t.build().revision() == null ? "" : t.build().revision();
             if (rev.equalsIgnoreCase(jar.revision())) byRevision.add(t);
-            else if (rev.isEmpty() && jar.version().equals(t.build().version())) byVersion.add(t);
+            else if (rev.isEmpty() && jar.patch() && jar.version().equals(t.build().version())) byVersion.add(t);
         }
-        if (!byRevision.isEmpty()) return byRevision.size() == 1 ? new Selected(byRevision.get(0), "revision") : null;
-        return jar.patch() && byVersion.size() == 1 ? new Selected(byVersion.get(0), "version") : null;
+        List<Target> found = new ArrayList<>(byRevision);
+        found.addAll(byVersion);
+        if (found.stream().anyMatch(t -> !Automap.ours(t))) found.removeIf(Automap::ours);
+        if (found.isEmpty()) return null;
+        List<Target> first = found.stream().filter(byRevision::contains).toList();
+        if (first.isEmpty()) first = found;
+        return first.size() == 1 ? first.get(0) : null;
     }
 
     /** The pack Patchbay loads for the installed Bitwig, chosen from its jar as Patchbay does; by the version string when there is no readable jar. */

@@ -4,17 +4,21 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -106,7 +110,7 @@ final class Automap {
     /**
      * Removes our packs (…-autoN) for a build that also has an official pack in root/maps: the same target jar, or the
      * same platform and version with a patch number. Patchbay refuses two packs for one jar, and the official one is
-     * the better map. Returns the removed pack ids.
+     * the better map (a re-packed jar gets a copy of it, see alias). Returns the removed pack ids.
      */
     static List<String> dropSuperseded(Path root) {
         List<String> gone = new ArrayList<>();
@@ -123,7 +127,7 @@ final class Automap {
         for (Map.Entry<Path, Compat.Target> e : all.entrySet()) {
             Compat.Target t = e.getValue();
             if (!ours(t)) continue;
-            boolean official = all.values().stream().anyMatch(o -> !ours(o) && o.platform().equalsIgnoreCase(t.platform())
+            boolean official = all.values().stream().anyMatch(o -> !ours(o) && !alias(o) && o.platform().equalsIgnoreCase(t.platform())
                 && ((o.jarSha() != null && o.jarSha().equalsIgnoreCase(t.jarSha()))
                     || (t.bitwig() != null && t.bitwig().equals(o.bitwig()) && t.bitwig().matches("\\d+\\.\\d+\\.\\d+"))));
             if (!official) continue;
@@ -131,6 +135,177 @@ final class Automap {
             catch (IOException ignored) { } // in use or read-only: Patchbay reports the conflict itself
         }
         return gone;
+    }
+
+    // ---- revision alias ---------------------------------------------------------------------------------------------
+
+    /** A pack the launcher made of another for a re-packed jar of the same build: id "&lt;original id&gt;-local". */
+    static boolean alias(Compat.Target t) {
+        return t.packId() != null && t.packId().endsWith("-local");
+    }
+
+    /**
+     * Removes aliases that no longer fit: their original pack is gone or targets another build, another pack also names
+     * their jar (Patchbay stops on two), or (jar not null) they name another jar than the installed one. Returns the ids.
+     */
+    static List<String> dropStaleAliases(Path root, Compat.JarId jar) {
+        List<String> gone = new ArrayList<>();
+        if (root == null) return gone;
+        List<Compat.Target> all = Compat.packs(root);
+        for (Compat.Target t : all) {
+            if (!alias(t)) continue;
+            String orig = t.packId().substring(0, t.packId().length() - "-local".length());
+            boolean stale = all.stream().noneMatch(o -> o.packId().equals(orig) && o.build().key().equals(t.build().key()))
+                || all.stream().anyMatch(o -> !o.packId().equals(t.packId()) && o.jarSha() != null && o.jarSha().equalsIgnoreCase(t.jarSha()))
+                || (jar != null && !jar.sha256().equalsIgnoreCase(t.jarSha()));
+            if (!stale) continue;
+            try { PatchbayLauncher.deleteTree(root.resolve("maps").resolve(t.packId())); gone.add(t.packId()); }
+            catch (IOException ignored) { } // in use or read-only: Patchbay reports the conflict itself
+        }
+        return gone;
+    }
+
+    /**
+     * Patchbay picks a pack by the jar's SHA-256 only, so a re-packed or patched bitwig.jar of a mapped build finds none.
+     * This copies the build's pack (original, see Compat.byBuild) to maps/&lt;id&gt;-local naming this jar: the target jar
+     * hash in map.json, and in builds.json the target build's entry (replaced, never added), with file_sha256 updated and
+     * only the listed files. Only when the jar has the build's classes (sameClasses), else null: automap builds a map from
+     * the jar instead. Checked as Patchbay checks a pack before it goes in; on any failure maps/ is left as it was.
+     */
+    static Path alias(Path root, Path original, Path jarPath, Compat.JarId jar) throws IOException {
+        Compat.Target t = Compat.readPack(original);
+        if (t == null || alias(t) || !sameClasses(jarPath, original, t)) return null;
+        String id = t.packId() + "-local", sha = jar.sha256().toLowerCase(Locale.ROOT);
+        Path maps = root.resolve("maps"), tmp = Files.createTempDirectory(maps, ".alias-"), dir = tmp.resolve(id);
+        try {
+            Map<String, Object> map = Mods.Json.object(Mods.Json.parse(Files.readString(original.resolve("map.json"))));
+            Map<String, Object> builds = Mods.Json.object(Mods.Json.parse(Files.readString(original.resolve("builds.json"))));
+            Map<String, Object> hashes = new LinkedHashMap<>(Mods.Json.object(map.get("file_sha256")));
+            int targets = 0;
+            for (Object o : Mods.Json.array(builds.get("builds"))) {
+                Map<String, Object> b = Mods.Json.object(o);
+                if (sha.equalsIgnoreCase(Mods.Json.text(b, "bitwig_jar_sha256"))) throw new IOException(id + ": builds.json already names this jar");
+                if (t.build().key().equals(Mods.Json.text(b, "build_key"))) { b.put("bitwig_jar_sha256", sha); targets++; }
+            }
+            if (targets != 1) throw new IOException(id + ": builds.json has " + targets + " entries for " + t.build().key());
+            Files.createDirectories(dir.resolve("remap"));
+            for (String rel : hashes.keySet()) { // only the listed files: Patchbay refuses a remap without a checksum
+                if (rel.equals("builds.json")) continue;
+                Path from = original.resolve(rel).normalize(), to = dir.resolve(rel).normalize();
+                if (!from.startsWith(original) || !to.startsWith(dir)) throw new IOException(id + ": unsafe path " + rel);
+                Files.createDirectories(to.getParent());
+                Files.copy(from, to);
+            }
+            Files.writeString(dir.resolve("builds.json"), Mods.Json.write(builds));
+            hashes.put("builds.json", Mods.sha256(dir.resolve("builds.json")).toLowerCase(Locale.ROOT));
+            map.put("id", id);
+            map.put("target_jar_sha256", sha);
+            map.put("file_sha256", hashes);
+            Files.writeString(dir.resolve("map.json"), Mods.Json.write(map));
+            String bad = invalidPack(dir);
+            if (bad != null) throw new IOException(id + ": " + bad);
+            Path dest = maps.resolve(id);
+            PatchbayLauncher.deleteTree(dest);
+            Files.move(dir, dest, StandardCopyOption.ATOMIC_MOVE);
+            return dest;
+        } catch (RuntimeException e) {
+            throw new IOException(id + ": " + e.getMessage(), e);
+        } finally {
+            PatchbayLauncher.deleteTree(tmp);
+        }
+    }
+
+    /**
+     * Whether a jar has the classes of a pack's target build, so the pack's names fit it (the same revision alone doesn't
+     * prove it: a patched jar names it too). With that build's kept jar: every class file's name, size and CRC-32 alike.
+     * Without it: every class the pack maps to (the target side of a remap's class rows) is in the jar.
+     */
+    static boolean sameClasses(Path jarPath, Path pack, Compat.Target t) throws IOException {
+        Path kept = t.jarSha() == null ? null : keptJars().get(t.jarSha().toLowerCase(Locale.ROOT));
+        Map<String, Long> mine = classes(jarPath);
+        if (kept != null) return mine.equals(classes(kept));
+        Path remap;
+        try (Stream<Path> s = Files.list(pack.resolve("remap"))) {
+            remap = s.filter(p -> p.getFileName().toString().endsWith("__" + t.build().key() + ".tsv.gz")).sorted().findFirst().orElse(null);
+        }
+        if (remap == null) return false;
+        int n = 0;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(Files.newInputStream(remap)), StandardCharsets.UTF_8))) {
+            for (String line; (line = r.readLine()) != null; ) {
+                if (!line.startsWith("C\t")) continue;
+                String[] f = line.split("\t");
+                if (f.length < 3 || !mine.containsKey(f[2])) return false;
+                n++;
+            }
+        }
+        return n > 0;
+    }
+
+    /** {class name: size &lt;&lt; 32 | CRC-32} of a jar's class files, from its directory (nothing unpacked). */
+    private static Map<String, Long> classes(Path jar) throws IOException {
+        Map<String, Long> out = new HashMap<>();
+        try (ZipFile z = new ZipFile(jar.toFile())) {
+            z.stream().filter(e -> e.getName().endsWith(".class"))
+                .forEach(e -> out.put(e.getName().substring(0, e.getName().length() - 6), e.getSize() << 32 | e.getCrc()));
+        }
+        return out;
+    }
+
+    /**
+     * Why Patchbay would refuse this pack folder (stock MapPackCatalog.select, and JavaPreparer: one build in builds.json
+     * names the target jar, and it is the target build), or null when it takes it. One refused pack stops every launch.
+     */
+    static String invalidPack(Path dir) {
+        try {
+            Path meta = dir.resolve("map.json");
+            if (!regular(meta)) return "no map.json";
+            if (Files.size(meta) > 65536) return "map.json over 64 KiB";
+            Map<String, Object> m = Mods.Json.object(Mods.Json.parse(Files.readString(meta)));
+            String format = String.valueOf(m.getOrDefault("format", "")), id = String.valueOf(m.getOrDefault("id", "")),
+                version = String.valueOf(m.getOrDefault("version", "")), build = String.valueOf(m.getOrDefault("target_build_key", "")),
+                sha = String.valueOf(m.getOrDefault("target_jar_sha256", ""));
+            boolean v2 = "bml-map-pack-v2".equals(format);
+            if (!(v2 || "bml-map-pack-v1".equals(format)) || !id.matches("[A-Za-z][A-Za-z0-9_.-]*") || !version.matches("[A-Za-z0-9][A-Za-z0-9_.-]*")
+                    || !build.matches("[A-Za-z0-9][A-Za-z0-9_.-]*") || !sha.matches("[a-fA-F0-9]{64}") || !dir.getFileName().toString().equals(id))
+                return "map.json format or identity";
+            for (String name : v2 ? List.of("builds.json") : List.of("builds.json", "compatibility-v2.json"))
+                if (!regular(dir.resolve(name))) return "no " + name;
+            Path remap = dir.resolve("remap");
+            if (!Files.isDirectory(remap, LinkOption.NOFOLLOW_LINKS)) return "no remap folder";
+            if (!(m.get("file_sha256") instanceof Map<?, ?> hashes) || hashes.size() < (v2 ? 2 : 3)) return "no file checksums";
+            for (Map.Entry<?, ?> e : hashes.entrySet()) {
+                if (!(e.getKey() instanceof String rel) || !(e.getValue() instanceof String want) || !want.matches("[a-fA-F0-9]{64}")
+                        || !rel.matches("(?:builds\\.json|compatibility-v2\\.json|remap/[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+\\.tsv\\.gz)"))
+                    return "bad checksum entry " + e.getKey();
+                Path f = dir.resolve(rel).normalize();
+                if (!f.startsWith(dir) || !regular(f)) return "missing " + rel;
+                if (!Mods.sha256(f).equalsIgnoreCase(want)) return "checksum of " + rel;
+            }
+            if (!hashes.containsKey("builds.json") || v2 == hashes.containsKey("compatibility-v2.json")) return "essential checksums";
+            try (Stream<Path> s = Files.list(remap)) {
+                for (Path f : s.toList()) {
+                    String n = f.getFileName().toString();
+                    boolean junk = n.startsWith(".") || n.equalsIgnoreCase("Thumbs.db") || n.equalsIgnoreCase("desktop.ini");
+                    if (!(junk && regular(f)) && !hashes.containsKey("remap/" + n)) return "remap/" + n + " has no checksum";
+                }
+            }
+            if (v2 && hashes.keySet().stream().noneMatch(k -> k.toString().startsWith("remap/"))) return "no remap listed";
+            int named = 0;
+            String key = null;
+            for (Object o : Mods.Json.array(Mods.Json.object(Mods.Json.parse(Files.readString(dir.resolve("builds.json")))).get("builds"))) {
+                Map<String, Object> b = Mods.Json.object(o);
+                if (sha.equalsIgnoreCase(Mods.Json.text(b, "bitwig_jar_sha256"))) { named++; key = Mods.Json.text(b, "build_key"); }
+            }
+            if (named != 1) return "builds.json names the target jar " + named + " times";
+            if (!build.equals(key)) return "builds.json names the target jar as " + key + ", not " + build;
+            return null;
+        } catch (IOException | RuntimeException e) {
+            return "unreadable: " + e.getMessage();
+        }
+    }
+
+    private static boolean regular(Path p) {
+        return Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS);
     }
 
 
@@ -233,8 +408,13 @@ final class Automap {
                 Compat.JarId jar = Compat.identify(jarPath);
                 if (jar == null) throw new IOException("not a Bitwig jar: " + a[2]);
                 long t0 = System.nanoTime();
-                Path pack = a.length > 3 ? null : PatchbayLauncher.downloadMap(root, jar, System.out::println);
-                System.out.println(pack != null ? "downloaded " + pack.getFileName() : "building");
+                dropSuperseded(root);
+                System.out.println("stale copies removed: " + dropStaleAliases(root, jar));
+                Compat.Target same = Compat.select(root, jar) == null ? Compat.byBuild(root, jar) : null;
+                Path pack = same == null ? null : alias(root, root.resolve("maps").resolve(same.packId()), jarPath, jar);
+                if (pack != null) System.out.println("copied " + same.packId());
+                else if (a.length <= 3) pack = PatchbayLauncher.downloadMap(root, jarPath, jar, System.out::println);
+                System.out.println(pack != null ? "got " + pack.getFileName() : "building");
                 if (pack == null) {
                     Built b = buildFor(root, jarPath, jar, System.out::println);
                     pack = b.pack();

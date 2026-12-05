@@ -2345,10 +2345,13 @@ public final class PatchbayLauncher {
         Path pack = null;
         String note = null;
         Automap.dropSuperseded(root);
+        Automap.dropStaleAliases(root, jar);
         Compat.Selected had = Compat.select(root, jar);
-        if (had != null && !Automap.ours(had.target())) return null; // an official map: never one of ours beside it
+        if (had != null && !Automap.ours(had.target())) return null; // an official map (or a copy of one): never one of ours beside it
+        Compat.Target same = had == null ? Compat.byBuild(root, jar) : null; // a re-packed jar of a mapped build: a copy naming it
+        if (same != null && Automap.alias(root, root.resolve("maps").resolve(same.packId()), jarPath, jar) != null) return null;
         try {
-            if (!build) pack = downloadMap(root, jar, status);
+            if (!build) pack = downloadMap(root, jarPath, jar, status);
             if (pack == null) {
                 long t0 = System.nanoTime();
                 Automap.Built b = Automap.buildFor(root, jarPath, jar, line -> status.accept(t("Building the map: ") + line));
@@ -2407,6 +2410,7 @@ public final class PatchbayLauncher {
             boolean tried = false;
             synchronized (prepLock) {
                 Automap.dropSuperseded(root);
+                Automap.dropStaleAliases(root, jar);
                 if (!launching && jarPath != null && needsMap(jar, asked ? List.of("asked") : Compat.versions(root, Platform.suffix()), Compat.select(root, jar), asked ? null : mapFailedFor)) {
                     tried = true;
                     String getting = t("Getting a map for Bitwig {v}…").replace("{v}", jar.version());
@@ -2485,7 +2489,7 @@ public final class PatchbayLauncher {
      * Downloads, checks and unpacks our automap pack for this jar's build into maps/. Null when the release has none
      * that Patchbay would pick for this jar (an early-access build with a release's version, say).
      */
-    static Path downloadMap(Path root, Compat.JarId jar, Consumer<String> status) throws IOException, InterruptedException {
+    static Path downloadMap(Path root, Path jarPath, Compat.JarId jar, Consumer<String> status) throws IOException, InterruptedException {
         String name = jar.platform() + "-" + jar.version() + "-auto1", file = name + MAP_SUFFIX;
         Path tmp = Files.createTempDirectory(root.resolve("maps"), ".download-");
         try {
@@ -2506,13 +2510,17 @@ public final class PatchbayLauncher {
             Platform.unzip(zip, unpacked);
             Path pack = Files.isRegularFile(unpacked.resolve("map.json")) ? unpacked : unpacked.resolve(name);
             Compat.Target t = Compat.readPack(pack);
-            // the pack must name this jar: its hash, or its revision on this platform (what Patchbay checks)
+            // the pack must name this jar: its hash, or its revision on this platform (then a copy names the jar)
             if (t == null || !t.platform().equalsIgnoreCase(jar.platform())
                     || !(jar.sha256().equalsIgnoreCase(t.jarSha()) || jar.revision().equalsIgnoreCase(t.build().revision()))) return null;
             Path dest = root.resolve("maps").resolve(name);
             deleteTree(dest);
             moveFolder(pack, dest);
-            return dest;
+            if (jar.sha256().equalsIgnoreCase(t.jarSha())) return dest;
+            Path copy = null;
+            try { copy = Automap.alias(root, dest, jarPath, jar); }
+            finally { if (copy == null) deleteTree(dest); } // other classes than the build's: built here instead
+            return copy;
         } finally {
             try { deleteTree(tmp); } catch (IOException ignored) { }
         }
@@ -2524,7 +2532,7 @@ public final class PatchbayLauncher {
         Path root = cur == null ? null : folderOf(cur);
         new Thread(() -> {
             Compat.JarId jar = Compat.installed();
-            if (root != null) Automap.dropSuperseded(root); // an official map imported meanwhile replaces ours
+            if (root != null) { Automap.dropSuperseded(root); Automap.dropStaleAliases(root, jar); } // an official map imported meanwhile replaces ours
             Compat.Selected chosen = jar == null || root == null ? null : Compat.select(root, jar);
             String text = jar == null || root == null ? "" : Compat.describe(jar, chosen);
             boolean want = root != null && needsMap(jar, Compat.versions(root, Platform.suffix()), chosen, mapFailedFor);
@@ -2861,7 +2869,105 @@ public final class PatchbayLauncher {
                 + (revision == null ? "" : ",\"bitwig_revision\":\"" + revision + "\"") + "}]}");
         }
 
-        /** Patchbay's map choice (MapPackCatalog in 0.36.0-dev.17-fz.2): hash, then revision, then a unique patch version, else none. */
+        static void rmTree(Path p) throws IOException {
+            if (!Files.exists(p)) return;
+            try (Stream<Path> w = Files.walk(p)) { for (Path f : w.sorted(Comparator.reverseOrder()).toList()) Files.delete(f); }
+        }
+
+        /** A jar of empty-bodied class files: {name: content}. */
+        static Path fakeJar(Path file, Map<String, String> classes, String extra) throws IOException {
+            try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(Files.newOutputStream(file))) {
+                for (Map.Entry<String, String> e : classes.entrySet()) {
+                    z.putNextEntry(new ZipEntry(e.getKey() + ".class"));
+                    z.write(e.getValue().getBytes(StandardCharsets.UTF_8));
+                }
+                if (extra != null) { z.putNextEntry(new ZipEntry(extra)); z.write(1); }
+            }
+            return file;
+        }
+
+        /** A complete v2 pack as Patchbay checks it: map.json with checksums, builds.json, one remap naming these target classes. */
+        static Path realPack(Path maps, String id, String key, String sha, List<String> classes) throws IOException {
+            Path d = Files.createDirectories(maps.resolve(id).resolve("remap")).getParent();
+            String[] k = key.split("-", 2);
+            String remap = "remap/macos-6.1.3__" + key + ".tsv.gz";
+            Files.writeString(d.resolve("builds.json"), "{\"builds\":[{\"build_key\":\"macos-6.1.3\",\"bitwig_version\":\"6.1.3\",\"platform\":\"macos\",\"bitwig_jar_sha256\":\"" + "03".repeat(32)
+                + "\"},{\"build_key\":\"" + key + "\",\"bitwig_version\":\"" + k[1] + "\",\"platform\":\"" + k[0] + "\",\"bitwig_jar_sha256\":\"" + sha + "\"}]}");
+            try (Writer w = new OutputStreamWriter(new java.util.zip.GZIPOutputStream(Files.newOutputStream(d.resolve(remap))), StandardCharsets.UTF_8)) {
+                for (String c : classes) w.write("C\tsrc" + c + "\t" + c + "\n");
+            }
+            Files.writeString(d.resolve("map.json"), "{\"format\":\"bml-map-pack-v2\",\"id\":\"" + id + "\",\"version\":\"2.0.0\",\"target_build_key\":\"" + key
+                + "\",\"target_jar_sha256\":\"" + sha + "\",\"file_sha256\":{\"builds.json\":\"" + Mods.sha256(d.resolve("builds.json")) + "\",\"" + remap + "\":\"" + Mods.sha256(d.resolve(remap)) + "\"}}");
+            return d;
+        }
+
+        /** A re-packed jar of a mapped build gets a copy of the build's pack naming it, checked as stock Patchbay checks packs. */
+        static void aliasTest() throws IOException {
+            Path root = Files.createTempDirectory("alias"), maps = root.resolve("maps");
+            String before = System.getProperty("launcher.data");
+            System.setProperty("launcher.data", root.toString()); // deleteTree stays inside the launcher's folder; kept jars in root/bitwig-jars
+            try {
+                Map<String, String> cls = new LinkedHashMap<>(Map.of("a", "1", "com/x/b", "22"));
+                Path orig = fakeJar(root.resolve("orig.jar"), cls, null), mine = fakeJar(root.resolve("mine.jar"), cls, "dummy.txt");
+                String osha = Mods.sha256(orig).toLowerCase(Locale.ROOT), msha = Mods.sha256(mine).toLowerCase(Locale.ROOT);
+                Path pack = realPack(maps, "macos-6.1.7-map1", "macos-6.1.7", osha, List.of("a", "com/x/b"));
+                check(Automap.invalidPack(pack) == null, "a complete pack is valid: " + Automap.invalidPack(pack));
+                Compat.JarId jar = new Compat.JarId("6.1.7", "7".repeat(40), "macos", msha);
+                check(Compat.select(root, jar) == null && Compat.byBuild(root, jar) != null, "a re-packed jar: no pack names it, its build has one");
+                Path a = Automap.alias(root, pack, mine, jar);
+                String bad = a == null ? "none" : Automap.invalidPack(a);
+                check(a != null && a.getFileName().toString().equals("macos-6.1.7-map1-local") && bad == null, "a copy named <id>-local, valid as Patchbay checks it: " + bad);
+                Compat.Selected s = Compat.select(root, jar);
+                check(s != null && s.target().packId().equals("macos-6.1.7-map1-local"), "then Patchbay picks the copy for this jar");
+                String builds = Files.readString(a.resolve("builds.json"));
+                check(!builds.contains(osha) && builds.contains(msha) && builds.contains("03".repeat(32)), "builds.json: the target build's jar replaced, the others kept");
+                check(Compat.select(root, new Compat.JarId("6.1.7", "7".repeat(40), "macos", osha)).target().packId().equals("macos-6.1.7-map1"), "the original still the one for its own jar");
+                try (Stream<Path> l = Files.list(maps)) { check(l.noneMatch(p -> p.getFileName().toString().startsWith(".")), "no temporary folder left in maps/"); }
+                // a pack Patchbay would refuse never goes in, and maps/ stays as it was
+                Files.writeString(pack.resolve("remap").resolve("stray.tsv.gz"), "x");
+                check(Automap.invalidPack(pack) != null, "an unlisted remap makes a pack invalid");
+                Files.delete(pack.resolve("remap").resolve("stray.tsv.gz"));
+                Path remap = pack.resolve("remap").resolve("macos-6.1.3__macos-6.1.7.tsv.gz");
+                byte[] good = Files.readAllBytes(remap);
+                Files.write(remap, new byte[] {1}, StandardOpenOption.APPEND); // copied as is: its checksum no longer fits
+                Compat.JarId other = new Compat.JarId("6.1.7", "7".repeat(40), "macos", "9e".repeat(32));
+                List<String> was;
+                try (Stream<Path> l = Files.list(maps)) { was = l.map(p -> p.getFileName().toString()).sorted().toList(); }
+                boolean refused = false;
+                try { Automap.alias(root, pack, mine, other); } catch (IOException e) { refused = true; }
+                List<String> now;
+                try (Stream<Path> l = Files.list(maps)) { now = l.map(p -> p.getFileName().toString()).sorted().toList(); }
+                check(refused && was.equals(now) && Files.readString(a.resolve("builds.json")).contains(msha), "a copy failing the checks: refused, maps/ untouched: " + now);
+                Files.write(remap, good);
+                // stale copies go: another jar installed, or the original gone; two packs never name one jar
+                check(Automap.dropStaleAliases(root, jar).isEmpty(), "the copy for the installed jar stays");
+                check(Automap.dropStaleAliases(root, other).equals(List.of("macos-6.1.7-map1-local")) && !Files.exists(a), "a copy for a jar no longer installed goes");
+                Automap.alias(root, pack, mine, jar);
+                realPack(maps, "macos-6.1.7-fix", "macos-6.1.7", msha, List.of("a"));
+                check(Automap.dropStaleAliases(root, null).equals(List.of("macos-6.1.7-map1-local")) && Compat.select(root, jar).target().packId().equals("macos-6.1.7-fix"),
+                    "a pack naming the jar arrives: the copy goes, so one pack names it");
+                rmTree(maps.resolve("macos-6.1.7-fix"));
+                Automap.alias(root, pack, mine, jar);
+                rmTree(pack);
+                check(Automap.dropStaleAliases(root, jar).equals(List.of("macos-6.1.7-map1-local")), "the original removed: its copy goes");
+                // other classes than the build's: no copy (automap builds a map from the jar instead)
+                pack = realPack(maps, "macos-6.1.7-map1", "macos-6.1.7", osha, List.of("a", "com/x/b", "gone"));
+                check(Automap.alias(root, pack, mine, jar) == null && !Files.exists(maps.resolve("macos-6.1.7-map1-local")), "a class the map names is missing from the jar: no copy");
+                pack = realPack(maps, "macos-6.1.7-map1", "macos-6.1.7", osha, List.of("a"));
+                Path kept = Files.createDirectories(root.resolve("bitwig-jars").resolve("6.1.7"));
+                Map<String, String> patched = new LinkedHashMap<>(cls);
+                patched.put("com/x/b", "23");
+                Path patchedJar = fakeJar(root.resolve("patched.jar"), patched, null);
+                Files.copy(orig, kept.resolve("bitwig.jar"));
+                check(Automap.alias(root, pack, patchedJar, jar) == null, "the build's jar kept and a class differs: no copy");
+                check(Automap.alias(root, pack, mine, jar) != null, "the build's jar kept and every class alike: a copy");
+            } finally {
+                if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
+                rmTree(root);
+            }
+        }
+
+        /** Patchbay's map choice (stock MapPackCatalog): the one pack for the jar's hash. A re-packed jar's build pack (byBuild): revision, then a unique patch version. */
         static void compatSelectTest() throws IOException {
             Path root = Files.createTempDirectory("compat-select"), maps = root.resolve("maps");
             String r1 = "1".repeat(40), r2 = "2".repeat(40), r3 = "3".repeat(40);
@@ -2873,16 +2979,23 @@ public final class PatchbayLauncher {
                 Compat.Selected s = Compat.select(root, new Compat.JarId("6.1.7", r3, "macos", "aa".repeat(32)));
                 check(s != null && s.target().packId().equals("macos-6.1.7-map1") && s.chosenBy().equals("SHA-256"), "1. the pack for the jar's exact hash");
                 s = Compat.select(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32)));
-                check(s != null && s.target().packId().equals("macos-6.1.8-auto1") && s.chosenBy().equals("revision"), "2. a re-packed jar: the pack naming its revision");
-                check(Compat.select(root, new Compat.JarId("6.1.9", r2, "macos", "ee".repeat(32))) == null, "2. a revision on another platform doesn't count");
-                s = Compat.select(root, new Compat.JarId("6.1.7", r3, "macos", "ee".repeat(32)));
-                check(s != null && s.target().packId().equals("macos-6.1.7-map1") && s.chosenBy().equals("version"), "3. no revision anywhere: the one pack for exact version 6.1.7");
-                check(Compat.select(root, new Compat.JarId("6.1", r3, "macos", "ee".repeat(32))) == null, "3. version 6.1 (early access too) alone picks nothing: fail-closed");
-                check(Compat.select(root, new Compat.JarId("6.1.8", r3, "macos", "ee".repeat(32))) == null, "3. a pack naming another revision isn't picked by version");
+                check(s == null, "2. a re-packed jar: no pack names its hash, so Patchbay picks none (as stock BML)");
+                Compat.Target b = Compat.byBuild(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32)));
+                check(b != null && b.packId().equals("macos-6.1.8-auto1"), "2. its build's pack: the one naming its revision");
+                check(Compat.byBuild(root, new Compat.JarId("6.1.9", r2, "macos", "ee".repeat(32))) == null, "2. a revision on another platform doesn't count");
+                b = Compat.byBuild(root, new Compat.JarId("6.1.7", r3, "macos", "ee".repeat(32)));
+                check(b != null && b.packId().equals("macos-6.1.7-map1"), "3. no revision anywhere: the one pack for exact version 6.1.7");
+                check(Compat.byBuild(root, new Compat.JarId("6.1", r3, "macos", "ee".repeat(32))) == null, "3. version 6.1 (early access too) alone picks nothing: fail-closed");
+                check(Compat.byBuild(root, new Compat.JarId("6.1.8", r3, "macos", "ee".repeat(32))) == null, "3. a pack naming another revision isn't picked by version");
                 fakePack(maps, "macos-6.1.7-other", "macos-6.1.7", "ff".repeat(32), null);
-                check(Compat.select(root, new Compat.JarId("6.1.7", r3, "macos", "ee".repeat(32))) == null, "3. two packs for version 6.1.7: none");
+                check(Compat.byBuild(root, new Compat.JarId("6.1.7", r3, "macos", "ee".repeat(32))) == null, "3. two official packs for version 6.1.7: none");
                 fakePack(maps, "macos-6.1.8-auto2", "macos-6.1.8", "ab".repeat(32), r1);
-                check(Compat.select(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32))) == null, "2. two packs for one revision: none");
+                check(Compat.byBuild(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32))) == null, "2. two of ours for one revision: none");
+                fakePack(maps, "macos-6.1.8-map1", "macos-6.1.8", "ac".repeat(32), null);
+                b = Compat.byBuild(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32)));
+                check(b != null && b.packId().equals("macos-6.1.8-map1"), "an official pack of the version before ours naming the revision");
+                rmTree(maps.resolve("macos-6.1.8-map1"));
+                s = Compat.select(root, new Compat.JarId("6.1.7", r3, "macos", "aa".repeat(32)));
                 Compat.JarId j610 = new Compat.JarId("6.1.10", r2, "macos", "ab".repeat(32));
                 Compat.Verdict none = Compat.check(null, "6.1.10", "macos", "6.1.7", "macos", "universal");
                 check(none.state() == Compat.State.NO_MAP && !none.reason().isEmpty(), "no map for the Bitwig yet: no verdict on the mod (not \"not compatible\"): " + none.reason());
@@ -3202,6 +3315,7 @@ public final class PatchbayLauncher {
                 "map pack names don't read as mod files in older launchers either");
             listCacheTest();
             compatSelectTest();
+            aliasTest();
             hoverTest();
             check(Platform.patchbayWindow("\"C:\\BW\\jre\\bin\\javaw.exe\" --enable-native-access=ALL-UNNAMED -Dbml.root=\"C:\\a b\" -jar \"C:\\a b\\loader\\app\\bml-control.jar\"")
                 && !Platform.patchbayWindow("C:\\BW\\jre\\bin\\java.exe -Dstdout.encoding=UTF-8 -cp C:\\T\\loader\\app\\bml-control.jar dev.bitwigre.bml.JavaPreparer"),
