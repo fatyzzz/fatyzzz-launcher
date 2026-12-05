@@ -590,6 +590,8 @@ public final class PatchbayLauncher {
     private final Theme.Fade kindCards = new Theme.Fade(kinds);
     private List<Release> releases = List.of();
     private boolean busy;
+    /** The Patchbay release list is being fetched: only the bar spins, Start and the settings stay usable. */
+    private boolean checking;
 
     /** Mods switched, installed, updated or removed in this window: Bitwig takes them up when it next starts. */
     private int pendingChanges;
@@ -606,7 +608,7 @@ public final class PatchbayLauncher {
     // ---------- preparing ahead ----------
 
     /** Held while a background preparation runs; a start takes it first, so two preparations never share the runtime. */
-    private final Object prepLock = new Object();
+    private static final Object prepLock = new Object(); // static: a window rebuilt for a new look shares it with the old one
     /** From the moment Start is pressed until BML's start script is done: no background preparation then. */
     private volatile boolean launching;
     private javax.swing.Timer prepTimer;
@@ -1016,8 +1018,9 @@ public final class PatchbayLauncher {
             for (GraphicsDevice screen : GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()) {
                 Rectangle on = screen.getDefaultConfiguration().getBounds();
                 if (on.contains(r.x + Math.min(r.width, 200) / 2, r.y + 10)) {
-                    r.width = Math.max(980, Math.min(r.width, on.width));
-                    r.height = Math.max(640, Math.min(r.height, on.height));
+                    Insets dock = Toolkit.getDefaultToolkit().getScreenInsets(screen.getDefaultConfiguration()); // the Dock, the taskbar
+                    r.width = Math.max(980, Math.min(r.width, on.width - dock.left - dock.right));
+                    r.height = Math.max(640, Math.min(r.height, on.height - dock.top - dock.bottom));
                     return r;
                 }
             }
@@ -1036,6 +1039,8 @@ public final class PatchbayLauncher {
         I18n.remember("windowState", max ? "max" : "normal");
     }
 
+    private Theme.Switch lightSwitch;
+
     /** Where the previous window was, for a window rebuilt after a language or appearance change; null on start. */
     private Rectangle keptBounds;
     private int keptState = Frame.NORMAL;
@@ -1045,12 +1050,22 @@ public final class PatchbayLauncher {
     private void rebuild() {
         PatchbayLauncher next = new PatchbayLauncher();
         int state = frame.getExtendedState();
-        frame.setExtendedState(Frame.NORMAL); // the size before maximizing, so un-maximizing still works
-        next.keptBounds = frame.getBounds();
+        // the size before maximizing, so un-maximizing still works (read, not un-zoomed: that played the animation)
+        next.keptBounds = (state & Frame.MAXIMIZED_BOTH) != 0 && normalBounds != null ? normalBounds : frame.getBounds();
         next.keptState = state & ~Frame.ICONIFIED;
         next.keptTab = shownTab;
+        carryTo(next);
+        if (prepTimer != null) prepTimer.stop(); // the new window prepares a few seconds after it shows
         frame.dispose();
         next.show();
+    }
+
+    /** What a rebuilt window keeps from the old one: the changes Bitwig hasn't taken up, and what was already fetched. */
+    void carryTo(PatchbayLauncher next) {
+        next.pendingChanges = pendingChanges;
+        next.bitwigSeen = bitwigSeen;
+        next.releases = releases;
+        next.launcherLatest = launcherLatest;
     }
 
     /** Dark or light: kept in the settings; the window is built again in the new colours, like after a language change. */
@@ -1404,7 +1419,7 @@ public final class PatchbayLauncher {
         }
         put(parts.get("patchbay"), patchbayPage());
 
-        Theme.Switch lightSwitch = new Theme.Switch(Theme.light(), t("Light appearance"), this::appearanceChosen);
+        lightSwitch = new Theme.Switch(Theme.light(), t("Light appearance"), this::appearanceChosen);
         JPanel look = new JPanel(new BorderLayout(12, 0));
         look.setOpaque(false);
         look.add(Theme.wrapped(t("Light appearance. Off: the dark look in the style of Minimal Dark."), 420, Theme.MUTED, 13f), BorderLayout.CENTER);
@@ -1654,9 +1669,11 @@ public final class PatchbayLauncher {
         frame.setMinimumSize(new Dimension(980, 640));
         if (keptBounds != null) {
             frame.setBounds(keptBounds);
+            normalBounds = keptBounds; // the listener below comes later: a window shown maximized would keep no normal size
             if (keptState != Frame.NORMAL) frame.setExtendedState(keptState);
         } else if (savedWindow() != null) {
             frame.setBounds(savedWindow());
+            normalBounds = frame.getBounds();
             if ("max".equals(I18n.setting("windowState"))) frame.setExtendedState(Frame.MAXIMIZED_BOTH);
         } else {
             frame.setSize(startSize());
@@ -1666,6 +1683,8 @@ public final class PatchbayLauncher {
             @Override public void windowClosing(java.awt.event.WindowEvent e) { saveWindow(); }
             @Override public void windowActivated(java.awt.event.WindowEvent e) { lookForBitwig(); }
         });
+        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_QUIT_HANDLER)) // Cmd+Q closes no window
+            Desktop.getDesktop().setQuitHandler((e, quit) -> { saveWindow(); quit.performQuit(); });
         frame.addComponentListener(new java.awt.event.ComponentAdapter() {
             private void note() { if (frame.getExtendedState() == Frame.NORMAL) normalBounds = frame.getBounds(); }
             @Override public void componentMoved(java.awt.event.ComponentEvent e) { note(); }
@@ -1686,10 +1705,13 @@ public final class PatchbayLauncher {
         // the first tab would take the keyboard focus and look selected; the page takes it instead
         content.setFocusable(true);
         content.requestFocusInWindow();
-        checkReleases();
+        if (releases.isEmpty()) checkReleases(); // a rebuilt window has the list already: no new questions to GitHub
+        else showReleases();
         SwingUtilities.invokeLater(this::reportFailedUpdate);
-        checkLauncher();
+        if (launcherLatest == null) checkLauncher();
+        else { launcherChecked(launcherLatest); sourcesPanel.loadOnline(); }
         modsPanel.reload();
+        showPending();
     }
 
     private void addToDockClicked() {
@@ -1748,6 +1770,8 @@ public final class PatchbayLauncher {
         String sel = (String) versionBox.getSelectedItem();
         startButton.setEnabled(!busy && cur != null);
         mapButton.setEnabled(!busy && cur != null);
+        startMore.setEnabled(!busy && cur != null);
+        if (lightSwitch != null) lightSwitch.setEnabled(!busy); // a refused switch would slide over and disagree with the colours
         installButton.setEnabled(!busy && sel != null && !sel.equals(cur));
         restoreButton.setVisible(cur != null && !missingBundled(folderOf(cur)).isEmpty());
         restoreButton.setEnabled(!busy);
@@ -1793,15 +1817,21 @@ public final class PatchbayLauncher {
     private void setBusy(boolean b, String status) {
         busy = b;
         statusLabel.setText(status == null || status.isEmpty() ? " " : status);
-        bar.setIndeterminate(false);
-        bar.setVisible(b);
+        bar.setIndeterminate(!b && checking);
+        bar.setVisible(b || checking);
         if (!b) bar.setValue(0);
         refreshButtons();
     }
 
+    /** The release check is over; its words go in the status line unless other work holds it. */
+    private void checkDone(String status) {
+        checking = false;
+        if (!busy) setBusy(false, status);
+    }
+
     private void checkReleases() {
-        setBusy(true, t("Checking for updates…"));
-        bar.setIndeterminate(true);
+        checking = true;
+        if (!busy) setBusy(false, t("Checking for updates…"));
         new Thread(() -> {
             try {
                 List<Release> list = fetchReleases();
@@ -1811,7 +1841,7 @@ public final class PatchbayLauncher {
                     latestLabel.setText(t("Couldn't check for updates."));
                     versionBox.removeAllItems();
                     for (String v : installedVersions()) versionBox.addItem(v);
-                    setBusy(false, ex.getMessage());
+                    checkDone(ex.getMessage());
                 });
             }
         }, "releases").start();
@@ -1819,16 +1849,22 @@ public final class PatchbayLauncher {
 
     private void releasesLoaded(List<Release> list) {
         releases = list;
-        refreshLocal();
-        versionBox.removeAllItems();
-        for (Release r : list) versionBox.addItem(r.version());
+        showReleases();
         String newest = list.get(0).version(), cur = currentVersion();
-        versionBox.setSelectedItem(newest);
         if (showUpdate() && cur != null)
             notifyUser(t("A new Patchbay version is available: ") + newest);
-        setBusy(false, "");
+        checkDone("");
         String ours = bmlToOffer(list, cur, I18n.setting("bmlDeclined"));
         if (ours != null && DEMO == null) SwingUtilities.invokeLater(() -> askOurBml(ours));
+    }
+
+    /** The fetched releases in the picker, the newest chosen. */
+    private void showReleases() {
+        refreshLocal();
+        versionBox.removeAllItems();
+        for (Release r : releases) versionBox.addItem(r.version());
+        versionBox.setSelectedItem(releases.get(0).version());
+        refreshButtons();
     }
 
     /** Our Patchbay builds carry -fz.N in their version, as 0.36.0-dev.17-fz.1. */
@@ -2434,7 +2470,7 @@ public final class PatchbayLauncher {
     /** Checks every switched-on mod against the installed Bitwig with BML's own preparation, without starting it. */
     private void checkMods() {
         String cur = currentVersion();
-        if (cur == null) return;
+        if (cur == null || busy) return;
         Path root = folderOf(cur);
         setBusy(true, t("Checking the mods with your Bitwig…"));
         new Thread(() -> {
@@ -2458,7 +2494,7 @@ public final class PatchbayLauncher {
      */
     private void bisect() {
         String cur = currentVersion();
-        if (cur == null) return;
+        if (cur == null || busy) return;
         Path root = folderOf(cur);
         List<String> on = switchedOnMods(root);
         // the suspects: mods no other switched-on mod needs (frameworks come in with the mods that need them)
@@ -2512,7 +2548,7 @@ public final class PatchbayLauncher {
 
     /** Patchbay's own window, for those who want it. */
     private void openPatchbay() {
-        if (patchbayRunning()) return;
+        if (busy || patchbayRunning()) return;
         try {
             startPatchbay();
             setBusy(true, t("Starting Patchbay…"));
@@ -2695,6 +2731,24 @@ public final class PatchbayLauncher {
             check("<table cellpadding='2'><tr><td><b>A</b></td><td><b>B</b></td></tr><tr><td>1</td><td>2</td></tr></table>".equals(SelfUpdate.whatsNewHtml("| A | B |\n|---|---|\n| 1 | 2 |")), "a Markdown table in release notes becomes a table");
             check("polarity/bitwig-mods".equals(Sources.normalizeRepo("github.com/polarity/bitwig-mods/")), "a link without https:// too");
             check(Themes.failedNote(List.of()).isEmpty() && Themes.failedNote(List.of("a/b: x")).contains("a/b: x"), "a theme source that can't be read is named");
+        }
+
+        /** A window rebuilt for a new look keeps the pending changes and what was fetched; the release check never holds Start. */
+        static void windowStateTest() {
+            PatchbayLauncher a = new PatchbayLauncher(), b = new PatchbayLauncher();
+            a.pendingChanges = 3;
+            a.bitwigSeen = true;
+            a.releases = List.of(new Release("v1.0", "1.0", "https://x/a.zip", null));
+            a.carryTo(b);
+            check(b.pendingChanges == 3 && b.bitwigSeen && b.releases == a.releases, "a rebuilt window keeps the pending changes and the release list");
+            a.checking = true;
+            a.setBusy(false, "");
+            check(!a.busy && a.bar.isVisible() && a.bar.isIndeterminate(), "the release check spins the bar without making the launcher busy");
+            a.setBusy(true, "x");
+            a.checkDone("");
+            check(a.busy && a.bar.isVisible() && !a.checking, "the end of the release check leaves other work busy");
+            a.frame.dispose();
+            b.frame.dispose();
         }
 
         /** Menu lines, drop-down lists and rows drop their hover when the pointer leaves or the rows move under it. */
@@ -2880,6 +2934,7 @@ public final class PatchbayLauncher {
             listCacheTest();
             compatSelectTest();
             hoverTest();
+            if (!GraphicsEnvironment.isHeadless()) SwingUtilities.invokeAndWait(SelfTest::windowStateTest);
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);

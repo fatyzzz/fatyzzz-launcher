@@ -463,13 +463,16 @@ public final class Theme {
             b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         }
 
+        /** The width a red count adds to its key: the pill and a margin, wider for two digits. */
+        static int badgeRoom(JComponent c, int n) { return Math.max(18, c.getFontMetrics(bold(11f)).stringWidth(String.valueOf(n)) + 10) + 8; }
+
         @Override public Dimension getPreferredSize(JComponent c) {
             Dimension d = super.getPreferredSize(c);
             String k = kind((AbstractButton) c);
             int h = k.equals("nav") ? 30 : 32;
             if (Boolean.TRUE.equals(c.getClientProperty("small"))) h = 28;
             if (Boolean.TRUE.equals(c.getClientProperty("compact"))) h = 24; // the keys in the window's title bar, level with the system's buttons
-            int w = d.width + (c.getClientProperty("badge") instanceof Integer n && n > 0 && !Boolean.TRUE.equals(c.getClientProperty("iconOnly")) ? 26 : 0);
+            int w = d.width + (c.getClientProperty("badge") instanceof Integer n && n > 0 && !Boolean.TRUE.equals(c.getClientProperty("iconOnly")) ? badgeRoom(c, n) : 0);
             if (rack() && !k.equals("plain")) {
                 AbstractButton b = (AbstractButton) c;
                 String text = b.getText() == null ? "" : b.getText();
@@ -595,7 +598,7 @@ public final class Theme {
                 g2.setFont(engraved(b.getFont()));
                 FontMetrics fm = g2.getFontMetrics();
                 String up = text.toUpperCase(Locale.ROOT);
-                int shift = b.getClientProperty("badge") instanceof Integer n && n > 0 ? -13 : k.equals("start") ? 9 : 0;
+                int shift = b.getClientProperty("badge") instanceof Integer n && n > 0 ? -badgeRoom(b, n) / 2 : k.equals("start") ? 9 : 0;
                 int x = r.x + (r.width - fm.stringWidth(up)) / 2 + shift;
                 if (b.getIcon() != null) x = iconStart(b, fm.stringWidth(up)) + b.getIcon().getIconWidth() + b.getIconTextGap();
                 int y = (b.getHeight() - 2 + fm.getAscent() - fm.getDescent()) / 2;
@@ -615,7 +618,7 @@ public final class Theme {
             g2.setColor(fg);
             if (k.equals("nav") && on) g2.setFont(bold(13f));
             FontMetrics fm = g2.getFontMetrics();
-            int shift = b.getClientProperty("badge") instanceof Integer n && n > 0 ? -13 : 0;
+            int shift = b.getClientProperty("badge") instanceof Integer n && n > 0 ? -badgeRoom(b, n) / 2 : 0;
             BasicGraphicsUtils.drawStringUnderlineCharAt(b, g2, text, -1, r.x + shift, r.y + fm.getAscent());
         }
 
