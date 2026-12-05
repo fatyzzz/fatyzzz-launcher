@@ -3066,6 +3066,8 @@ public final class PatchbayLauncher {
             Path root = Files.createTempDirectory("alias"), maps = root.resolve("maps");
             String before = System.getProperty("launcher.data");
             System.setProperty("launcher.data", root.toString()); // deleteTree stays inside the launcher's folder; kept jars in root/bitwig-jars
+            String cp = System.getProperty("java.class.path");
+            System.setProperty("java.class.path", root.resolve("launcher.jar").toString()); // no shipped automap beside it (the app has one): plain copies unless a test names a stand-in
             try {
                 Map<String, String> cls = new LinkedHashMap<>(Map.of("a", "1", "com/x/b", "22"));
                 Path orig = fakeJar(root.resolve("orig.jar"), cls, null), mine = fakeJar(root.resolve("mine.jar"), cls, "dummy.txt");
@@ -3140,6 +3142,7 @@ public final class PatchbayLauncher {
                 check(fetchMap(root, mine, jar, true, line -> { }) == null && !Files.exists(old) && Compat.select(root, jar).target().packId().equals("macos-6.1.7-map1-local"),
                     "the copy in place: the map built before for the jar goes, Patchbay picks the copy");
             } finally {
+                System.setProperty("java.class.path", cp);
                 if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
                 rmTree(root);
             }
