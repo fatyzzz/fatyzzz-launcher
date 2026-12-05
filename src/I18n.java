@@ -403,7 +403,12 @@ final class I18n {
         add("Built for exactly your Bitwig.", "Genau für dein Bitwig gebaut.", "Compilé exactement pour votre Bitwig.");
         add("Install anyway", "Trotzdem installieren", "Installer quand même");
         add("This mod won't run on your Bitwig, and Patchbay will show it as not available. Install it anyway?", "Dieser Mod läuft auf deinem Bitwig nicht, und Patchbay zeigt ihn als nicht verfügbar. Trotzdem installieren?", "Ce mod ne fonctionnera pas sur votre Bitwig, et Patchbay l'affichera comme indisponible. L'installer quand même ?");
-        add("This Patchbay has no map for Bitwig {mine}, so it can't load any mod. Update Patchbay or Bitwig.", "Dieses Patchbay hat keine Map für Bitwig {mine} und kann daher keinen Mod laden. Aktualisiere Patchbay oder Bitwig.", "Ce Patchbay n'a pas de map pour Bitwig {mine} et ne peut donc charger aucun mod. Mettez à jour Patchbay ou Bitwig.");
+        add("No map for Bitwig {mine} yet.", "Noch keine Map für Bitwig {mine}.", "Pas encore de map pour Bitwig {mine}.");
+        add("No map for Bitwig {mine} yet: getting one…", "Noch keine Map für Bitwig {mine}: wird besorgt…", "Pas encore de map pour Bitwig {mine} : obtention en cours…");
+        add("No map for your Bitwig yet", "Noch keine Map für dein Bitwig", "Pas encore de map pour votre Bitwig");
+        add("Getting one failed:", "Das Besorgen ist fehlgeschlagen:", "L'obtention a échoué :");
+        add("Getting a map for Bitwig {v}…", "Map für Bitwig {v} wird besorgt…", "Obtention d'une map pour Bitwig {v}…");
+        add("Couldn't get a map for your Bitwig:", "Konnte keine Map für dein Bitwig besorgen:", "Impossible d'obtenir une map pour votre Bitwig :");
         add("The mod is built for Bitwig {built}. Patchbay's map for your Bitwig ({mine}) doesn't know that build, so it can't run.", "Der Mod ist für Bitwig {built} gebaut. Die Patchbay-Map für dein Bitwig ({mine}) kennt diesen Build nicht, daher kann er nicht laufen.", "Le mod est compilé pour Bitwig {built}. La map Patchbay de votre Bitwig ({mine}) ne connaît pas cette version, il ne peut donc pas fonctionner.");
         add("Built for Bitwig {built}. Patchbay translates it to your Bitwig {mine}.", "Gebaut für Bitwig {built}. Patchbay übersetzt ihn für dein Bitwig {mine}.", "Compilé pour Bitwig {built}. Patchbay le traduit pour votre Bitwig {mine}.");
         add("The mod is built for Bitwig {built}, and Patchbay's map for your Bitwig ({mine}) has no translation from that build.", "Der Mod ist für Bitwig {built} gebaut, und die Patchbay-Map für dein Bitwig ({mine}) hat keine Übersetzung von diesem Build.", "Le mod est compilé pour Bitwig {built}, et la map Patchbay de votre Bitwig ({mine}) n'a pas de traduction depuis cette version.");

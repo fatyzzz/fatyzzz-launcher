@@ -720,6 +720,10 @@ final class Mods {
         private String detectedBitwig;
         private boolean detecting = true, filling;
         private Compat.Target target;
+        /** The launcher is getting a map for the installed Bitwig; mapProblem: why the last try failed; getMap: try again (set by the launcher). */
+        private boolean mapGetting, noMapSaid;
+        private String mapProblem;
+        Runnable getMap;
         private final javax.swing.Timer refilterSoon = new javax.swing.Timer(250, e -> refilter());
         private final AbstractTableModel model = new AbstractTableModel() {
             @Override public int getRowCount() { return rows.size(); }
@@ -1347,6 +1351,22 @@ final class Mods {
             if (pick == 0) switchMods(pulled, false);
         }
 
+        /** The launcher started or ended getting a map for the installed Bitwig (problem: why it failed, else null). */
+        void mapState(boolean getting, String problem) {
+            mapGetting = getting;
+            mapProblem = problem;
+            rebuild();
+        }
+
+        /** No map for the Bitwig in hand yet, in words: being got, failed (and why), or just missing. */
+        private String noMapText(Compat.Verdict v) {
+            String mine = bitwig() + " · " + Compat.platformName(Platform.suffix());
+            if (detectedBitwig == null) return v.reason(); // a Bitwig chosen by hand: the launcher gets maps only for the installed one
+            if (mapGetting) return PatchbayLauncher.t("No map for Bitwig {mine} yet: getting one…").replace("{mine}", mine);
+            if (mapProblem != null) return v.reason() + " " + PatchbayLauncher.t("Getting one failed:") + " " + mapProblem;
+            return v.reason();
+        }
+
         private boolean unavailable(Row row) {
             return verdict(row).state() == Compat.State.UNAVAILABLE;
         }
@@ -1517,7 +1537,21 @@ final class Mods {
                 }
                 col.add(Box.createVerticalStrut(10));
             }
-            if (v.state() != Compat.State.UNKNOWN) {
+            if (v.state() == Compat.State.NO_MAP) {
+                // not the mod's fault: a neutral box, with a way to get the map when the launcher isn't already at it
+                JPanel box = new Theme.Card(new BorderLayout(0, 6), Theme.WELL);
+                box.setBorder(new EmptyBorder(10, 12, 10, 12));
+                box.add(Theme.label(PatchbayLauncher.t("No map for your Bitwig yet"), Theme.bold(13f), Theme.TEXT), BorderLayout.NORTH);
+                box.add(Theme.wrapped(noMapText(v), 166, Theme.SOFT, 13f), BorderLayout.CENTER);
+                if (!mapGetting && detectedBitwig != null && getMap != null) {
+                    JPanel keyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+                    keyRow.setOpaque(false);
+                    keyRow.add(small(PatchbayLauncher.t("Get a map"), "secondary", getMap));
+                    box.add(keyRow, BorderLayout.SOUTH);
+                }
+                col.add(line(box));
+                col.add(Box.createVerticalStrut(12));
+            } else if (v.state() != Compat.State.UNKNOWN) {
                 boolean ok = v.state() != Compat.State.UNAVAILABLE;
                 JPanel box = new Theme.Card(new BorderLayout(0, 6), Theme.WELL);
                 box.setBorder(ok ? new EmptyBorder(10, 12, 10, 12)
@@ -1810,8 +1844,10 @@ final class Mods {
 
             int updates = (int) all.stream().filter(this::hasUpdate).count();
             bitwigShown.accept(bitwig() == null ? "" : "Bitwig " + bitwig() + " · " + Compat.platformName(Platform.suffix()));
-            if (!busy && bitwig() != null && target == null && !catalog.isEmpty())
-                status.setText(Compat.check(null, bitwig(), Platform.suffix(), null, null, null).reason());
+            boolean noMap = !busy && bitwig() != null && target == null && !catalog.isEmpty();
+            if (noMap) status.setText(noMapText(Compat.check(null, bitwig(), Platform.suffix(), null, null, null)));
+            else if (noMapSaid && !busy) status.setText(" "); // the map came: the words about it go
+            noMapSaid = noMap;
 
             String select = System.getProperty("launcher.select"); // offline test: show this mod's details
             if (select != null) keep = Set.of(select);
@@ -1898,7 +1934,7 @@ final class Mods {
             String version = r.available() != null ? r.available().version() : r.installed();
             if (version != null && !version.isBlank()) made.add("v" + version);
             Compat.Verdict v = verdict(r);
-            if (v.state() != Compat.State.UNKNOWN && bitwig() != null)
+            if (v.state() != Compat.State.UNKNOWN && v.state() != Compat.State.NO_MAP && bitwig() != null)
                 made.add(PatchbayLauncher.t(v.state() == Compat.State.UNAVAILABLE ? "not for your Bitwig {v}" : "works on your Bitwig {v}").replace("{v}", bitwig()));
             return new Store.Card(withoutCategory(nameOf(r)), part, Categories.colour(part), c == null ? null : c.icon(), authorOrOwner(r), about,
                 r.available() == null ? -1 : r.available().downloads(), storeState(r), null, null, r.available() == null ? null : r.available().notes(),

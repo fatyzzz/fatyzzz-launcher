@@ -735,6 +735,7 @@ public final class PatchbayLauncher {
         }
         kindCards.setOpaque(false);
         kindCards.add(modsPanel, "mods");
+        modsPanel.getMap = () -> autoMap(true);
         kindCards.add(devicesPanel, "devices");
         kindCards.add(themesPanel, "themes");
         JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -1392,7 +1393,7 @@ public final class PatchbayLauncher {
         mapButton.setVisible(false);
         mapButton.addActionListener(e -> {
             String cur = currentVersion();
-            if (cur != null && !busy) getMap(folderOf(cur), true, null);
+            if (cur != null && !busy && !mapping) getMap(folderOf(cur), true, null);
         });
         JPanel mapRow = Theme.row(10, Theme.label(t("Map"), Theme.text(13f), Theme.MUTED), mapLabel, mapButton);
         mapRow.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1692,7 +1693,7 @@ public final class PatchbayLauncher {
         }
         frame.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override public void windowClosing(java.awt.event.WindowEvent e) { saveWindow(); }
-            @Override public void windowActivated(java.awt.event.WindowEvent e) { lookForBitwig(); }
+            @Override public void windowActivated(java.awt.event.WindowEvent e) { lookForBitwig(); if (!busy) showMap(); } // showMap: a Bitwig updated meanwhile may need a map
         });
         if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_QUIT_HANDLER)) // Cmd+Q closes no window
             Desktop.getDesktop().setQuitHandler((e, quit) -> { saveWindow(); quit.performQuit(); });
@@ -1779,9 +1780,9 @@ public final class PatchbayLauncher {
     private void refreshButtons() {
         String cur = currentVersion();
         String sel = (String) versionBox.getSelectedItem();
-        startButton.setEnabled(!busy && cur != null);
-        mapButton.setEnabled(!busy && cur != null);
-        startMore.setEnabled(!busy && cur != null);
+        startButton.setEnabled(!busy && !mapping && cur != null); // Start needs the map being got
+        mapButton.setEnabled(!busy && !mapping && cur != null);
+        startMore.setEnabled(!busy && !mapping && cur != null);
         if (lightSwitch != null) lightSwitch.setEnabled(!busy); // a refused switch would slide over and disagree with the colours
         installButton.setEnabled(!busy && sel != null && !sel.equals(cur));
         restoreButton.setVisible(cur != null && !missingBundled(folderOf(cur)).isEmpty());
@@ -1828,8 +1829,8 @@ public final class PatchbayLauncher {
     private void setBusy(boolean b, String status) {
         busy = b;
         statusLabel.setText(status == null || status.isEmpty() ? " " : status);
-        bar.setIndeterminate(!b && checking);
-        bar.setVisible(b || checking);
+        bar.setIndeterminate(!b && (checking || mapping));
+        bar.setVisible(b || checking || mapping);
         if (!b) bar.setValue(0);
         refreshButtons();
     }
@@ -2297,22 +2298,10 @@ public final class PatchbayLauncher {
         bar.setIndeterminate(true);
         new Thread(() -> {
             String problem = null, note = null;
-            Path pack = null;
             try {
-                if (!build) pack = downloadMap(root, jar, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(line)));
-                if (pack == null) {
-                    long t0 = System.nanoTime();
-                    Automap.Built b = Automap.buildFor(root, jarPath, jar, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(t("Building the map: ") + line)));
-                    pack = b.pack();
-                    note = t("The map was built in {n} s.").replace("{n}", String.valueOf((System.nanoTime() - t0) / 1_000_000_000));
-                    if (!b.keptJar()) note += " " + t("It was built without the code of Bitwig {v} (the launcher keeps a version's bitwig.jar only once you have run it), so fewer mods may work.").replace("{v}", b.source());
-                }
-                Compat.Selected chosen = Compat.select(root, jar);
-                if (chosen == null || !chosen.target().packId().equals(pack.getFileName().toString()))
-                    throw new IOException(t("Patchbay wouldn't pick the new map for your Bitwig."));
+                note = fetchMap(root, jarPath, jar, build, line -> SwingUtilities.invokeLater(() -> statusLabel.setText(line)));
             } catch (Exception e) { // any failure must give the window back
                 problem = String.valueOf(e.getMessage());
-                if (pack != null) try { deleteTree(pack); } catch (IOException ignored) { }
             }
             if (problem == null) {
                 // the map stays whatever this says: a prepare failure here may be a mod's, not the map's
@@ -2335,6 +2324,86 @@ public final class PatchbayLauncher {
                 if (then != null) then.run();
             });
         }, "map-get").start();
+    }
+
+    /**
+     * Puts a map for this jar in Patchbay's maps folder: ours from the maps release (unless build), else one built here.
+     * Returns a note on a built map (null when downloaded); throws, leaving no map behind, when Patchbay wouldn't pick it.
+     */
+    static String fetchMap(Path root, Path jarPath, Compat.JarId jar, boolean build, Consumer<String> status) throws IOException, InterruptedException {
+        Path pack = null;
+        String note = null;
+        try {
+            if (!build) pack = downloadMap(root, jar, status);
+            if (pack == null) {
+                long t0 = System.nanoTime();
+                Automap.Built b = Automap.buildFor(root, jarPath, jar, line -> status.accept(t("Building the map: ") + line));
+                pack = b.pack();
+                note = t("The map was built in {n} s.").replace("{n}", String.valueOf((System.nanoTime() - t0) / 1_000_000_000));
+                if (!b.keptJar()) note += " " + t("It was built without the code of Bitwig {v} (the launcher keeps a version's bitwig.jar only once you have run it), so fewer mods may work.").replace("{v}", b.source());
+            }
+            Compat.Selected chosen = Compat.select(root, jar);
+            if (chosen == null || !chosen.target().packId().equals(pack.getFileName().toString()))
+                throw new IOException(t("Patchbay wouldn't pick the new map for your Bitwig."));
+            return note;
+        } catch (IOException | InterruptedException | RuntimeException e) {
+            if (pack != null) try { deleteTree(pack); } catch (IOException ignored) { }
+            throw e;
+        }
+    }
+
+    /** Getting a map in the background (see autoMap); mapFailedFor: the jar it last failed for, not tried again by itself. */
+    private volatile boolean mapping;
+    private static String mapFailedFor;
+
+    /** A map is worth getting by itself: a readable jar, a Patchbay that uses maps, none of them picked for the jar, not failed for it already. */
+    static boolean needsMap(Compat.JarId jar, List<String> covered, Compat.Selected chosen, String failedFor) {
+        return jar != null && !covered.isEmpty() && chosen == null && !jar.sha256().equals(failedFor);
+    }
+
+    /**
+     * Patchbay has no map for the installed Bitwig: gets one quietly in the background (the thin bar and the status line),
+     * then rebuilds the mod list so the mods show their real standing. Not while the launcher is busy, starting Bitwig
+     * or preparing (it holds prepLock); a failure shows in the mod details with a key to try again.
+     */
+    private void autoMap(boolean asked) {
+        String cur = currentVersion();
+        if (cur == null || busy || mapping || launching || DEMO != null) return;
+        Path root = folderOf(cur);
+        mapping = true;
+        new Thread(() -> {
+            Path jarPath = Platform.bitwigJar();
+            Compat.JarId jar = Compat.installed();
+            String problem = null;
+            boolean tried = false;
+            synchronized (prepLock) {
+                if (!launching && jarPath != null && needsMap(jar, Compat.versions(root, Platform.suffix()), Compat.select(root, jar), asked ? null : mapFailedFor)) {
+                    tried = true;
+                    String getting = t("Getting a map for Bitwig {v}…").replace("{v}", jar.version());
+                    SwingUtilities.invokeLater(() -> { modsPanel.mapState(true, null); refreshButtons(); quiet(getting); });
+                    try {
+                        fetchMap(root, jarPath, jar, false, line -> SwingUtilities.invokeLater(() -> quiet(line)));
+                    } catch (Exception e) {
+                        problem = String.valueOf(e.getMessage());
+                        mapFailedFor = jar.sha256();
+                    }
+                }
+            }
+            String failed = problem;
+            boolean done = tried;
+            SwingUtilities.invokeLater(() -> {
+                mapping = false;
+                if (!done) { refreshButtons(); return; }
+                if (!busy) setBusy(false, failed == null ? "" : t("Couldn't get a map for your Bitwig:") + " " + failed);
+                modsPanel.mapState(false, failed);
+                if (failed == null) { mapFailedFor = null; showMap(); prepareSoon(); }
+            });
+        }, "map-auto").start();
+    }
+
+    /** Background words in the status line, unless other work holds it. */
+    private void quiet(String line) {
+        if (!busy) setBusy(false, line);
     }
 
     /**
@@ -2380,12 +2449,15 @@ public final class PatchbayLauncher {
         Path root = cur == null ? null : folderOf(cur);
         new Thread(() -> {
             Compat.JarId jar = Compat.installed();
-            String text = jar == null || root == null ? "" : Compat.describe(jar, Compat.select(root, jar));
+            Compat.Selected chosen = jar == null || root == null ? null : Compat.select(root, jar);
+            String text = jar == null || root == null ? "" : Compat.describe(jar, chosen);
+            boolean want = root != null && needsMap(jar, Compat.versions(root, Platform.suffix()), chosen, mapFailedFor);
             SwingUtilities.invokeLater(() -> {
                 mapLabel.setText(text.isEmpty() ? " " : text);
                 mapButton.setVisible(jar != null && root != null);
                 mapNote = text;
                 showPending();
+                if (want) autoMap(false);
             });
         }, "map-look").start();
     }
@@ -2689,6 +2761,13 @@ public final class PatchbayLauncher {
                 check(Compat.select(root, new Compat.JarId("6.1.7", r3, "macos", "ee".repeat(32))) == null, "3. two packs for version 6.1.7: none");
                 fakePack(maps, "macos-6.1.8-auto2", "macos-6.1.8", "ab".repeat(32), r1);
                 check(Compat.select(root, new Compat.JarId("6.1.8", r1, "macos", "ee".repeat(32))) == null, "2. two packs for one revision: none");
+                Compat.JarId j610 = new Compat.JarId("6.1.10", r2, "macos", "ab".repeat(32));
+                check(needsMap(j610, List.of("6.1.7"), null, null), "no map picked for the jar: the launcher gets one by itself");
+                check(!needsMap(j610, List.of("6.1.7"), s, null), "a map picked: nothing to get");
+                check(!needsMap(j610, List.of(), null, null), "a Patchbay without maps: nothing to get");
+                check(!needsMap(null, List.of("6.1.7"), null, null), "no readable jar: nothing to get");
+                check(!needsMap(j610, List.of("6.1.7"), null, "ab".repeat(32)) && needsMap(j610, List.of("6.1.7"), null, "cd".repeat(32)),
+                    "failed for this jar: not tried again by itself (a new jar is)");
                 check(new Compat.JarId("6.1.8", r1, "linux", "").key().equals("linux-6.1.8") && new Compat.JarId("6.1", r1, "macos", "").key().equals("macos-6.1-11111111"),
                     "a generated map is named after the jar: the revision joins a version without a patch number");
                 // a map is built from the newest pack at or below the jar's version, an official one before ours
@@ -2985,7 +3064,7 @@ public final class PatchbayLauncher {
             check(Compat.check(t614, "6.1.4", sys, "6.1.4", sys, t614 == null ? null : t614.build().arch()).state() == Compat.State.NATIVE, "mod built on this Bitwig: native");
             check(Compat.check(t614, "6.1.4", sys, "5.3.13", "windows", "x64").state() == Compat.State.UNAVAILABLE, "mod built on a Bitwig the map doesn't know: not available");
             check(Compat.target(installed, "6.1.5", sys) == null
-                && Compat.check(null, "6.1.5", sys, "6.1.3", "windows", "x64").state() == Compat.State.UNAVAILABLE, "no map for Bitwig 6.1.5: nothing loads");
+                && Compat.check(null, "6.1.5", sys, "6.1.3", "windows", "x64").state() == Compat.State.NO_MAP, "no map for Bitwig 6.1.5 yet: no verdict on the mod, not \"not compatible\"");
             check(Compat.check(t614, null, sys, "6.1.3", "windows", "x64").state() == Compat.State.UNKNOWN, "Bitwig unknown: no verdict");
             check("6.1".equals(Compat.norm("6.1.0")) && "6.1.4".equals(Compat.norm("6.1.4")), "6.1.0 counts as 6.1");
             check(Files.isRegularFile(ui) && (Platform.WINDOWS || Files.isExecutable(ui)), Platform.startScript() + " in place" + (Platform.WINDOWS ? "" : " and runnable"));

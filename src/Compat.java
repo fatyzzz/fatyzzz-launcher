@@ -14,7 +14,8 @@ import java.util.*;
 final class Compat {
     private Compat() { }
 
-    enum State { NATIVE, TRANSLATED, UNAVAILABLE, UNKNOWN }
+    /** NO_MAP: Patchbay has no map for this Bitwig yet; the launcher gets one, so it says nothing about the mod. */
+    enum State { NATIVE, TRANSLATED, UNAVAILABLE, UNKNOWN, NO_MAP }
 
     /** One Bitwig build a pack knows: build key, Bitwig version, platform, architecture, the revision its jar names (or null). */
     record Build(String key, String version, String platform, String arch, String revision) {
@@ -178,11 +179,11 @@ final class Compat {
 
     /**
      * Where a mod built against (version, platform, arch) stands on target. target null with a known
-     * Bitwig means Patchbay has no map for it: then no mod can load.
+     * Bitwig means Patchbay has no map for it yet: NO_MAP, not a verdict on the mod (the launcher gets a map).
      */
     static Verdict check(Target target, String bitwig, String platform, String builtVersion, String builtPlatform, String builtArch) {
         if (bitwig == null) return new Verdict(State.UNKNOWN, "");
-        if (target == null) return new Verdict(State.UNAVAILABLE, fill(PatchbayLauncher.t("This Patchbay has no map for Bitwig {mine}, so it can't load any mod. Update Patchbay or Bitwig."), "", bitwig + " · " + platformName(platform)));
+        if (target == null) return new Verdict(State.NO_MAP, fill(PatchbayLauncher.t("No map for Bitwig {mine} yet."), "", bitwig + " · " + platformName(platform)));
         if (builtVersion == null || builtPlatform == null) return new Verdict(State.UNKNOWN, "");
         Build source = null;
         for (Build b : target.builds()) {
