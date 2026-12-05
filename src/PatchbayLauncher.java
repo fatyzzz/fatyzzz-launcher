@@ -2364,6 +2364,18 @@ public final class PatchbayLauncher {
         }
     }
 
+    /** Renames a folder just written, trying again for a second: on Windows a virus scanner may hold a new file for a moment. */
+    static void moveFolder(Path from, Path to) throws IOException {
+        for (int i = 0; ; i++) {
+            try { Files.move(from, to); return; }
+            catch (java.nio.file.FileAlreadyExistsException | java.nio.file.NoSuchFileException e) { throw e; }
+            catch (IOException e) {
+                if (i >= 5) throw e;
+                try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw e; }
+            }
+        }
+    }
+
     /** Getting a map in the background (see autoMap); mapFailedFor: the jar it last failed for, not tried again by itself. */
     private volatile boolean mapping, mapCheck;
     /** A thin running line under the top bar while a map is got or checked, seen from every page (the Settings bar is on one). */
@@ -2496,7 +2508,7 @@ public final class PatchbayLauncher {
                     || !(jar.sha256().equalsIgnoreCase(t.jarSha()) || jar.revision().equalsIgnoreCase(t.build().revision()))) return null;
             Path dest = root.resolve("maps").resolve(name);
             deleteTree(dest);
-            Files.move(pack, dest);
+            moveFolder(pack, dest);
             return dest;
         } finally {
             try { deleteTree(tmp); } catch (IOException ignored) { }
@@ -2846,6 +2858,10 @@ public final class PatchbayLauncher {
                 Path winSrc = Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "windows", "ee".repeat(32)), Set.of());
                 check(winSrc != null && winSrc.getFileName().toString().equals("windows-6.1.9-auto1"), "a Windows map is built from a Windows pack: " + winSrc);
                 check(Automap.sourcePack(root, new Compat.JarId("6.1.10", r3, "linux", "ee".repeat(32)), Set.of()) == null, "no Linux pack: nothing to build a Linux map from");
+                Path from = Files.createDirectories(root.resolve("moving").resolve("a")), to = root.resolve("moving").resolve("b");
+                Files.writeString(from.resolve("f"), "x");
+                moveFolder(from, to);
+                check(Files.isRegularFile(to.resolve("f")) && !Files.exists(from), "a new folder is renamed (tried again while Windows holds it)");
                 String err = "Couldn't write /Users/someone/Library/Application Support/PatchbayLauncher/installs/BML-0.36/maps/.download-123/macos-6.1.10-auto1_map.zip: denied";
                 check(shortPaths(err).equals("Couldn't write /Users/…/.download-123/macos-6.1.10-auto1_map.zip: denied"), "a long path is cut in the middle: " + shortPaths(err));
                 check(shortPaths("C:\\Users\\someone\\AppData\\Roaming\\PatchbayLauncher\\installs\\maps\\x.zip is busy").equals("C:\\Users\\…\\maps\\x.zip is busy"), "a Windows path too");

@@ -129,7 +129,7 @@ final class Automap {
         String override = System.getProperty("launcher.automap");
         if (override != null) return Path.of(override);
         if (!shippedRuns(Platform.suffix(), System.getProperty("os.arch", "")))
-            throw new IOException(PatchbayLauncher.t("The launcher can't build maps on this computer (its automap program is for x86-64 Linux), and there is no published map for your Bitwig yet."));
+            throw new IOException(PatchbayLauncher.t("The launcher can't build maps on this computer (its automap program is for x86-64 Linux), and no published map for your Bitwig could be downloaded."));
         Path shipped = null;
         for (String cp : System.getProperty("java.class.path", "").split(java.io.File.pathSeparator)) {
             Path p = Path.of(cp).toAbsolutePath().getParent();
@@ -188,7 +188,7 @@ final class Automap {
             Compat.Target m = Compat.readPack(made);
             if (m == null || !jar.sha256().equalsIgnoreCase(m.jarSha())) throw new IOException(PatchbayLauncher.t("Building the map failed: ") + "no pack for " + jar.key());
             PatchbayLauncher.deleteTree(dest);
-            Files.move(made, dest);
+            PatchbayLauncher.moveFolder(made, dest);
             return new Built(dest, t.bitwig(), kept != null);
         } finally {
             PatchbayLauncher.deleteTree(out);
