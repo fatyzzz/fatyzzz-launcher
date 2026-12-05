@@ -359,7 +359,7 @@ final class Platform {
     }
 
     /** Where the kept jars of earlier Bitwig versions are: <version>/bitwig.jar. */
-    static Path keptJars() { return data().resolve("bitwig-jars"); }
+    static Path keptJars() { return PatchbayLauncher.data().resolve("bitwig-jars"); }
 
     /**
      * Keeps a copy of the installed Bitwig's jar under its version. After Bitwig updates, automap matches the old
