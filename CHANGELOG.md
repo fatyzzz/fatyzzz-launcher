@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.12
+
+- **Works with stock Patchbay maps for a re-packed Bitwig.** Patchbay picks a map only by the exact hash of bitwig.jar, so a re-packed or patched jar of a mapped Bitwig found no map. When its classes are those of the mapped build, the launcher now makes a local copy of that build's map (official first) named for your jar, checks it the way Patchbay does and puts it next to the original; copies that no longer fit are removed. If the classes differ, the map is built from your jar as before.
+- **The map check matches Patchbay's.** "Map available" now means a map names your jar's hash, as Patchbay itself checks, so the launcher works with stock Patchbay as well as ours.
+
 ## 1.0.11
 
 - **Maps are built from official maps only.** A map built on your computer now always starts from the nearest official Patchbay map for your platform, never from one of the launcher's own maps: building on top of a built map added its mistakes to the new ones.
