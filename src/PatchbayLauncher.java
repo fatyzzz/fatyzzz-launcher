@@ -2419,12 +2419,12 @@ public final class PatchbayLauncher {
     static String fetchMap(Path root, Path jarPath, Compat.JarId jar, boolean build, Consumer<String> status) throws IOException, InterruptedException {
         Path pack = null;
         String note = null;
-        Automap.dropSuperseded(root);
+        Automap.dropSuperseded(root, jar);
         Automap.dropStaleAliases(root, jar);
         Compat.Selected had = Compat.select(root, jar);
         if (had != null && !Automap.ours(had.target())) return null; // an official map (or a copy of one): never one of ours beside it
         Compat.Target same = had == null ? Compat.byBuild(root, jar) : null; // a re-packed jar of a mapped build: a copy naming it
-        if (same != null && Automap.alias(root, root.resolve("maps").resolve(same.packId()), jarPath, jar) != null) return null;
+        if (same != null && Automap.alias(root, root.resolve("maps").resolve(same.packId()), jarPath, jar) != null) return null; // throws rather than build a worse map beside it
         try {
             if (!build) pack = downloadMap(root, jarPath, jar, status);
             if (pack == null) {
@@ -2484,7 +2484,7 @@ public final class PatchbayLauncher {
             String problem = null;
             boolean tried = false;
             synchronized (prepLock) {
-                Automap.dropSuperseded(root);
+                Automap.dropSuperseded(root, jar);
                 Automap.dropStaleAliases(root, jar);
                 if (!launching && jarPath != null && needsMap(jar, asked ? List.of("asked") : Compat.versions(root, Platform.suffix()), Compat.select(root, jar), asked ? null : mapFailedFor)) {
                     tried = true;
@@ -2607,7 +2607,7 @@ public final class PatchbayLauncher {
         Path root = cur == null ? null : folderOf(cur);
         new Thread(() -> {
             Compat.JarId jar = Compat.installed();
-            if (root != null) { Automap.dropSuperseded(root); Automap.dropStaleAliases(root, jar); } // an official map imported meanwhile replaces ours
+            if (root != null) { Automap.dropSuperseded(root, jar); Automap.dropStaleAliases(root, jar); } // an official map imported meanwhile replaces ours
             Compat.Selected chosen = jar == null || root == null ? null : Compat.select(root, jar);
             String text = jar == null || root == null ? "" : Compat.describe(jar, chosen);
             boolean want = root != null && needsMap(jar, Compat.versions(root, Platform.suffix()), chosen, mapFailedFor);
@@ -2706,22 +2706,63 @@ public final class PatchbayLauncher {
 
     private static String tail(String text, int chars) { return text.length() <= chars ? text : "…" + text.substring(text.length() - chars); }
 
-    /** Names the mods and why; offers to switch them off and start Bitwig again. */
+    /**
+     * Names the mods and why, one short line each (BML's words up to its details; the whole reason on hover, or on a
+     * click on the row); offers to switch them off, with or without starting Bitwig again.
+     */
     private void offerSwitchOff(Path root, Map<String, String> mods, String intro) {
-        StringBuilder b = new StringBuilder("<html><body style='width:460px'><p>" + esc(intro) + "</p><ul>");
         Map<String, Mods.Installed> have = Mods.installed(root.resolve("mods"));
+        JPanel list = new JPanel();
+        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+        list.setOpaque(false);
         for (Map.Entry<String, String> e : mods.entrySet()) {
             Mods.Installed m = have.get(e.getKey());
-            b.append("<li><b>").append(esc(m == null ? e.getKey() : m.name())).append("</b><br>").append(esc(e.getValue())).append("</li>");
+            String name = m == null ? e.getKey() : m.name(), why = e.getValue(), full = why.startsWith(name + " ") ? why.substring(name.length() + 1) : why;
+            int cut = full.indexOf(" (");
+            String brief = cut > 0 ? full.substring(0, cut) + " …" : full;
+            JPanel row = new JPanel(new BorderLayout(0, 2));
+            row.setOpaque(false);
+            row.setBorder(new EmptyBorder(4, 0, 4, 0));
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            row.add(Theme.label(name, Theme.bold(13f), Theme.TEXT), BorderLayout.NORTH);
+            JLabel reason = Theme.wrapped(brief, 420, Theme.SOFT, 12f);
+            row.add(reason, BorderLayout.CENTER);
+            String tip = "<html><body style='width:420px'>" + esc(full) + "</body></html>";
+            row.setToolTipText(tip);
+            reason.setToolTipText(tip);
+            if (cut > 0) {
+                row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                java.awt.event.MouseAdapter expand = new java.awt.event.MouseAdapter() {
+                    boolean open;
+                    @Override public void mouseClicked(java.awt.event.MouseEvent ev) {
+                        open = !open;
+                        row.remove(1);
+                        row.add(Theme.wrapped(open ? full : brief, 420, Theme.SOFT, 12f), BorderLayout.CENTER);
+                        row.getComponent(1).addMouseListener(this);
+                        ((JComponent) row.getComponent(1)).setToolTipText(tip);
+                        list.revalidate();
+                        list.repaint();
+                    }
+                };
+                row.addMouseListener(expand);
+                reason.addMouseListener(expand);
+            }
+            list.add(row);
         }
-        b.append("</ul></body></html>");
-        Object[] keys = { t("Switch off and start"), t("Leave them") };
-        if (JOptionPane.showOptionDialog(frame, b.toString(), APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, keys, keys[0]) != 0) return;
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        p.setOpaque(false);
+        p.add(Theme.wrapped(intro, 440, Theme.TEXT, 13f), BorderLayout.NORTH);
+        JScrollPane scroll = Theme.scrolling(list);
+        scroll.setPreferredSize(new Dimension(460, Math.min(320, list.getPreferredSize().height + 8)));
+        p.add(scroll, BorderLayout.CENTER);
+        Object[] keys = { t("Switch off and start"), t("Switch off"), t("Leave them") };
+        int choice = JOptionPane.showOptionDialog(frame, p, APP_NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, keys, keys[0]);
+        if (choice != 0 && choice != 1) return;
         try {
             for (String id : mods.keySet()) Mods.setEnabled(id, false);
         } catch (IOException ex) { error(ex.getMessage()); return; }
         modsPanel.reload();
-        launch(root, bitwigRunning());
+        if (choice == 0) launch(root, bitwigRunning());
     }
 
     private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
@@ -2977,7 +3018,7 @@ public final class PatchbayLauncher {
         }
 
         /** A re-packed jar of a mapped build gets a copy of the build's pack naming it, checked as stock Patchbay checks packs. */
-        static void aliasTest() throws IOException {
+        static void aliasTest() throws Exception {
             Path root = Files.createTempDirectory("alias"), maps = root.resolve("maps");
             String before = System.getProperty("launcher.data");
             System.setProperty("launcher.data", root.toString()); // deleteTree stays inside the launcher's folder; kept jars in root/bitwig-jars
@@ -3027,15 +3068,62 @@ public final class PatchbayLauncher {
                 check(Automap.dropStaleAliases(root, jar).equals(List.of("macos-6.1.7-map1-local")), "the original removed: its copy goes");
                 // other classes than the build's: no copy (automap builds a map from the jar instead)
                 pack = realPack(maps, "macos-6.1.7-map1", "macos-6.1.7", osha, List.of("a", "com/x/b", "gone"));
-                check(Automap.alias(root, pack, mine, jar) == null && !Files.exists(maps.resolve("macos-6.1.7-map1-local")), "a class the map names is missing from the jar: no copy");
+                // the stand-in automap (overlayTried) is a shell script
+                if (!Platform.WINDOWS) check(overlayTried(root, pack, mine, jar).contains("build --maps " + maps + " --jar " + mine + " --target macos-6.1.7 --source macos-6.1.7 --id macos-6.1.7-map1-local --out ")
+                    && !Files.exists(maps.resolve("macos-6.1.7-map1-local")), "a class the map names differs in the jar: automap lays the pack over the jar, no plain copy");
                 pack = realPack(maps, "macos-6.1.7-map1", "macos-6.1.7", osha, List.of("a"));
                 Path kept = Files.createDirectories(root.resolve("bitwig-jars").resolve("6.1.7"));
                 Map<String, String> patched = new LinkedHashMap<>(cls);
                 patched.put("com/x/b", "23");
                 Path patchedJar = fakeJar(root.resolve("patched.jar"), patched, null);
                 Files.copy(orig, kept.resolve("bitwig.jar"));
-                check(Automap.alias(root, pack, patchedJar, jar) == null, "the build's jar kept and a class differs: no copy");
+                if (!Platform.WINDOWS) check(overlayTried(root, pack, patchedJar, jar).contains("--source-jar " + kept.resolve("bitwig.jar")), "the build's jar kept and a class differs: the overlay, matched with that jar");
                 check(Automap.alias(root, pack, mine, jar) != null, "the build's jar kept and every class alike: a copy");
+            } finally {
+                if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
+                rmTree(root);
+            }
+        }
+
+        /**
+         * alias with a stand-in automap that records its arguments and fails: what it was asked, after checking the
+         * failure came through (no plain copy, nothing left in maps/). "" when it didn't fail.
+         */
+        static String overlayTried(Path root, Path pack, Path jarPath, Compat.JarId jar) throws Exception {
+            Path args = root.resolve("automap-args.txt"), fake = root.resolve("fake-automap.sh");
+            Files.writeString(fake, "#!/bin/sh\necho \"$@\" > '" + args + "'\necho '{\"stage\":\"error\",\"msg\":\"stand-in\"}'\nexit 3\n");
+            fake.toFile().setExecutable(true);
+            Files.deleteIfExists(args);
+            String before = System.getProperty("launcher.automap");
+            System.setProperty("launcher.automap", fake.toString());
+            try { Automap.alias(root, pack, jarPath, jar); return ""; }
+            catch (IOException e) {
+                try (Stream<Path> l = Files.list(root.resolve("maps"))) { check(l.noneMatch(p -> p.getFileName().toString().startsWith(".")), "no temporary folder left after a failed overlay"); }
+                return e.getMessage().endsWith("stand-in") && Files.exists(args) ? Files.readString(args).strip() : "";
+            } finally {
+                if (before == null) System.clearProperty("launcher.automap"); else System.setProperty("launcher.automap", before);
+            }
+        }
+
+        /** A jar of version 6.1 (no patch number): the released build by its revision gets the official pack, early access keeps automap; ours for it goes. */
+        static void releaseRevisionTest() throws IOException {
+            Path root = Files.createTempDirectory("release-rev"), maps = root.resolve("maps");
+            String before = System.getProperty("launcher.data");
+            System.setProperty("launcher.data", root.toString()); // deleteTree stays inside the launcher's folder
+            try {
+                fakePack(maps, "windows-6.1-map1", "windows-6.1", "aa".repeat(32), null); // official packs name no revision
+                Compat.JarId release = new Compat.JarId("6.1", Compat.RELEASE_REV.get("6.1"), "windows", "51".repeat(32));
+                Compat.Target b = Compat.byBuild(root, release);
+                check(b != null && b.packId().equals("windows-6.1-map1"), "a re-packed 6.1 with the release revision: the official 6.1 pack, though it names no revision");
+                Compat.JarId early = new Compat.JarId("6.1", "e".repeat(40), "windows", "52".repeat(32));
+                check(Compat.byBuild(root, early) == null, "an early-access 6.1 (another revision): no official pack, automap builds one");
+                check(Compat.byBuild(root, new Compat.JarId("6.1", Compat.RELEASE_REV.get("6.1"), "macos", "53".repeat(32))) == null, "the release revision on another platform: not this pack");
+                fakePack(maps, "windows-6.1-94a90411-auto1", "windows-6.1-94a90411", "51".repeat(32), Compat.RELEASE_REV.get("6.1"));
+                fakePack(maps, "windows-6.1-eeeeeeee-auto1", "windows-6.1-eeeeeeee", "52".repeat(32), "e".repeat(40));
+                check(Automap.dropSuperseded(root, early).isEmpty(), "the early-access build's own map stays");
+                check(Automap.dropSuperseded(root, release).equals(List.of("windows-6.1-94a90411-auto1")) && Files.isDirectory(maps.resolve("windows-6.1-eeeeeeee-auto1")),
+                    "a map automap built for the re-packed release jar goes: the official pack laid over the jar replaces it");
+                check(Compat.select(root, release) == null && Compat.byBuild(root, release).packId().equals("windows-6.1-map1"), "then the jar gets the official pack's copy");
             } finally {
                 if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
                 rmTree(root);
@@ -3189,7 +3277,7 @@ public final class PatchbayLauncher {
                 String before = System.getProperty("launcher.data");
                 System.setProperty("launcher.data", root.toString()); // deleteTree stays inside the launcher's folder
                 List<String> gone;
-                try { gone = Automap.dropSuperseded(root); }
+                try { gone = Automap.dropSuperseded(root, null); }
                 finally { if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before); }
                 check(gone.containsAll(List.of("macos-6.1.10-auto1", "macos-6.1.8-auto1", "macos-6.1.8-auto2", "windows-6.1.7-auto1")) && gone.size() == 4
                     && Files.isDirectory(maps.resolve("windows-6.1.9-auto1")) && Files.isDirectory(maps.resolve("macos-6.1.10-map1")), "ours dropped where an official map exists: " + gone);
@@ -3568,6 +3656,7 @@ public final class PatchbayLauncher {
             httpCacheAndIndexTest();
             compatSelectTest();
             aliasTest();
+            releaseRevisionTest();
             bitwigFindTest();
             hoverTest();
             check(Platform.patchbayWindow("\"C:\\BW\\jre\\bin\\javaw.exe\" --enable-native-access=ALL-UNNAMED -Dbml.root=\"C:\\a b\" -jar \"C:\\a b\\loader\\app\\bml-control.jar\"")

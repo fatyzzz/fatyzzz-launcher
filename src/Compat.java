@@ -70,20 +70,24 @@ final class Compat {
         return bySha.size() == 1 ? new Selected(bySha.get(0), "SHA-256") : null;
     }
 
+    /** Revision of the released build of a version without a patch number: official packs may not name it, early access says the same version. */
+    static final Map<String, String> RELEASE_REV = Map.of("6.1", "94a90411037fa337883222813b7372a3ace9dbd7"); // from the released jars, the same on every platform
     /**
      * The pack made for this jar's build when none names the jar itself (a re-packed or patched bitwig.jar): on its
      * platform, the pack whose target build names this revision, else, when the version has a patch number (an
      * early-access 6.1 and the released 6.1 both say "6.1"), the one naming no revision but this exact version. An
      * official pack before ours; aliases (Automap.alias) never count. Null when none, or two of a kind (fail-closed).
+     * A version without a patch number counts by version only with the released build's revision (RELEASE_REV).
      */
     static Target byBuild(Path patchbayRoot, JarId jar) {
         if (patchbayRoot == null || jar == null) return null;
+        boolean release = jar.patch() || jar.revision().equalsIgnoreCase(RELEASE_REV.get(jar.version()));
         List<Target> byRevision = new ArrayList<>(), byVersion = new ArrayList<>();
         for (Target t : packs(patchbayRoot)) {
             if (Automap.alias(t) || !jar.platform().equalsIgnoreCase(t.build().platform())) continue;
             String rev = t.build().revision() == null ? "" : t.build().revision();
             if (rev.equalsIgnoreCase(jar.revision())) byRevision.add(t);
-            else if (rev.isEmpty() && jar.patch() && jar.version().equals(t.build().version())) byVersion.add(t);
+            else if (rev.isEmpty() && release && jar.version().equals(t.build().version())) byVersion.add(t);
         }
         List<Target> found = new ArrayList<>(byRevision);
         found.addAll(byVersion);
