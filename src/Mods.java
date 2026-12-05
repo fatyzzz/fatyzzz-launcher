@@ -1801,6 +1801,7 @@ final class Mods {
             rows.sort(browse ? Comparator.comparing(this::unavailable).thenComparing(Store.order(store.sortBox.chosen(),
                 r -> r.available() == null ? -1 : r.available().downloads(), r -> r.available() == null ? "" : r.available().added(),
                 r -> r.available() == null ? "" : r.available().published(), r -> withoutCategory(nameOf(r)))) : order());
+            store.emptyText(loading && rows.isEmpty() ? PatchbayLauncher.t("Loading the mod list…") : null);
             refiltering = true; // the table drops its selection on the new data; that is not the user clearing it
             model.fireTableDataChanged();
             store.recommend(browse ? recommended(list) : List.of());
@@ -2022,6 +2023,7 @@ final class Mods {
 
         private void setBusy(boolean b, String text) {
             busy = b;
+            if (store != null) store.busy(b);
             status.setText(text == null || text.isEmpty() ? " " : text);
             if (b) leds.run(); else leds.stop();
             refreshButtons();

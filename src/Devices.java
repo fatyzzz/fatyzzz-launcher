@@ -885,6 +885,7 @@ final class Devices {
 
         private void setBusy(boolean b, String text) {
             busy = b;
+            if (store != null) store.busy(b);
             status.setText(text == null || text.isEmpty() ? " " : text);
             if (b) leds.run(); else leds.stop();
             refreshButtons();

@@ -157,7 +157,7 @@ final class Store extends JPanel {
 
     /** The store's parts of the toolbar show in Browse only (Category only where there are categories, Works for mods). */
     private void showTools() {
-        sortPart.setVisible(shown);
+        sortPart.setVisible(shown && kind.equals("mods")); // the sources give devices and themes no downloads or dates to sort by
         statusKey.setVisible(shown);
         categoryKey.setVisible(shown && categories);
     }
@@ -173,6 +173,14 @@ final class Store extends JPanel {
     private final Set<String> picked = new LinkedHashSet<>();
     private final Map<String, BufferedImage> pictures = new ConcurrentHashMap<>();
     private final Set<String> asked = ConcurrentHashMap.newKeySet();
+    /** When a picture's fetch last failed (no network): it is asked again a minute later, not never. */
+    private final Map<String, Long> failedAt = new ConcurrentHashMap<>();
+    /** Pictures arrive one by one: the cards are laid out again once they pause, not for each. */
+    private final javax.swing.Timer refreshSoon = new javax.swing.Timer(150, e -> refresh());
+    /** quiet: Clear all is resetting several filters, which refilter once at the end; busy: the cards' keys can't be pressed now. */
+    private boolean quiet, busy;
+    /** What the empty list says; null: the usual "nothing here". */
+    private String emptyWords;
     private static final BufferedImage NO_PICTURE = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
     private static final ExecutorService LOADER = Executors.newFixedThreadPool(2, r -> { Thread t = new Thread(r, "store-pictures"); t.setDaemon(true); return t; });
 
@@ -219,7 +227,8 @@ final class Store extends JPanel {
         statusKey.addActionListener(e -> statusMenu());
         statusKey.setVisible(false);
         for (String s : new String[] { "Any status", "Not installed", "Installed", "Update available" }) statusBox.addItem(PatchbayLauncher.t(s));
-        statusBox.addActionListener(e -> this.changed.run());
+        statusBox.addActionListener(e -> { if (!quiet) this.changed.run(); });
+        refreshSoon.setRepeats(false);
         sortPart = part(Theme.label(PatchbayLauncher.t("Sort by"), Theme.text(13f), Theme.MUTED), sortBox);
         sortPart.setVisible(false);
         pillsRow.setBorder(new EmptyBorder(0, 2, 14, 2));
@@ -335,7 +344,7 @@ final class Store extends JPanel {
 
     /** The chips over the grid: All, then these tags (in this order). Ticked tags that are gone are let go. */
     void tags(List<String> found) {
-        picked.retainAll(found);
+        // a ticked category that the search or the side list hides for now stays ticked: its pill takes it off
         categories = found.size() > 1;
         categoryKey.setVisible(shown && categories);
         if (found.equals(tags) && chips.getComponentCount() > 0) { showChips(); return; }
@@ -368,8 +377,18 @@ final class Store extends JPanel {
 
     private void works(boolean on) {
         worksOn = on;
-        changed.run();
+        if (!quiet) changed.run();
     }
+
+    /** The section is busy (an install, the first load): the cards' keys show dimmed, as pressing them does nothing. */
+    void busy(boolean on) {
+        busy = on;
+        grid.repaint();
+        strip.repaint();
+    }
+
+    /** What the empty list says (the list is still loading, say); null: the usual words. */
+    void emptyText(String words) { emptyWords = words; }
 
     /** The Status key's menu: one of the states, and (mods) Works on my Bitwig. */
     private void statusMenu() {
@@ -418,16 +437,18 @@ final class Store extends JPanel {
     /** The filters in force as pills that take themselves off, then Clear all; rebuilt only when they change. */
     private void showPills() {
         showStatusKey();
+        // keyed by kind and words: an author named like a category still gets a pill of its own
         Map<String, Runnable> off = new LinkedHashMap<>();
-        for (String t : picked) off.put(t, () -> pick(t, false));
-        if (statusBox.getSelectedIndex() > 0) off.put((String) statusBox.getSelectedItem(), () -> statusBox.setSelectedIndex(0));
-        if (worksOn && works) off.put(PatchbayLauncher.t("Works on my Bitwig"), () -> works(false));
-        if (authorBox != null && authorBox.getSelectedIndex() > 0) off.put((String) authorBox.getSelectedItem(), () -> authorBox.setSelectedIndex(0));
+        for (String t : picked) off.put("tag:" + t, () -> pick(t, false));
+        if (statusBox.getSelectedIndex() > 0) off.put("status:" + statusBox.getSelectedItem(), () -> statusBox.setSelectedIndex(0));
+        if (worksOn && works) off.put("works:" + PatchbayLauncher.t("Works on my Bitwig"), () -> works(false));
+        if (authorBox != null && authorBox.getSelectedIndex() > 0) off.put("author:" + authorBox.getSelectedItem(), () -> authorBox.setSelectedIndex(0));
         List<String> now = List.copyOf(off.keySet());
         if (now.equals(pillsShown)) return;
         pillsShown = now;
         pills.removeAll();
-        off.forEach((words, remove) -> {
+        off.forEach((key, remove) -> {
+            String words = key.substring(key.indexOf(':') + 1);
             JButton b = Theme.button(words + "  \u00d7", "nav");
             b.putClientProperty("current", true);
             b.getAccessibleContext().setAccessibleName(PatchbayLauncher.t("Remove filter") + " " + words);
@@ -437,10 +458,12 @@ final class Store extends JPanel {
         if (!off.isEmpty()) {
             JButton clear = Theme.button(PatchbayLauncher.t("Clear all"), "link");
             clear.addActionListener(e -> {
+                quiet = true;
                 picked.clear();
-                statusBox.setSelectedIndex(0); // each of these refilters; a few at once is still quick
-                if (worksOn) works(false);
-                if (authorBox != null && authorBox.getSelectedIndex() > 0) authorBox.setSelectedIndex(0);
+                statusBox.setSelectedIndex(0);
+                worksOn = false;
+                quiet = false;
+                if (authorBox != null && authorBox.getSelectedIndex() > 0) authorBox.setSelectedIndex(0); // the page's own box: it refilters by itself
                 showChips();
                 changed.run();
             });
@@ -480,7 +503,7 @@ final class Store extends JPanel {
         gridHead.setText(PatchbayLauncher.t(n == 1 ? "1 " + kind.replaceAll("s$", "") : "{n} " + kind).replace("{n}", String.valueOf(n)));
         showPills();
         gridHead.setVisible(n > 0);
-        empty.setText(PatchbayLauncher.t("Nothing here. Try another category, list or search."));
+        empty.setText(emptyWords != null ? emptyWords : PatchbayLauncher.t("Nothing here. Try another category, list or search."));
         empty.setVisible(n == 0);
         for (Grid g : List.of(grid, strip)) {
             g.pictures = false;
@@ -502,11 +525,18 @@ final class Store extends JPanel {
         if (c.pictureKey() == null || c.picture() == null) return null;
         BufferedImage have = pictures.get(c.pictureKey());
         if (have != null) return have == NO_PICTURE ? null : have;
+        Long failed = failedAt.get(c.pictureKey());
+        if (failed != null && System.currentTimeMillis() - failed < 60_000) return null;
         if (asked.add(c.pictureKey())) LOADER.submit(() -> {
-            BufferedImage img = null;
-            try { img = c.picture().get(); } catch (RuntimeException unreadable) { /* the drawn tile */ }
+            BufferedImage img;
+            try { img = c.picture().get(); }
+            catch (RuntimeException notNow) { // the network, say: the drawn tile for now, asked again later
+                failedAt.put(c.pictureKey(), System.currentTimeMillis());
+                asked.remove(c.pictureKey());
+                return;
+            }
             pictures.put(c.pictureKey(), img == null ? NO_PICTURE : Theme.shrink(img, 640));
-            SwingUtilities.invokeLater(this::refresh); // a first picture brings the picture area in
+            SwingUtilities.invokeLater(refreshSoon::restart); // a first picture brings the picture area in
         });
         return null;
     }
@@ -813,9 +843,6 @@ final class Store extends JPanel {
         }
 
         @Override protected void paintComponent(Graphics g) {
-            int before = tops()[tops.length - 1];
-            again(); // a description may have come in since (the mods' infos load after the list)
-            if (tops()[tops.length - 1] != before) { revalidate(); getParent().repaint(); }
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -919,11 +946,11 @@ final class Store extends JPanel {
             if (k != null) {
                 boolean update = c.state() == UPDATE;
                 int karc = KEY_H;
-                g.setColor(update ? Theme.ACCENT : selected ? Theme.CONTROL : Theme.CONTROL_HOVER);
+                g.setColor(update && !busy ? Theme.ACCENT : selected || busy ? Theme.CONTROL : Theme.CONTROL_HOVER);
                 g.fillRoundRect(k.x, k.y, k.width, k.height, karc, karc);
                 g.setFont(Theme.medium(12f));
                 FontMetrics km = g.getFontMetrics();
-                g.setColor(update ? Theme.ACCENT_INK : Theme.TEXT);
+                g.setColor(busy ? Theme.DIM : update ? Theme.ACCENT_INK : Theme.TEXT);
                 String word = keyOf(c);
                 g.drawString(word, k.x + (k.width - km.stringWidth(word)) / 2, k.y + (KEY_H + km.getAscent() - km.getDescent()) / 2);
             } else if (c.state() == INSTALLED) {

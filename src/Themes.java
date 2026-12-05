@@ -848,6 +848,7 @@ final class Themes {
 
         private void setBusy(boolean b, String text) {
             busy = b;
+            if (store != null) store.busy(b);
             status.setText(text == null || text.isEmpty() ? " " : text);
             if (b) leds.run(); else leds.stop();
             refreshButtons();
@@ -993,7 +994,9 @@ final class Themes {
                 }
                 if (img == null) return null;
                 return Theme.shrink(img, 640);
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e); // no network now: the store asks again later
+            } catch (RuntimeException e) {
                 return null;
             }
         }
