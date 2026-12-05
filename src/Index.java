@@ -69,8 +69,18 @@ final class Index {
 
     /** All of a repository's releases from the index as the API would list them; null when the index doesn't hold them. */
     static String releases(String repo) {
+        if (live(repo)) return null;
         Object r = repo(repo, "releases");
         return r instanceof List<?> ? Mods.Json.write(r) : null;
+    }
+
+    /**
+     * The launcher's own releases and Patchbay's: a new version must show at once, not when the index is next
+     * built (up to an hour later), so these are always read from GitHub.
+     */
+    static boolean live(String repo) {
+        if (repo.equalsIgnoreCase(SelfUpdate.REPO)) return true;
+        try { return repo.equalsIgnoreCase(Sources.patchbay().repo()); } catch (RuntimeException none) { return false; }
     }
 
     private static Object repo(String repo, String key) {
@@ -101,6 +111,7 @@ final class Index {
         String[] p = path.split("/", 5); // repos, owner, name, then what is asked about it
         if (p.length < 3 || !p[0].equals("repos")) return null;
         String repo = p[1] + "/" + p[2], rest = p.length > 3 ? path.substring(p[0].length() + repo.length() + 2) : "";
+        if (rest.startsWith("releases") && live(repo)) return null;
         Object got = switch (rest) {
             case "" -> repo(repo, "info");
             case "git/trees/HEAD" -> "1".equals(args.get("recursive")) ? repo(repo, "tree") : null;

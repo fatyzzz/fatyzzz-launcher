@@ -22,7 +22,7 @@ import java.util.zip.ZipEntry;
  * Not affiliated with Patchbay's author or with Bitwig GmbH.
  */
 public final class PatchbayLauncher {
-    static final String VERSION = "1.0.16";
+    static final String VERSION = "1.0.17";
     static final String APP_NAME = "fatyzzz Launcher";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
     static String t(String en) { return I18n.t(en); }
@@ -3441,6 +3441,9 @@ public final class PatchbayLauncher {
                     && httpText("https://raw.githubusercontent.com/" + Sources.LIST_REPO + "/HEAD/sources.json").contains("o/r"), "trees, the topic search and the author's list come from the index");
                 check(Index.answer(api + "repos/someone/else") == null && Index.answer(api + "repos/d/e/releases?per_page=100") == null && Index.releases("d/e") == null
                     && Index.answer(api + "search/repositories?q=topic:other") == null, "what the index doesn't hold is asked of GitHub as before");
+                check(Index.answer(api + "repos/" + SelfUpdate.REPO + "/releases/latest") == null && Index.releases(SelfUpdate.REPO) == null
+                    && Index.releases(Sources.patchbay().repo()) == null && Index.answer(api + "repos/" + Sources.patchbay().repo() + "/releases?per_page=100") == null,
+                    "the launcher's and Patchbay's releases are always read from GitHub, never from the index");
                 index[0] = made.apply(java.time.Instant.now().minusSeconds(7 * 3600));
                 pause(); refreshNow();
                 check(Index.answer(api + "repos/o/r") == null, "an index older than six hours isn't used");

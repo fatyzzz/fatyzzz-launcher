@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.17
+
+- **New versions of the launcher and of Patchbay show at once.** Their releases are always read straight from GitHub, not from the hourly index, so a new version no longer waits up to an hour to be offered.
+
 ## 1.0.16
 
 - **Re-packed Bitwig jars get the official map.** A bitwig.jar that says the same version as an official release but was re-packed or patched (so its checksum differs) now uses that release's official map, laid over the jar, instead of a map built from scratch that lost symbols. On a re-packed 6.1 for Windows, 63 of 66 mods load again instead of 5. A map the launcher built earlier for such a jar is replaced, and it is only removed once the new one is in place.
