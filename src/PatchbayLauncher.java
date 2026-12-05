@@ -2710,49 +2710,89 @@ public final class PatchbayLauncher {
 
     private static String tail(String text, int chars) { return text.length() <= chars ? text : "…" + text.substring(text.length() - chars); }
 
+    private static final Pattern NOT_HERE = Pattern.compile("isn't available on Bitwig (.+?) \\("), NEEDS = Pattern.compile("^needs .+? \\(([a-z0-9][a-z0-9._-]*)\\), which");
+
+    /** BML's "… isn't available on Bitwig V (reason). Untick …": {V, reason}, both verbatim; null for other words. */
+    static String[] cantLoadWhy(String why) {
+        Matcher m = NOT_HERE.matcher(why);
+        if (!m.find()) return null;
+        int depth = 1, i = m.end();
+        for (; i < why.length() && depth > 0; i++) { char c = why.charAt(i); if (c == '(') depth++; else if (c == ')') depth--; }
+        return depth != 0 ? null : new String[] { m.group(1), why.substring(m.end(), i - 1) };
+    }
+
+    /** The mods as listed: those failing by themselves first, each followed (one step in) by those failing only because they need it. ID to depth. */
+    static Map<String, Integer> cantLoadOrder(Map<String, String> mods) {
+        Map<String, List<String>> under = new HashMap<>();
+        List<String> roots = new ArrayList<>(), needing = new ArrayList<>();
+        for (Map.Entry<String, String> e : mods.entrySet()) {
+            String[] w = cantLoadWhy(e.getValue());
+            Matcher n = w == null ? null : NEEDS.matcher(w[1]);
+            boolean needs = n != null && n.find();
+            if (needs && mods.containsKey(n.group(1)) && !n.group(1).equals(e.getKey())) under.computeIfAbsent(n.group(1), k -> new ArrayList<>()).add(e.getKey());
+            else (needs ? needing : roots).add(e.getKey());
+        }
+        roots.addAll(needing);
+        Map<String, Integer> out = new LinkedHashMap<>();
+        Deque<Map.Entry<String, Integer>> todo = new ArrayDeque<>();
+        for (String id : roots) todo.add(Map.entry(id, 0));
+        for (String id : mods.keySet()) todo.add(Map.entry(id, 0)); // helpers needing each other in a ring
+        while (!todo.isEmpty()) {
+            Map.Entry<String, Integer> e = todo.pollFirst();
+            if (out.putIfAbsent(e.getKey(), e.getValue()) != null) continue;
+            List<String> kids = under.getOrDefault(e.getKey(), List.of());
+            for (int i = kids.size() - 1; i >= 0; i--) todo.addFirst(Map.entry(kids.get(i), e.getValue() + 1));
+        }
+        return out;
+    }
+
     /**
-     * Names the mods and why, one short line each (BML's words up to its details; the whole reason on hover, or on a
-     * click on the row); offers to switch them off, with or without starting Bitwig again.
+     * Names the mods and why, one line each: BML's reason in its words, cut to the line (the whole text on hover, or on
+     * a click on the row), a mod failing only for a helper it needs under that helper. Offers to switch them off, with
+     * or without starting Bitwig again.
      */
     private void offerSwitchOff(Path root, Map<String, String> mods, String intro) {
         Map<String, Mods.Installed> have = Mods.installed(root.resolve("mods"));
         JPanel list = new JPanel();
         list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
         list.setOpaque(false);
-        for (Map.Entry<String, String> e : mods.entrySet()) {
-            Mods.Installed m = have.get(e.getKey());
-            String name = m == null ? e.getKey() : m.name(), why = e.getValue(), full = why.startsWith(name + " ") ? why.substring(name.length() + 1) : why;
-            int cut = full.indexOf(" (");
-            String brief = cut > 0 ? full.substring(0, cut) + " …" : full;
+        Set<String> versions = new HashSet<>();
+        for (Map.Entry<String, Integer> o : cantLoadOrder(mods).entrySet()) {
+            Mods.Installed m = have.get(o.getKey());
+            String name = m == null ? o.getKey() : m.name(), why = mods.get(o.getKey()), full = why.startsWith(name + " ") ? why.substring(name.length() + 1) : why;
+            String[] w = cantLoadWhy(why);
+            versions.add(w == null ? null : w[0]);
+            String brief = w == null ? full : w[1];
             JPanel row = new JPanel(new BorderLayout(0, 2));
             row.setOpaque(false);
-            row.setBorder(new EmptyBorder(4, 0, 4, 0));
+            row.setBorder(new EmptyBorder(4, 18 * Math.min(o.getValue(), 3), 4, 0));
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
             row.add(Theme.label(name, Theme.bold(13f), Theme.TEXT), BorderLayout.NORTH);
-            JLabel reason = Theme.wrapped(brief, 420, Theme.SOFT, 12f);
+            JLabel reason = Theme.label(brief, Theme.text(12f), Theme.SOFT);
+            reason.setPreferredSize(new Dimension(1, reason.getPreferredSize().height)); // one line, cut with "..." at the list's width
             row.add(reason, BorderLayout.CENTER);
             String tip = "<html><body style='width:420px'>" + esc(full) + "</body></html>";
             row.setToolTipText(tip);
             reason.setToolTipText(tip);
-            if (cut > 0) {
-                row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-                java.awt.event.MouseAdapter expand = new java.awt.event.MouseAdapter() {
-                    boolean open;
-                    @Override public void mouseClicked(java.awt.event.MouseEvent ev) {
-                        open = !open;
-                        row.remove(1);
-                        row.add(Theme.wrapped(open ? full : brief, 420, Theme.SOFT, 12f), BorderLayout.CENTER);
-                        row.getComponent(1).addMouseListener(this);
-                        ((JComponent) row.getComponent(1)).setToolTipText(tip);
-                        list.revalidate();
-                        list.repaint();
-                    }
-                };
-                row.addMouseListener(expand);
-                reason.addMouseListener(expand);
-            }
+            row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            java.awt.event.MouseAdapter expand = new java.awt.event.MouseAdapter() {
+                boolean open;
+                @Override public void mouseClicked(java.awt.event.MouseEvent ev) {
+                    open = !open;
+                    row.remove(1);
+                    row.add(open ? Theme.wrapped(full, 420, Theme.SOFT, 12f) : reason, BorderLayout.CENTER);
+                    row.getComponent(1).addMouseListener(this);
+                    ((JComponent) row.getComponent(1)).setToolTipText(tip);
+                    list.revalidate();
+                    list.repaint();
+                }
+            };
+            row.addMouseListener(expand);
+            reason.addMouseListener(expand);
             list.add(row);
         }
+        String v = versions.size() == 1 ? versions.iterator().next() : null;
+        if (v != null && intro.equals(t("These mods can't load with your Bitwig:"))) intro = t("These mods can't load with your Bitwig {v}:").replace("{v}", v);
         JPanel p = new JPanel(new BorderLayout(0, 8));
         p.setOpaque(false);
         p.add(Theme.wrapped(intro, 440, Theme.TEXT, 13f), BorderLayout.NORTH);
@@ -3153,6 +3193,24 @@ public final class PatchbayLauncher {
                 if (before == null) System.clearProperty("launcher.data"); else System.setProperty("launcher.data", before);
                 rmTree(root);
             }
+        }
+
+        /** The short line under a mod that can't load is BML's reason as it says it; a mod failing for a helper sits under it. */
+        static void cantLoadTest() {
+            String log = """
+                PREPARE_FAILED: Selected mods can't load:
+                  Audio Clip: Detect Key (detect-key) isn't available on Bitwig 6.1-94a90411 (needs Framework: Menus (menus), which isn't available on this version). Untick Audio Clip: Detect Key.
+                  Pin Track (pin-track) isn't available on Bitwig 6.1-94a90411 (made for Bitwig 6.1.7 on Windows, and it uses buZ.beI(ILjava/util/List;)V and 3 more, which the map can't translate to Bitwig 6.1-94a90411 for Windows). Untick Pin Track.
+                  Stems (stems) isn't available on Bitwig 6.1-94a90411 (needs Audio Clip: Detect Key (detect-key), which isn't available on this version). Untick Stems.
+                  Framework: Menus (menus) isn't available on Bitwig 6.1-94a90411 (made for Bitwig 6.1.4 on Windows, and it uses GJD and 45 more, which the map can't translate to Bitwig 6.1-94a90411 for Windows). Untick Framework: Menus.
+                  Other (other) isn't available on Bitwig 6.1-94a90411 (needs Gone (gone), which isn't available on this version). Untick Other.
+                """;
+            Map<String, String> f = Doctor.failures(log);
+            String[] w = cantLoadWhy(f.get("pin-track"));
+            check(w != null && w[0].equals("6.1-94a90411") && w[1].equals("made for Bitwig 6.1.7 on Windows, and it uses buZ.beI(ILjava/util/List;)V and 3 more, which the map can't translate to Bitwig 6.1-94a90411 for Windows"),
+                "the reason inside BML's brackets, word for word: " + (w == null ? null : w[1]));
+            check(cantLoadWhy("Bitwig closed: some crash") == null, "other words: no reason taken out");
+            check(cantLoadOrder(f).toString().equals("{pin-track=0, menus=0, detect-key=1, stems=2, other=0}"), "failing by themselves first, the rest under the helper they need: " + cantLoadOrder(f));
         }
 
         /** Finding Bitwig on Windows (list of installed programs) and checking a Bitwig the user picks. */
@@ -3682,6 +3740,7 @@ public final class PatchbayLauncher {
             compatSelectTest();
             aliasTest();
             releaseRevisionTest();
+            cantLoadTest();
             bitwigFindTest();
             hoverTest();
             check(Platform.patchbayWindow("\"C:\\BW\\jre\\bin\\javaw.exe\" --enable-native-access=ALL-UNNAMED -Dbml.root=\"C:\\a b\" -jar \"C:\\a b\\loader\\app\\bml-control.jar\"")

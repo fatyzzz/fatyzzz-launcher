@@ -325,6 +325,7 @@ final class I18n {
             "Sie wurde ohne den Code von Bitwig {v} erstellt (der Launcher behält das bitwig.jar einer Version erst, wenn du sie ausgeführt hast), daher funktionieren eventuell weniger Mods.",
             "Elle a été créée sans le code de Bitwig {v} (le lanceur ne garde le bitwig.jar d'une version qu'une fois que vous l'avez lancée), donc moins de mods pourraient fonctionner.");
         add("These mods can't load with your Bitwig:", "Diese Mods können mit deinem Bitwig nicht laden:", "Ces mods ne peuvent pas se charger avec votre Bitwig :");
+        add("These mods can't load with your Bitwig {v}:", "Diese Mods können mit deinem Bitwig {v} nicht laden:", "Ces mods ne peuvent pas se charger avec votre Bitwig {v} :");
         add("Starts Bitwig with the mods switched on, without Patchbay's window.", "Startet Bitwig mit den eingeschalteten Mods, ohne Patchbays Fenster.",
             "Démarre Bitwig avec les mods activés, sans la fenêtre de Patchbay.");
         add("Cancel", "Abbrechen", "Annuler");
