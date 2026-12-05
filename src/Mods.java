@@ -1243,6 +1243,7 @@ final class Mods {
             };
             table.addMouseMotionListener(hover);
             table.addMouseListener(hover);
+            Theme.rehover(table, hover);
             showSelected();
             refreshButtons();
         }

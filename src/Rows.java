@@ -190,6 +190,7 @@ final class Rows {
         };
         table.addMouseMotionListener(hover);
         table.addMouseListener(hover);
+        Theme.rehover(table, hover);
     }
 
     static void fix(JTable table, int column, int width) {

@@ -98,6 +98,30 @@ public final class Theme {
         };
         t.addMouseMotionListener(m);
         t.addMouseListener(m);
+        rehover(t, m);
+    }
+
+    /**
+     * A hover kept from mouse moves goes stale when what is under a still pointer moves (a scroll, a refilter):
+     * after each scroll of c's scroll pane and each change of its rows (a table), m hears where the pointer is now.
+     * The returned task does it on demand (a list refreshed another way).
+     */
+    static Runnable rehover(JComponent c, java.awt.event.MouseAdapter m) {
+        Runnable again = () -> {
+            Point p = c.isShowing() ? c.getMousePosition() : null;
+            long now = System.currentTimeMillis();
+            if (p == null) m.mouseExited(new java.awt.event.MouseEvent(c, java.awt.event.MouseEvent.MOUSE_EXITED, now, 0, 0, 0, 0, false));
+            else m.mouseMoved(new java.awt.event.MouseEvent(c, java.awt.event.MouseEvent.MOUSE_MOVED, now, 0, p.x, p.y, 0, false));
+        };
+        Runnable later = () -> SwingUtilities.invokeLater(again);
+        javax.swing.event.ChangeListener scrolled = e -> later.run();
+        Runnable hook = () -> {
+            if (SwingUtilities.getAncestorOfClass(JViewport.class, c) instanceof JViewport v) { v.removeChangeListener(scrolled); v.addChangeListener(scrolled); }
+        };
+        hook.run();
+        c.addHierarchyListener(e -> { if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.PARENT_CHANGED) != 0) hook.run(); });
+        if (c instanceof JTable t) t.getModel().addTableModelListener(e -> later.run());
+        return later;
     }
 
     private static void paintRow(JTable t, int r) {
@@ -264,6 +288,7 @@ public final class Theme {
             }
         };
         menu.setOpaque(false);
+        menu.setBackground(bg); // a menu past the window's edge opens in a square window of its own, filled with this
         menu.setBorder(new EmptyBorder(4, 4, 4, 4));
         return menu;
     }
@@ -301,7 +326,12 @@ public final class Theme {
         private final String hint;
         private final Boolean on;
 
-        MenuLine(String words, String hint, Boolean on) { super(words); this.hint = hint; this.on = on; }
+        MenuLine(String words, String hint, Boolean on) {
+            super(words);
+            this.hint = hint;
+            this.on = on;
+            setOpaque(false); // it fills only while lit: opaque, the pixels of its last hover stayed until the whole menu repainted
+        }
 
         static Dimension size(JComponent c, String words, String hint) {
             FontMetrics fm = c.getFontMetrics(text(13f));
@@ -347,6 +377,8 @@ public final class Theme {
         editMenu();
         // the right-click menu in our colours, not Metal's light grey
         d.put("PopupMenu.background", FRAME);
+        // the click that closes an open menu does only that, as on a Mac: on the key that opened it, it doesn't open it again
+        d.put("PopupMenu.consumeEventOnClose", Boolean.TRUE);
         d.put("PopupMenu.border", new javax.swing.plaf.BorderUIResource(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(EDGE), new EmptyBorder(4, 0, 4, 0))));
         d.put("MenuItem.background", FRAME);
@@ -694,6 +726,10 @@ public final class Theme {
             p.getList().setSelectionBackground(ACCENT_SEL);
             p.getList().setSelectionForeground(STRONG);
             p.getList().setFont(comboBox.getFont());
+            // the list's selection follows the pointer; off the list it goes back to the chosen value, so no line stays lit
+            p.getList().addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override public void mouseExited(java.awt.event.MouseEvent e) { p.getList().setSelectedIndex(comboBox.getSelectedIndex()); }
+            });
             return p;
         }
     }

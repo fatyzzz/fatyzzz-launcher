@@ -914,22 +914,14 @@ public final class PatchbayLauncher {
     private JPopupMenu startMenu;
     private JPopupMenu startMenu() {
         if (startMenu != null) return startMenu;
-        startMenu = new JPopupMenu();
-        JMenuItem patchbay = new JMenuItem(t("Open Patchbay"));
-        patchbay.addActionListener(e -> openPatchbay());
-        JMenuItem plain = new JMenuItem(t("Start Bitwig without mods"));
-        plain.addActionListener(e -> {
+        startMenu = Theme.menu();
+        startMenu.add(Theme.item(t("Open Patchbay"), null, true, this::openPatchbay));
+        startMenu.add(Theme.item(t("Start Bitwig without mods"), null, true, () -> {
             try { Platform.startPlainBitwig(); } catch (IOException ex) { error(ex.getMessage()); }
-        });
-        JMenuItem check = new JMenuItem(t("Check mods with this Bitwig"));
-        check.addActionListener(e -> checkMods());
-        JMenuItem find = new JMenuItem(t("Find the faulty mod…"));
-        find.addActionListener(e -> bisect());
-        startMenu.add(patchbay);
-        startMenu.add(plain);
+        }));
         startMenu.addSeparator();
-        startMenu.add(check);
-        startMenu.add(find);
+        startMenu.add(Theme.item(t("Check mods with this Bitwig"), null, true, this::checkMods));
+        startMenu.add(Theme.item(t("Find the faulty mod…"), null, true, this::bisect));
         return startMenu;
     }
 
@@ -958,7 +950,9 @@ public final class PatchbayLauncher {
         JComponent[] about = aboutButtons();
         for (JComponent c : about) {
             JButton b = (JButton) c;
-            helpMenu.add(Theme.item(b.getText(), null, true, b::doClick));
+            JMenuItem line = Theme.item(b.getText(), null, true, b::doClick);
+            line.setToolTipText(b.getToolTipText()); // whose project it is
+            helpMenu.add(line);
         }
         helpMenu.add(Theme.item("Discord", null, true, discord::doClick));
         helpMenu.addSeparator();
@@ -2703,6 +2697,28 @@ public final class PatchbayLauncher {
             check(Themes.failedNote(List.of()).isEmpty() && Themes.failedNote(List.of("a/b: x")).contains("a/b: x"), "a theme source that can't be read is named");
         }
 
+        /** Menu lines, drop-down lists and rows drop their hover when the pointer leaves or the rows move under it. */
+        static void hoverTest() throws Exception {
+            check(!Theme.item("x", null, true, () -> { }).isOpaque() && !Theme.tick("x", true, on -> { }).isOpaque(),
+                "a menu line is see-through: no box of its last hover stays behind");
+            JComboBox<String> combo = new JComboBox<>(new String[] { "a", "b", "c" });
+            combo.setUI(new Theme.FlatComboUI());
+            combo.setSelectedIndex(1);
+            JList<?> list = ((javax.swing.plaf.basic.ComboPopup) combo.getUI().getAccessibleChild(combo, 0)).getList();
+            list.setSelectedIndex(2); // the pointer on the last line
+            java.awt.event.MouseEvent out = new java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_EXITED, 0, 0, 0, 0, 0, false);
+            for (java.awt.event.MouseListener l : list.getMouseListeners()) l.mouseExited(out);
+            check(list.getSelectedIndex() == 1, "a drop-down's list marks the chosen value again when the pointer leaves it");
+            JTable table = new JTable(new javax.swing.table.DefaultTableModel(3, 1));
+            int[] heard = { 0 };
+            Theme.rehover(table, new java.awt.event.MouseAdapter() {
+                @Override public void mouseExited(java.awt.event.MouseEvent e) { heard[0]++; }
+            });
+            ((javax.swing.table.DefaultTableModel) table.getModel()).removeRow(0);
+            SwingUtilities.invokeAndWait(() -> { });
+            check(heard[0] == 1, "rows changing under the pointer work the hover out again");
+        }
+
         static void check(boolean ok, String what) {
             System.out.println((ok ? "ok    " : "FAIL  ") + what);
             if (!ok) System.exit(1);
@@ -2863,6 +2879,7 @@ public final class PatchbayLauncher {
                 "map pack names don't read as mod files in older launchers either");
             listCacheTest();
             compatSelectTest();
+            hoverTest();
             if (args.length < 3) { System.out.println("SELFTEST_OK (logic only)"); return; }
 
             Path zip = Path.of(args[1]);

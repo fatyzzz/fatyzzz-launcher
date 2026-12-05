@@ -246,7 +246,10 @@ final class Store extends JPanel {
             strip.repaint();
             grid.getAccessibleContext().firePropertyChange(AccessibleContext.ACCESSIBLE_NAME_PROPERTY, null, grid.getAccessibleContext().getAccessibleName());
         });
-        table.getModel().addTableModelListener(e -> SwingUtilities.invokeLater(this::refresh));
+        table.getModel().addTableModelListener(e -> {
+            grid.anchor = strip.anchor = -1; // a Shift-click range starts at a card again, not at a row that now holds another
+            SwingUtilities.invokeLater(this::refresh);
+        });
         recommend(List.of());
     }
 
@@ -370,7 +373,7 @@ final class Store extends JPanel {
 
     /** The Status key's menu: one of the states, and (mods) Works on my Bitwig. */
     private void statusMenu() {
-        JPopupMenu m = new JPopupMenu();
+        JPopupMenu m = Theme.menu();
         for (int i = 0; i < statusBox.getItemCount(); i++) {
             int at = i;
             m.add(Theme.tick(statusBox.getItemAt(i), statusBox.getSelectedIndex() == i, on -> statusBox.setSelectedIndex(at)));
@@ -391,13 +394,11 @@ final class Store extends JPanel {
 
     /** The Category key's menu: a tick for each category, several at once. */
     private void categoryMenu() {
-        JPopupMenu m = new JPopupMenu();
+        JPopupMenu m = Theme.menu();
         for (String t : tags) m.add(Theme.tick(t, picked.contains(t), on -> pick(t, on)));
         if (!picked.isEmpty()) {
             m.addSeparator();
-            JMenuItem all = new JMenuItem(PatchbayLauncher.t("All"));
-            all.addActionListener(e -> pick("", true));
-            m.add(all);
+            m.add(Theme.item(PatchbayLauncher.t("All"), null, true, () -> pick("", true)));
         }
         m.show(categoryKey, 0, categoryKey.getHeight() + 4);
     }
@@ -488,6 +489,8 @@ final class Store extends JPanel {
         }
         grid.again();
         strip.again();
+        grid.rehover.run();
+        strip.rehover.run();
         grid.revalidate();
         strip.revalidate();
         revalidate();
@@ -593,6 +596,7 @@ final class Store extends JPanel {
         private int left = -1; // the card the pointer just left, fading back
         private double hoverIn = 1, shown = 1;
         private javax.swing.Timer hovering, fading;
+        private Runnable rehover; // the hover worked out again where the pointer is (the cards moved under it)
 
         /** The pointer is over card i now (-1: none): its lift fades in while the last one's fades out. */
         private void hover(int i) {
@@ -637,6 +641,7 @@ final class Store extends JPanel {
             };
             addMouseListener(mouse);
             addMouseMotionListener(mouse);
+            rehover = Theme.rehover(this, mouse);
             addFocusListener(new java.awt.event.FocusAdapter() {
                 @Override public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
                 @Override public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
