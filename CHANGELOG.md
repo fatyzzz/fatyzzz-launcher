@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.18
+
+- **Clicks no longer need repeating.** The lists in the side panel (All, Favourites, the categories…), the stars, the switches and Install / Update keys in the rows and the repositories in Sources now take a click even when the pointer moves a few pixels between press and release, which a trackpad press often does. Before, such a click was silently dropped and had to be made again.
+
 ## 1.0.17
 
 - **New versions of the launcher and of Patchbay show at once.** Their releases are always read straight from GitHub, not from the hourly index, so a new version no longer waits up to an hour to be offered.
