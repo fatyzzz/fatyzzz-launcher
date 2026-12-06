@@ -1162,18 +1162,16 @@ final class Mods {
                 refreshButtons();
             });
             // the switch, Install and Update sit in the row: a click on them acts on that mod
-            table.addMouseListener(new java.awt.event.MouseAdapter() {
-                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
-                    int r = table.rowAtPoint(e.getPoint()), at = table.columnAtPoint(e.getPoint());
-                    if (r < 0 || at < 0 || busy || !SwingUtilities.isLeftMouseButton(e)) return;
-                    Row row = rows.get(r);
-                    Rectangle cell = table.getCellRect(r, at, false);
-                    int c = table.convertColumnIndexToModel(at);
-                    if (c == SWITCH && row.installed() != null) switchMods(List.of(row), !switchedOn.contains(row.id()));
-                    else if (c == SWITCH && installable(row)) installRows(List.of(row));
-                    else if (c == VERSION && row.rank() == 0 && !unavailable(row)
-                        && e.getX() >= cell.x + cell.width - Cells.keyWidth(table, PatchbayLauncher.t("Update")) - 8) installRows(List.of(row));
-                }
+            Theme.onClick(table, e -> {
+                int r = table.rowAtPoint(e.getPoint()), at = table.columnAtPoint(e.getPoint());
+                if (r < 0 || at < 0 || busy || !SwingUtilities.isLeftMouseButton(e)) return;
+                Row row = rows.get(r);
+                Rectangle cell = table.getCellRect(r, at, false);
+                int c = table.convertColumnIndexToModel(at);
+                if (c == SWITCH && row.installed() != null) switchMods(List.of(row), !switchedOn.contains(row.id()));
+                else if (c == SWITCH && installable(row)) installRows(List.of(row));
+                else if (c == VERSION && row.rank() == 0 && !unavailable(row)
+                    && e.getX() >= cell.x + cell.width - Cells.keyWidth(table, PatchbayLauncher.t("Update")) - 8) installRows(List.of(row));
             });
             // Space flips the selected mods' switch, as it does a switch that has the focus
             table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_SPACE, 0), "switchMod");

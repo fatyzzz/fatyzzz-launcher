@@ -516,15 +516,13 @@ final class Devices {
             Rows.menuOn(table, this::rowMenu);
             table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) { showSelected(); refreshButtons(); } });
             // the switch, Install and Update sit in the row: a click on them acts on that device
-            table.addMouseListener(new java.awt.event.MouseAdapter() {
-                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
-                    int r = table.rowAtPoint(e.getPoint()), c = table.columnAtPoint(e.getPoint());
-                    if (r < 0 || busy || !SwingUtilities.isLeftMouseButton(e)) return;
-                    Row row = rows.get(r);
-                    if (c == 3 && row.rank() != 2) switchDevices(List.of(row.item()), row.rank() == 3);
-                    else if (c == 3) installItems(List.of(row.item()));
-                    else if (c == 2 && row.rank() == 0 && Rows.onUpdateKey(table, e, r, c)) installItems(List.of(row.item()));
-                }
+            Theme.onClick(table, e -> {
+                int r = table.rowAtPoint(e.getPoint()), c = table.columnAtPoint(e.getPoint());
+                if (r < 0 || busy || !SwingUtilities.isLeftMouseButton(e)) return;
+                Row row = rows.get(r);
+                if (c == 3 && row.rank() != 2) switchDevices(List.of(row.item()), row.rank() == 3);
+                else if (c == 3) installItems(List.of(row.item()));
+                else if (c == 2 && row.rank() == 0 && Rows.onUpdateKey(table, e, r, c)) installItems(List.of(row.item()));
             });
             // Space flips the selected devices' switch, as it does a switch that has the focus
             table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_SPACE, 0), "switchDevice");

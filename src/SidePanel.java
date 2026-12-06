@@ -125,15 +125,13 @@ final class SidePanel extends JPanel {
 
     /** A click on the star column turns the row's star on or off, remembers it and runs changed. */
     static void starClicks(JTable table, int column, java.util.function.IntFunction<String> keyOf, java.util.Set<String> starred, String setting, Runnable changed) {
-        table.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent e) {
-                int r = table.rowAtPoint(e.getPoint()), c = table.columnAtPoint(e.getPoint());
-                if (r < 0 || c < 0 || table.convertColumnIndexToModel(c) != column || !SwingUtilities.isLeftMouseButton(e)) return;
-                String key = keyOf.apply(table.convertRowIndexToModel(r));
-                if (!starred.remove(key)) starred.add(key);
-                I18n.remember(setting, String.join(",", new java.util.TreeSet<>(starred)));
-                changed.run();
-            }
+        Theme.onClick(table, e -> {
+            int r = table.rowAtPoint(e.getPoint()), c = table.columnAtPoint(e.getPoint());
+            if (r < 0 || c < 0 || table.convertColumnIndexToModel(c) != column) return;
+            String key = keyOf.apply(table.convertRowIndexToModel(r));
+            if (!starred.remove(key)) starred.add(key);
+            I18n.remember(setting, String.join(",", new java.util.TreeSet<>(starred)));
+            changed.run();
         });
     }
 
@@ -188,8 +186,8 @@ final class SidePanel extends JPanel {
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setToolTipText(entry.label() + " · " + entry.count());
             getAccessibleContext().setAccessibleName(entry.label() + ", " + entry.count());
+            Theme.onClick(this, e -> pick(entry.key()));
             addMouseListener(new MouseAdapter() {
-                @Override public void mouseClicked(MouseEvent e) { pick(entry.key()); }
                 @Override public void mouseEntered(MouseEvent e) { over = true; repaint(); }
                 @Override public void mouseExited(MouseEvent e) { over = false; repaint(); }
             });
@@ -241,8 +239,8 @@ final class SidePanel extends JPanel {
             setPreferredSize(new Dimension(10, ROW));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setFocusable(true);
+            Theme.onClick(this, e -> toggle());
             addMouseListener(new MouseAdapter() {
-                @Override public void mouseClicked(MouseEvent e) { toggle(); }
                 @Override public void mouseEntered(MouseEvent e) { over = true; repaint(); }
                 @Override public void mouseExited(MouseEvent e) { over = false; repaint(); }
             });

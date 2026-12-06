@@ -386,6 +386,22 @@ public final class Theme {
         }, AWTEvent.WINDOW_EVENT_MASK);
     }
 
+    /**
+     * Runs act on a left click, also when the pointer moved a few pixels between press and release:
+     * Swing's mouseClicked is dropped on any move, and a press on a trackpad often moves it a pixel, so a click had to be repeated.
+     */
+    static void onClick(Component c, java.util.function.Consumer<java.awt.event.MouseEvent> act) {
+        c.addMouseListener(new java.awt.event.MouseAdapter() {
+            private Point down;
+            @Override public void mousePressed(java.awt.event.MouseEvent e) { down = SwingUtilities.isLeftMouseButton(e) && !e.isPopupTrigger() ? e.getPoint() : null; }
+            @Override public void mouseReleased(java.awt.event.MouseEvent e) {
+                Point d = down;
+                down = null;
+                if (d != null && SwingUtilities.isLeftMouseButton(e) && d.distance(e.getPoint()) <= 8 && c.contains(e.getPoint())) act.accept(e);
+            }
+        });
+    }
+
     private static void unhover(Container c) {
         for (Component k : c.getComponents()) {
             if (k instanceof AbstractButton b && b.getModel().isRollover()) b.getModel().setRollover(false);

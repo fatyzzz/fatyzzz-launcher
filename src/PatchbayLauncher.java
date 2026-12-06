@@ -2128,9 +2128,7 @@ public final class PatchbayLauncher {
         launcherLink.setForeground(Theme.ACCENT);
         launcherLink.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         launcherLink.setToolTipText(t("What's new, and updating the launcher"));
-        launcherLink.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent e) { showLauncherPage(); }
-        });
+        Theme.onClick(launcherLink, e -> showLauncherPage());
         launcherLink.setVisible(false);
     }
 

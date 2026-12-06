@@ -837,9 +837,14 @@ final class Sources {
             row.add(text, BorderLayout.CENTER);
             row.getAccessibleContext().setAccessibleName(x.repo());
             java.awt.event.MouseAdapter pick = new java.awt.event.MouseAdapter() {
-                @Override public void mouseClicked(java.awt.event.MouseEvent e) { if (SwingUtilities.isLeftMouseButton(e)) pick(x, inFound); }
-                @Override public void mousePressed(java.awt.event.MouseEvent e) { menu(e); }
-                @Override public void mouseReleased(java.awt.event.MouseEvent e) { menu(e); }
+                private Point down; // a click survives a small move between press and release (mouseClicked doesn't)
+                @Override public void mousePressed(java.awt.event.MouseEvent e) { down = SwingUtilities.isLeftMouseButton(e) && !e.isPopupTrigger() ? e.getLocationOnScreen() : null; menu(e); }
+                @Override public void mouseReleased(java.awt.event.MouseEvent e) {
+                    Point d = down;
+                    down = null;
+                    if (d != null && SwingUtilities.isLeftMouseButton(e) && d.distance(e.getLocationOnScreen()) <= 8) pick(x, inFound);
+                    menu(e);
+                }
                 private void menu(java.awt.event.MouseEvent e) {
                     if (!e.isPopupTrigger()) return;
                     JPopupMenu menu = Theme.menu();
