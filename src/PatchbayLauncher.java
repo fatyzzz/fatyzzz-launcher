@@ -22,7 +22,7 @@ import java.util.zip.ZipEntry;
  * Not affiliated with Patchbay's author or with Bitwig GmbH.
  */
 public final class PatchbayLauncher {
-    static final String VERSION = "1.0.18";
+    static final String VERSION = "1.0.19";
     static final String APP_NAME = "fatyzzz Launcher";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
     static String t(String en) { return I18n.t(en); }
@@ -2566,8 +2566,13 @@ public final class PatchbayLauncher {
      * Downloads, checks and unpacks our automap pack for this jar's build into maps/. Null when the release has none
      * that Patchbay would pick for this jar (an early-access build with a release's version, say).
      */
+    /** Our pack's name for a jar's build: "6.2 Beta 1" on macOS is macos-6.2-Beta-1-auto1, as the packs are released. */
+    static String mapName(Compat.JarId jar) {
+        return jar.platform() + "-" + jar.version().replaceAll("[^A-Za-z0-9_.-]", "-") + "-auto1";
+    }
+
     static Path downloadMap(Path root, Path jarPath, Compat.JarId jar, Consumer<String> status) throws IOException, InterruptedException {
-        String name = jar.platform() + "-" + jar.version() + "-auto1", file = name + MAP_SUFFIX;
+        String name = mapName(jar), file = name + MAP_SUFFIX;
         Path tmp = Files.createTempDirectory(root.resolve("maps"), ".download-");
         try {
             Path zip = tmp.resolve(file);
@@ -3297,6 +3302,8 @@ public final class PatchbayLauncher {
                 Compat.Build b617 = new Compat.Build("macos-6.1.7", "6.1.7", "macos", null, null), b62 = new Compat.Build("macos-6.2-Beta-1", "6.2-Beta-1", "macos", null, null);
                 Compat.Target t = new Compat.Target("6.2-Beta-1", "macos", "p", b62, List.of(b617, b62), Set.of("macos-6.1.7"), null);
                 check(Mods.verdict(t, "6.2-Beta-1", "macos", info).state() == Compat.State.NATIVE, "the variant wins on 6.2");
+                check(mapName(new Compat.JarId("6.2 Beta 1", "f".repeat(40), "macos", "")).equals("macos-6.2-Beta-1-auto1")
+                    && mapName(new Compat.JarId("6.1.10", "f".repeat(40), "windows", "")).equals("windows-6.1.10-auto1"), "the released pack's name for a beta and a release");
                 Mods.Info root = new Mods.Info("X", "", "", List.of(), "6.1.7", "macos", "universal", List.of());
                 check(Mods.verdict(t, "6.2-Beta-1", "macos", root).state() == Compat.State.TRANSLATED, "the root alone is translated");
             } finally {

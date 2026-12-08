@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.19
 
+- **Ready map for Bitwig 6.2 Beta 1.** The launcher now finds the published 6.2 Beta 1 map pack (its version has spaces in the name, so the download was looked up under the wrong name and the map was built on your computer instead).
 - **Mods with a build for a newer Bitwig.** A mod can ship extra builds in `variants/<build>/` (for example one for Bitwig 6.2 Beta 1 next to its 6.1 build). The list now counts them, so such a mod shows as available on 6.2 instead of "can't run", both installed and before install.
-- **Better maps for new Bitwig versions.** The bundled automap is the current one: it also translates methods whose return type became a subtype and recovers more renamed members, so more mods work on a Bitwig without an official map yet.
+- **Better maps for new Bitwig versions.** The bundled automap is the current one: it also translates methods whose return type became a subtype and recovers more renamed members, so more mods work on a Bitwig without an official map yet. It also confirms a weak superclass match through its subclasses and tells apart members of the same shape by what they call, which lets Notifications and the mods that need it load on 6.2 Beta 1.
 
 ## 1.0.18
 
