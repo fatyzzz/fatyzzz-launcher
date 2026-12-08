@@ -64,7 +64,7 @@ final class Mods {
         return category.isEmpty() ? name : name.substring(name.indexOf(": ") + 2).strip();
     }
     /** What a mod's manifest says about it. */
-    record Info(String name, String author, String description, List<Requirement> requires, String builtFor, String builtPlatform, String builtArch) { }
+    record Info(String name, String author, String description, List<Requirement> requires, String builtFor, String builtPlatform, String builtArch, List<Info> variants) { }
 
     /** Mod ID to its display name, from the table in a release's notes ("| Name | `file.zip` | notes |"). */
     static final Map<String, String> NAMES = new java.util.concurrent.ConcurrentHashMap<>();
@@ -86,23 +86,53 @@ final class Mods {
         String name = Json.text(mod, "name"), author = Json.text(mod, "author"), description = Json.text(mod, "description");
         Map<String, Object> built = manifest.get("built_against") instanceof Map ? Json.object(manifest.get("built_against")) : Map.of();
         return new Info(name, author == null ? "" : author, description == null ? "" : description, requirements(manifest),
-            Json.text(built, "bitwig_version"), Json.text(built, "platform"), Json.text(built, "architecture"));
+            Json.text(built, "bitwig_version"), Json.text(built, "platform"), Json.text(built, "architecture"), List.of());
+    }
+
+    /** The best of a mod's root build and its variants on this Bitwig: NATIVE, TRANSLATED, then the root's verdict. */
+    static Compat.Verdict verdict(Compat.Target target, String version, String platform, Info info) {
+        Compat.Verdict best = Compat.check(target, version, platform, info.builtFor(), info.builtPlatform(), info.builtArch());
+        for (Info v : info.variants()) {
+            Compat.Verdict c = Compat.check(target, version, platform, v.builtFor(), v.builtPlatform(), v.builtArch());
+            if (c.state() == Compat.State.NATIVE || c.state() == Compat.State.TRANSLATED && best.state() != Compat.State.NATIVE) best = c;
+        }
+        return best;
+    }
+
+    /** An installed mod's info with the builds in its variants/<build-key>/mod.json (they can make it available where the root build isn't). */
+    static Info localInfo(Path dir) {
+        Info root = infoOf(readManifest(dir.resolve("mod.json")));
+        if (root == null || !Files.isDirectory(dir.resolve("variants"))) return root;
+        List<Info> vs = new ArrayList<>();
+        try (var keys = Files.newDirectoryStream(dir.resolve("variants"), Files::isDirectory)) {
+            for (Path k : keys) { Info v = infoOf(readManifest(k.resolve("mod.json"))); if (v != null) vs.add(v); }
+        } catch (IOException | RuntimeException none) { /* no variants readable: the root alone */ }
+        return new Info(root.name(), root.author(), root.description(), root.requires(), root.builtFor(), root.builtPlatform(), root.builtArch(), vs);
     }
 
     /**
      * A mod's manifest from its source repository (the release list has file names only), kept in
      * the launcher's cache per version. Null when it can't be had; the list works without it.
      */
-    static Info fetchInfo(Available a) {
+    static Info fetchInfo(Available a, String buildKey) {
+        Info root = fetchInfo(a, null, null);
+        if (root == null || buildKey == null) return root;
+        // only the variant for the installed build matters, so ask for just that one (a 404 means the mod has none)
+        Info v = fetchInfo(a, "variants/" + buildKey + "/", buildKey);
+        return v == null ? root : new Info(root.name(), root.author(), root.description(), root.requires(), root.builtFor(), root.builtPlatform(), root.builtArch(), List.of(v));
+    }
+
+    private static Info fetchInfo(Available a, String sub, String key) {
+        String dir = sub == null ? "" : sub;
         try {
-            Path cached = PatchbayLauncher.data().resolve("cache").resolve("modinfo").resolve(a.id() + "-" + a.version() + ".json");
+            Path cached = PatchbayLauncher.data().resolve("cache").resolve("modinfo").resolve(a.id() + "-" + a.version() + (key == null ? "" : "-" + key) + ".json");
             if (!Files.isRegularFile(cached)) {
                 String offline = System.getProperty("launcher.fixtures");
                 if (offline != null) {
-                    Path local = Path.of(offline, "modinfo", a.id() + ".json");
+                    Path local = Path.of(offline, "modinfo", a.id() + (key == null ? "" : "-" + key) + ".json");
                     return Files.isRegularFile(local) ? infoOf(readManifest(local)) : null;
                 }
-                PatchbayLauncher.download("https://raw.githubusercontent.com/" + a.repo() + "/HEAD/" + a.id() + "/mod.json", cached, null);
+                PatchbayLauncher.download("https://raw.githubusercontent.com/" + a.repo() + "/HEAD/" + a.id() + "/" + dir + "mod.json", cached, null);
             }
             return infoOf(readManifest(cached));
         } catch (IOException | RuntimeException e) {
@@ -1313,7 +1343,7 @@ final class Mods {
             String version = bitwig();
             if (version != null && target == null) return Compat.check(null, version, Platform.suffix(), null, null, null);
             if (info == null) return new Compat.Verdict(Compat.State.UNKNOWN, "");
-            return Compat.check(target, version, Platform.suffix(), info.builtFor(), info.builtPlatform(), info.builtArch());
+            return Mods.verdict(target, version, Platform.suffix(), info);
         }
 
         /** Gone from its repository: removed, or withdrawn by its author. */
@@ -1602,8 +1632,8 @@ final class Mods {
             Path mods = modsDir();
             new Thread(() -> PatchbayLauncher.each(todo, a -> {
                     if (run != infoRun || infos.containsKey(a.id())) return a;
-                    Info local = mods == null ? null : infoOf(readManifest(mods.resolve(a.id()).resolve("mod.json")));
-                    Info info = local != null ? local : fetchInfo(a);
+                    Info local = mods == null ? null : localInfo(mods.resolve(a.id()));
+                    Info info = local != null ? local : fetchInfo(a, target == null ? null : target.build().key());
                     if (info == null) return a;
                     infos.put(a.id(), info);
                     Sources.authorSeen(a.repo(), "mod:" + a.id(), info.author());
@@ -1713,7 +1743,7 @@ final class Mods {
             installedAt.clear();
             for (String id : have.keySet()) {
                 try { installedAt.put(id, Files.getLastModifiedTime(modsDir().resolve(id).resolve("mod.json")).toMillis()); } catch (IOException | RuntimeException none) { /* no date for it */ }
-                infos.computeIfAbsent(id, k -> infoOf(readManifest(modsDir().resolve(k).resolve("mod.json")))); // its description at once, before the sources answer
+                infos.computeIfAbsent(id, k -> localInfo(modsDir().resolve(k))); // its description at once, before the sources answer
             }
             all.clear();
             for (Available a : catalog.values()) {

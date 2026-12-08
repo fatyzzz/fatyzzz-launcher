@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Mods with a build for a newer Bitwig.** A mod can ship extra builds in `variants/<build>/` (for example one for Bitwig 6.2 Beta 1 next to its 6.1 build). The list now counts them, so such a mod shows as available on 6.2 instead of "can't run", both installed and before install.
+- **Better maps for new Bitwig versions.** The bundled automap is the current one: it also translates methods whose return type became a subtype and recovers more renamed members, so more mods work on a Bitwig without an official map yet.
+
 ## 1.0.18
 
 - **Clicks no longer need repeating.** The lists in the side panel (All, Favourites, the categories…), the stars, the switches and Install / Update keys in the rows and the repositories in Sources now take a click even when the pointer moves a few pixels between press and release, which a trackpad press often does. Before, such a click was silently dropped and had to be made again.

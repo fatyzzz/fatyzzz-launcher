@@ -3284,6 +3284,26 @@ public final class PatchbayLauncher {
         }
 
         /** Patchbay's map choice (stock MapPackCatalog): the one pack for the jar's hash. A re-packed jar's build pack (byBuild): revision, then a unique patch version. */
+        /** A mod made for 6.1.7 with a 6.2 variant: native on 6.2 through the variant, translated on 6.2 without it. */
+        static void variantTest() throws IOException {
+            Path dir = Files.createTempDirectory("variant");
+            try {
+                String m = "{\"mod\":{\"id\":\"x\",\"name\":\"X\",\"version\":\"1\"},\"built_against\":{\"bitwig_version\":\"%s\",\"platform\":\"macos\",\"architecture\":\"universal\"}}";
+                Files.writeString(dir.resolve("mod.json"), m.formatted("6.1.7"));
+                Files.createDirectories(dir.resolve("variants/macos-6.2-Beta-1"));
+                Files.writeString(dir.resolve("variants/macos-6.2-Beta-1/mod.json"), m.formatted("6.2-Beta-1"));
+                Mods.Info info = Mods.localInfo(dir);
+                check(info != null && info.variants().size() == 1 && "6.2-Beta-1".equals(info.variants().get(0).builtFor()), "the variant's manifest is read: " + info);
+                Compat.Build b617 = new Compat.Build("macos-6.1.7", "6.1.7", "macos", null, null), b62 = new Compat.Build("macos-6.2-Beta-1", "6.2-Beta-1", "macos", null, null);
+                Compat.Target t = new Compat.Target("6.2-Beta-1", "macos", "p", b62, List.of(b617, b62), Set.of("macos-6.1.7"), null);
+                check(Mods.verdict(t, "6.2-Beta-1", "macos", info).state() == Compat.State.NATIVE, "the variant wins on 6.2");
+                Mods.Info root = new Mods.Info("X", "", "", List.of(), "6.1.7", "macos", "universal", List.of());
+                check(Mods.verdict(t, "6.2-Beta-1", "macos", root).state() == Compat.State.TRANSLATED, "the root alone is translated");
+            } finally {
+                try (var walk = Files.walk(dir)) { walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
+            }
+        }
+
         static void compatSelectTest() throws IOException {
             Path root = Files.createTempDirectory("compat-select"), maps = root.resolve("maps");
             String r1 = "1".repeat(40), r2 = "2".repeat(40), r3 = "3".repeat(40);
@@ -3742,6 +3762,7 @@ public final class PatchbayLauncher {
             listCacheTest();
             httpCacheAndIndexTest();
             compatSelectTest();
+            variantTest();
             aliasTest();
             releaseRevisionTest();
             cantLoadTest();

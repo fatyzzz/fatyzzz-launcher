@@ -16,9 +16,9 @@ mkdir -p "$OUT/classes"
 
 echo "fatyzzz Launcher $VERSION"
 
-# automap (fatyzzz-tools/automap-rs, built with its cargo targets) goes next to launcher.jar in every package
-AUTOMAP=${AUTOMAP_TARGET:-../fatyzzz-tools/automap-rs/target}
-automap_bin() { [ -f "$AUTOMAP/$1" ] && echo "$AUTOMAP/$1" || { echo "  missing $AUTOMAP/$1 (build fatyzzz-tools/automap-rs first)" >&2; exit 1; }; }
+# automap (../automap-rs, built with its cargo targets) goes next to launcher.jar in every package
+AUTOMAP=${AUTOMAP_TARGET:-../automap-rs/target}
+automap_bin() { [ -f "$AUTOMAP/$1" ] && echo "$AUTOMAP/$1" || { echo "  missing $AUTOMAP/$1 (build ../automap-rs first)" >&2; exit 1; }; }
 
 # 0. every t("...") text has its German and French row
 if command -v python3 >/dev/null; then python3 test/i18n_check.py | grep -v '^unused' >&2 || exit 1; fi
