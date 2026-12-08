@@ -902,6 +902,7 @@ public final class PatchbayLauncher {
         startMore.getAccessibleContext().setAccessibleName(startMore.getToolTipText());
         startMore.addActionListener(e -> {
             JPopupMenu m = startMenu();
+            showBitwigChoices(m);
             Path where = Platform.currentBitwig(); // the path as a tip: Bitwig may have moved since the menu was made
             bitwigItem.setToolTipText(where != null ? where.toString() : t("Bitwig Studio wasn't found."));
             m.show(startMore, startMore.getWidth() - m.getPreferredSize().width, startMore.getHeight() + 4);
@@ -944,6 +945,40 @@ public final class PatchbayLauncher {
         return startMenu;
     }
     private JMenuItem bitwigItem;
+    private final List<JComponent> bitwigChoices = new ArrayList<>();
+
+    /** With more than one Bitwig installed, a line per Bitwig above "Change Bitwig location…", ticked on the one the mods run with. */
+    private void showBitwigChoices(JPopupMenu m) {
+        for (JComponent c : bitwigChoices) m.remove(c);
+        bitwigChoices.clear();
+        List<Platform.Installed> all = Platform.installedBitwigs();
+        if (all.size() < 2) { m.pack(); return; }
+        Path now = Platform.currentBitwig();
+        int at = m.getComponentIndex(bitwigItem);
+        for (Platform.Installed b : all) {
+            String name = "Bitwig Studio " + (b.version() != null ? b.version() : b.exe().toString());
+            JMenuItem line = Theme.tick(name, b.exe().equals(now), on -> useBitwig(b.exe()));
+            line.setToolTipText(b.exe().toString());
+            m.insert(line, at++);
+            bitwigChoices.add(line);
+        }
+        m.pack();
+    }
+
+    /** Runs the mods with this Bitwig from now on: Patchbay's and the launcher's choice, the map and the mod list follow. */
+    private void useBitwig(Path exe) {
+        if (exe.equals(Platform.currentBitwig())) return;
+        try {
+            Platform.chooseBitwig(exe);
+        } catch (IOException ex) {
+            error(ex.getMessage());
+            return;
+        }
+        if (bitwigPath != null) bitwigPath.setText(exe.toString());
+        new Thread(Platform::keepBitwigJar, "keep-bitwig-jar").start();
+        showMap();
+        modsPanel.reload(); // which mods run on this Bitwig
+    }
 
     private void error(String text) {
         if (t("Bitwig Studio.exe wasn't found.").equals(text)) { askForBitwig(); return; } // a choice, not a dead end
@@ -984,6 +1019,7 @@ public final class PatchbayLauncher {
         if (bitwigPath != null) bitwigPath.setText(exe.toString());
         new Thread(Platform::keepBitwigJar, "keep-bitwig-jar").start();
         showMap(); // the map for this Bitwig
+        modsPanel.reload(); // which mods run on this Bitwig
         return true;
     }
     /** The current Bitwig's path in Settings. */
@@ -3248,6 +3284,7 @@ public final class PatchbayLauncher {
             List<Path> found = Platform.registryBitwigs(reg);
             check(found.equals(List.of(Path.of("D:/Bitwig Studio/Bitwig Studio.exe"), Path.of("C:/Program Files/Bitwig Studio/Bitwig Studio.exe"), Path.of("F:/Apps/BWS/Bitwig Studio.exe"))),
                 "registry: newest first; InstallLocation, else DisplayIcon's folder (WOW6432Node), else the uninstaller's; others and MsiExec skipped: " + found);
+            check(List.copyOf(Platform.registryBitwigVersions(reg).values()).equals(List.of("6.1.10", "5.3.13", "4.4")), "registry: each Bitwig with its version, for the pick between installed ones");
             check(Platform.registryBitwigs("ERROR: The system was unable to find the specified registry key or value.").isEmpty(), "registry: a missing key, nothing");
             Path root = Files.createTempDirectory("bitwig-pick");
             String data = System.getProperty("launcher.data"), bmls = System.getProperty("launcher.bmlsettings");

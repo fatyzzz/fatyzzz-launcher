@@ -271,7 +271,10 @@ final class Platform {
      * "Bitwig Studio", newest DisplayVersion first: InstallLocation's, else the folder of DisplayIcon, else of
      * UninstallString (when it names a file there, not MsiExec).
      */
-    static List<Path> registryBitwigs(String regOutput) {
+    static List<Path> registryBitwigs(String regOutput) { return new ArrayList<>(registryBitwigVersions(regOutput).keySet()); }
+
+    /** registryBitwigs with each one's DisplayVersion ("" when none), in the same order. */
+    static LinkedHashMap<Path, String> registryBitwigVersions(String regOutput) {
         record Entry(String version, Path exe) { }
         List<Entry> found = new ArrayList<>();
         Map<String, String> values = new HashMap<>();
@@ -298,9 +301,67 @@ final class Platform {
             if (m.matches()) values.put(m.group(1), m.group(2).strip());
         }
         found.sort((a, b) -> PatchbayLauncher.compareVersions(b.version(), a.version()));
-        List<Path> out = new ArrayList<>();
-        for (Entry e : found) if (!out.contains(e.exe())) out.add(e.exe());
+        LinkedHashMap<Path, String> out = new LinkedHashMap<>();
+        for (Entry e : found) out.putIfAbsent(e.exe(), e.version());
         return out;
+    }
+
+    /** A Bitwig found on this computer: its executable (the form chooseBitwig keeps) and its version as Bitwig names it. */
+    record Installed(Path exe, String version) { }
+
+    /**
+     * Every Bitwig Studio on this computer, newest first, so the user can pick which one the mods run with. macOS: the
+     * "Bitwig Studio*.app" in /Applications, ~/Applications and one folder down (a beta is often kept beside the release
+     * that way); Windows: the installed programs list; Linux: /opt/bitwig-studio*. The chosen one is always in.
+     */
+    static List<Installed> installedBitwigs() {
+        List<Installed> out = new ArrayList<>();
+        if (WINDOWS) {
+            Map<Path, String> found = new LinkedHashMap<>();
+            for (String key : UNINSTALL_KEYS) {
+                try { registryBitwigVersions(run("reg", "query", key, "/s")).forEach(found::putIfAbsent); } catch (IOException | InterruptedException | RuntimeException absent) { /* the next one */ }
+            }
+            found.forEach((exe, v) -> { if (Files.isRegularFile(exe)) out.add(new Installed(exe, v)); });
+        } else if (MAC) {
+            for (String top : new String[] { "/Applications", System.getProperty("user.home") + "/Applications" }) {
+                List<Path> apps = new ArrayList<>();
+                try (var s = Files.list(Path.of(top))) {
+                    for (Path p : (Iterable<Path>) s::iterator) {
+                        String n = p.getFileName().toString();
+                        if (n.startsWith("Bitwig Studio") && n.endsWith(".app")) apps.add(p);
+                        else if (!n.endsWith(".app") && Files.isDirectory(p)) try (var in = Files.list(p)) {
+                            in.filter(q -> q.getFileName().toString().startsWith("Bitwig Studio") && q.getFileName().toString().endsWith(".app")).forEach(apps::add);
+                        } catch (IOException | RuntimeException unreadable) { /* the next one */ }
+                    }
+                } catch (IOException | RuntimeException none) { continue; }
+                for (Path app : apps) {
+                    Path exe = bitwigOfChoice("macos", app);
+                    if (exe != null) out.add(new Installed(exe, macVersion(app)));
+                }
+            }
+        } else {
+            try (var s = Files.newDirectoryStream(Path.of("/opt"), "bitwig-studio*")) {
+                for (Path dir : s) { Path exe = bitwigOfChoice("linux", dir); if (exe != null) out.add(new Installed(exe, dir.getFileName().toString())); }
+            } catch (IOException | RuntimeException none) { /* none there */ }
+        }
+        Path chosen = chosenBitwig();
+        if (chosen != null && out.stream().noneMatch(i -> i.exe().equals(chosen)))
+            out.add(0, new Installed(chosen, MAC ? macVersion(appOf(chosen)) : chosen.getParent().getFileName().toString()));
+        out.sort((a, b) -> PatchbayLauncher.compareVersions(String.valueOf(b.version()), String.valueOf(a.version())));
+        return out;
+    }
+
+    /** The .app a macOS Bitwig executable is in, or null. */
+    private static Path appOf(Path exe) {
+        for (Path p = exe; p != null; p = p.getParent()) if (p.getFileName() != null && p.getFileName().toString().endsWith(".app")) return p;
+        return null;
+    }
+
+    /** A Bitwig .app's own version ("6.1.10", "6.2 Beta 1"), or null. */
+    private static String macVersion(Path app) {
+        if (app == null) return null;
+        try { return run("/usr/bin/plutil", "-extract", "CFBundleShortVersionString", "raw", app.resolve("Contents/Info.plist").toString()).strip(); }
+        catch (IOException | InterruptedException e) { return null; }
     }
 
     private static String unquote(String s) {
