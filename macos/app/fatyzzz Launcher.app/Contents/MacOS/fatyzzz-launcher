@@ -1,7 +1,8 @@
 #!/bin/sh
 # fatyzzz Launcher: starts launcher.jar on the Java inside Bitwig Studio.app (no Java to install).
 # Order: $PATCHBAY_LAUNCHER_JAVA, Bitwig's own Java (native architecture first; any name or folder), $JAVA_HOME,
-# the system Java. Only a Java 21 or later is used.
+# the system Java, Homebrew's, the launcher's own. A Java 22 or later is looked for first everywhere (it gives the tall
+# title bar), then Temurin 25 is downloaded, then a Java 21 is taken.
 CONTENTS=$(cd "$(dirname "$0")/.." && pwd)
 JAR="$CONTENTS/Resources/launcher.jar"
 LOGDIR="$HOME/Library/Application Support/PatchbayLauncher/logs"
@@ -14,8 +15,31 @@ alert() {
   exit 1
 }
 
-ok() { # true when $1 runs and is Java 21 or later (an older one can't run the launcher and would close without a word)
-  [ -n "$1" ] && [ -x "$1" ] && "$1" -version 2>&1 | grep -Eq 'version "(2[1-9]|[3-9][0-9]|[1-9][0-9][0-9])'
+MIN=22
+recent() { # true when $1 runs and is Java $MIN or later (one older than 21 can't run the launcher and would close without a word)
+  [ -n "$1" ] && [ -x "$1" ] || return 1
+  V=$("$1" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -n 1)
+  [ "${V:-0}" -ge "$MIN" ]
+}
+ok() { # recent and with a desktop (java.desktop): Bitwig 6.2's own Java has none, and the launcher's window needs it
+  recent "$1" || return 1
+  R="$(dirname "$(dirname "$1")")/release"
+  if [ -f "$R" ]; then grep -q 'java\.desktop' "$R"; else "$1" --list-modules 2>/dev/null | grep -q '^java\.desktop@'; fi
+}
+# The launcher's own Java when no other fits: Eclipse Temurin 25, downloaded once (22 or newer gives the tall title bar, see MacTitleBar).
+DATA="$HOME/Library/Application Support/PatchbayLauncher"
+OWN_JAVA="$DATA/jre/Contents/Home/bin/java"
+get_java() {
+  if [ "$(uname -m)" = arm64 ]; then A=aarch64; else A=x64; fi
+  T=$(mktemp -d "${TMPDIR:-/tmp}/launcher-jre.XXXXXX") || return 1
+  /usr/bin/osascript -e 'display notification "Downloading Java for the launcher (about 50 MB, once)…" with title "fatyzzz Launcher"' >/dev/null 2>&1
+  echo "$(date '+%Y-%m-%d %H:%M:%S') downloading Temurin 25 ($A)" >>"$LOG"
+  if /usr/bin/curl -fsSL --retry 2 -o "$T/jre.tar.gz" "https://api.adoptium.net/v3/binary/latest/25/ga/mac/$A/jre/hotspot/normal/eclipse" \
+     && /usr/bin/tar -xzf "$T/jre.tar.gz" -C "$T" && D=$(ls -d "$T"/jdk-*/ 2>/dev/null | head -n 1) && [ -x "$D/Contents/Home/bin/java" ]; then
+    rm -rf "$DATA/jre" && mv "$D" "$DATA/jre"
+  fi
+  rm -rf "$T"
+  ok "$OWN_JAVA"
 }
 
 # Every Bitwig Studio on this Mac, one per line: the usual places and names first, then wherever macOS knows
@@ -28,8 +52,8 @@ bitwigs() {
   /usr/bin/mdfind "kMDItemCFBundleIdentifier == 'com.bitwig.studio'" 2>/dev/null
 }
 
+find_java() {
 JAVA=""
-FOUND_BITWIG=""
 if ok "${PATCHBAY_LAUNCHER_JAVA:-}"; then JAVA=$PATCHBAY_LAUNCHER_JAVA; fi
 if [ -z "$JAVA" ]; then
   if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then ARCHS="arm64 x64"; else ARCHS="x64 arm64"; fi
@@ -51,11 +75,22 @@ if [ -z "$JAVA" ]; then
 fi
 if [ -z "$JAVA" ] && [ -n "${JAVA_HOME:-}" ] && ok "$JAVA_HOME/bin/java"; then JAVA="$JAVA_HOME/bin/java"; fi
 if [ -z "$JAVA" ]; then
-  H=$(/usr/libexec/java_home -v 21+ 2>/dev/null) && ok "$H/bin/java" && JAVA="$H/bin/java"
+  H=$(/usr/libexec/java_home -v $MIN+ 2>/dev/null) && ok "$H/bin/java" && JAVA="$H/bin/java"
 fi
+if [ -z "$JAVA" ]; then # Homebrew's openjdk is not in java_home's list; newest first (22+ gives the tall title bar)
+  for J in $(ls -d /opt/homebrew/opt/openjdk*/bin/java /usr/local/opt/openjdk*/bin/java 2>/dev/null | sort -r); do
+    if ok "$J"; then JAVA=$J; break; fi
+  done
+fi
+if [ -z "$JAVA" ] && ok "$OWN_JAVA"; then JAVA=$OWN_JAVA; fi
+}
+FOUND_BITWIG=""
+find_java
+if [ -z "$JAVA" ] && [ -n "$FOUND_BITWIG" ] && get_java; then JAVA=$OWN_JAVA; fi
+if [ -z "$JAVA" ]; then MIN=21; find_java; fi
 if [ -z "$JAVA" ]; then
   if [ -n "$FOUND_BITWIG" ]; then
-    alert "The Bitwig Studio at $FOUND_BITWIG is too old for fatyzzz Launcher, which runs on the Java inside Bitwig Studio and needs Java 21. Install Bitwig Studio 6."
+    alert "No Java for the launcher's window was found. Bitwig Studio 6.2's own Java has no desktop support (6.1's had), and downloading Java failed. Check the connection and open the launcher again, or install a Java 21 or newer (for example Eclipse Temurin)."
   else
     alert "Bitwig Studio was not found on this Mac. fatyzzz Launcher runs on the Java inside Bitwig Studio. Install Bitwig Studio 6 (in Applications), then open fatyzzz Launcher again."
   fi

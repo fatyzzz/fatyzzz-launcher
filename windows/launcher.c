@@ -6,7 +6,9 @@
  *
  * Java, in order: PATCHBAY_LAUNCHER_JAVA; the Bitwig chosen in Patchbay's settings
  * (%LOCALAPPDATA%\BML\bml.properties, bitwig.executable); the newest Bitwig Studio in Windows' list of
- * installed programs; %ProgramFiles%\Bitwig Studio; JAVA_HOME.
+ * installed programs; %ProgramFiles%\Bitwig Studio; JAVA_HOME; javaw.exe on PATH; a private Java in
+ * %LOCALAPPDATA%\PatchbayLauncher\jre, downloaded (Temurin 21 JRE) when none of the others fits. Except for
+ * PATCHBAY_LAUNCHER_JAVA, a Java is used only if its release file lists java.desktop (Swing): Bitwig 6.2's has none.
  *
  * Build: x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s launcher.c resources.o -o "fatyzzz Launcher.exe"
  */
@@ -84,7 +86,28 @@ static int bitwig_from_properties(const wchar_t *file, wchar_t *out, size_t size
     return found;
 }
 
-/* jre\bin\javaw.exe next to a Bitwig Studio.exe; 1 when it exists. */
+/* 1 when the Java of this javaw.exe has java.desktop: its <home>\release MODULES line lists it, or (when
+ * missing_ok) there is no release file. */
+static int has_desktop(const wchar_t *javaw, int missing_ok) {
+    wchar_t home[LONG_PATH];
+    _snwprintf(home, LONG_PATH, L"%ls", javaw);
+    home[LONG_PATH - 1] = 0;
+    parent(home);
+    parent(home);
+    wcsncat(home, L"\\release", LONG_PATH - wcslen(home) - 1);
+    FILE *f = _wfopen(home, L"rb");
+    if (!f) return missing_ok;
+    char line[8192];
+    int found = 0;
+    while (!found && fgets(line, sizeof line, f))
+        found = strncmp(line, "MODULES", 7) == 0 && strstr(line, "java.desktop") != NULL;
+    fclose(f);
+    return found;
+}
+
+static int bitwig_seen; /* a Bitwig's Java was found, even one without java.desktop */
+
+/* jre\bin\javaw.exe next to a Bitwig Studio.exe; 1 when it exists and has java.desktop. */
 static int java_beside(const wchar_t *bitwig_exe, wchar_t *java, size_t size) {
     wchar_t dir[LONG_PATH];
     wcsncpy(dir, bitwig_exe, LONG_PATH - 1);
@@ -92,7 +115,9 @@ static int java_beside(const wchar_t *bitwig_exe, wchar_t *java, size_t size) {
     parent(dir);
     _snwprintf(java, size, L"%ls\\jre\\bin\\javaw.exe", dir);
     java[size - 1] = 0;
-    return is_file(java);
+    if (!is_file(java)) return 0;
+    bitwig_seen = 1;
+    return has_desktop(java, 0);
 }
 
 /* A registry string value, quotes and a trailing ",<icon index>" removed; 1 when non-empty. */
@@ -164,6 +189,15 @@ static int java_from_registry(wchar_t *java, size_t size) {
     return 1;
 }
 
+/* %LOCALAPPDATA%\PatchbayLauncher\jre\bin\javaw.exe (Platform.data() on the Java side); 1 when it exists. */
+static int private_java(wchar_t *java, size_t size) {
+    wchar_t base[LONG_PATH];
+    if (!env(L"LOCALAPPDATA", base, LONG_PATH)) return 0;
+    _snwprintf(java, size, L"%ls\\PatchbayLauncher\\jre\\bin\\javaw.exe", base);
+    java[size - 1] = 0;
+    return is_file(java);
+}
+
 static int find_java(wchar_t *java, size_t size) {
     wchar_t buf[LONG_PATH], file[LONG_PATH];
     if (env(L"PATCHBAY_LAUNCHER_JAVA", buf, LONG_PATH) && is_file(buf)) {
@@ -186,9 +220,10 @@ static int find_java(wchar_t *java, size_t size) {
     if (env(L"JAVA_HOME", buf, LONG_PATH)) {
         _snwprintf(java, size, L"%ls\\bin\\javaw.exe", buf);
         java[size - 1] = 0;
-        if (is_file(java)) return 1;
+        if (is_file(java) && has_desktop(java, 0)) return 1;
     }
-    return 0;
+    if (SearchPathW(NULL, L"javaw.exe", NULL, (DWORD) size, java, NULL) && has_desktop(java, 1)) return 1;
+    return private_java(java, size);
 }
 
 /* An append-only handle to the launcher's log for the child's output; INVALID_HANDLE_VALUE when it can't be made. */
@@ -203,6 +238,40 @@ static HANDLE open_log(void) {
     path[LONG_PATH - 1] = 0;
     SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
     return CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+}
+
+/* Downloads the Temurin 21 JRE into %LOCALAPPDATA%\PatchbayLauncher\jre (via jre.part, then a rename) with
+ * PowerShell, output to the log; 1 when it ran fine. The path comes from $env:LOCALAPPDATA, so no quoting issues. */
+static int download_java(void) {
+    static wchar_t cmd[] = L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \""
+        L"$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';"
+        L"[Net.ServicePointManager]::SecurityProtocol='Tls12';"
+        L"$d=Join-Path $env:LOCALAPPDATA 'PatchbayLauncher';$z=Join-Path $d 'jre.zip';$t=Join-Path $d 'jre.tmp';"
+        L"$p=Join-Path $d 'jre.part';$j=Join-Path $d 'jre';New-Item -ItemType Directory -Force $d|Out-Null;"
+        L"Remove-Item $t,$p -Recurse -Force -ErrorAction SilentlyContinue;"
+        L"Invoke-WebRequest -UseBasicParsing 'https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jre/hotspot/normal/eclipse' -OutFile $z;"
+        L"Expand-Archive $z $t -Force;$s=@(Get-ChildItem $t -Directory);if($s.Count -ne 1){throw 'unexpected zip layout'};"
+        L"Move-Item $s[0].FullName $p;Remove-Item $z,$t -Recurse -Force;"
+        L"Remove-Item $j -Recurse -Force -ErrorAction SilentlyContinue;Rename-Item $p 'jre'\"";
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    ZeroMemory(&si, sizeof si);
+    si.cb = sizeof si;
+    HANDLE log = open_log();
+    if (log != INVALID_HANDLE_VALUE) {
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = log;
+        si.hStdError = log;
+    }
+    DWORD code = 1;
+    if (CreateProcessW(NULL, cmd, NULL, NULL, log != INVALID_HANDLE_VALUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+        if (WaitForSingleObject(pi.hProcess, 15 * 60 * 1000) != WAIT_OBJECT_0) TerminateProcess(pi.hProcess, 1);
+        GetExitCodeProcess(pi.hProcess, &code);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+    if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
+    return code == 0;
 }
 
 int WINAPI wWinMain(HINSTANCE h, HINSTANCE prev, PWSTR args, int show) {
@@ -221,7 +290,14 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE prev, PWSTR args, int show) {
              L"app\\launcher.jar is missing next to the program.\n\nUnpack the whole ZIP file into one folder and start fatyzzz Launcher.exe from there (not from the ZIP preview).");
         return 2;
     }
-    if (!find_java(java, LONG_PATH)) {
+    if (!find_java(java, LONG_PATH) && !(download_java() && private_java(java, LONG_PATH))) {
+        if (bitwig_seen) {
+            fail(L"Java dołączona do Bitwig Studio 6.2 nie obsługuje okien (brak modułu java.desktop), więc fatyzzz Launcher spróbował pobrać Javę 21 i to się nie udało.\n\nZainstaluj Javę 21 (np. Eclipse Temurin z adoptium.net) albo ustaw zmienną środowiskową PATCHBAY_LAUNCHER_JAVA na pełną ścieżkę do javaw.exe. Potem uruchom launcher ponownie.",
+                 L"Die Java von Bitwig Studio 6.2 hat keine Fensterunterstützung (Modul java.desktop fehlt). fatyzzz Launcher hat versucht, Java 21 herunterzuladen, das ist fehlgeschlagen.\n\nInstalliere Java 21 (z. B. Eclipse Temurin von adoptium.net) oder setze die Umgebungsvariable PATCHBAY_LAUNCHER_JAVA auf den vollen Pfad von javaw.exe. Starte den Launcher dann neu.",
+                 L"Le Java fourni avec Bitwig Studio 6.2 ne gère pas les fenêtres (module java.desktop absent). fatyzzz Launcher a essayé de télécharger Java 21, sans succès.\n\nInstallez Java 21 (par ex. Eclipse Temurin sur adoptium.net) ou définissez la variable d'environnement PATCHBAY_LAUNCHER_JAVA sur le chemin complet de javaw.exe. Relancez ensuite le launcher.",
+                 L"The Java that comes with Bitwig Studio 6.2 has no desktop support (no java.desktop module), so fatyzzz Launcher tried to download Java 21, and that failed.\n\nInstall Java 21 (for example Eclipse Temurin from adoptium.net), or set the environment variable PATCHBAY_LAUNCHER_JAVA to the full path of javaw.exe. Then start the launcher again.");
+            return 3;
+        }
         fail(L"Nie znaleziono Bitwig Studio.\n\nfatyzzz Launcher działa na Javie wbudowanej w Bitwig Studio. Zainstaluj Bitwig Studio w zwykłym miejscu (np. C:\\Program Files\\Bitwig Studio) albo ustaw zmienną środowiskową PATCHBAY_LAUNCHER_JAVA na pełną ścieżkę do javaw.exe, np. D:\\Bitwig Studio\\jre\\bin\\javaw.exe. Potem uruchom launcher ponownie.",
              L"Bitwig Studio wurde nicht gefunden.\n\nfatyzzz Launcher läuft mit der Java von Bitwig Studio. Installiere Bitwig Studio am üblichen Ort (z. B. C:\\Program Files\\Bitwig Studio) oder setze die Umgebungsvariable PATCHBAY_LAUNCHER_JAVA auf den vollen Pfad von javaw.exe, z. B. D:\\Bitwig Studio\\jre\\bin\\javaw.exe. Starte den Launcher dann neu.",
              L"Bitwig Studio est introuvable.\n\nfatyzzz Launcher utilise le Java fourni avec Bitwig Studio. Installez Bitwig Studio à l'emplacement habituel (par ex. C:\\Program Files\\Bitwig Studio) ou définissez la variable d'environnement PATCHBAY_LAUNCHER_JAVA sur le chemin complet de javaw.exe, par ex. D:\\Bitwig Studio\\jre\\bin\\javaw.exe. Relancez ensuite le launcher.",

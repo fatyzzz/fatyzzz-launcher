@@ -105,6 +105,11 @@ final class Platform {
         pb.directory(root.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile())).start();
     }
 
+    /** Bitwig 6.2's bundled Java has no java.desktop, so BML's own search finds none; hand it the Java this launcher runs on. */
+    static void ownJava(Map<String, String> env) {
+        if (!WINDOWS && env.get("BML_JAVA") == null) env.put("BML_JAVA", Path.of(System.getProperty("java.home"), "bin", "java").toString());
+    }
+
     /**
      * Starts Bitwig with the given mods the way Patchbay's own Start does, without Patchbay's window: the list goes to
      * state/launch-enabled-mods.txt and the BML_* variables, then launch-bitwig prepares the mods and starts Bitwig.
@@ -121,6 +126,7 @@ final class Platform {
         ProcessBuilder pb = new ProcessBuilder(cmd);
         Map<String, String> env = pb.environment();
         env.put("BML_MOD_SELECTION_ACTIVE", "1");
+        ownJava(env);
         env.put("BML_ENABLED_MODS_FILE", list.toString());
         env.put("BML_ENABLED_MOD_IDS", String.join(",", modIds));
         env.put("BML_TRACE_ENABLED", "0");
@@ -148,6 +154,7 @@ final class Platform {
             "prepare", root.toString(), bitwig == null ? "" : bitwig.toString());
         Map<String, String> env = pb.environment();
         env.put("BML_MOD_SELECTION_ACTIVE", "1");
+        ownJava(env);
         env.put("BML_ENABLED_MODS_FILE", list.toString());
         env.put("BML_ENABLED_MOD_IDS", String.join(",", modIds));
         env.put("BML_TRACE_ENABLED", "0");

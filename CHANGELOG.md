@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.21
+
+- **Starts with Bitwig 6.2 Beta 1 installed.** Bitwig 6.2's own Java has no desktop part, so the launcher's window couldn't open on it. The launcher now skips such a Java: on macOS it takes a Java 22 or newer from Bitwig, JAVA_HOME, the system or Homebrew, else downloads Eclipse Temurin 25 once (about 50 MB); on Windows the same with a downloaded Temurin 21.
+- **Mods are prepared and Bitwig starts on 6.2 Beta 1.** Patchbay looks for a Java with a desktop part too and found none there ("Java 21+ not found"). The launcher now hands Patchbay the Java it runs on (macOS and Linux).
+
 ## 1.0.20
 
 - **Pick which Bitwig the mods run with.** With more than one Bitwig Studio installed (for example 6.1.10 and a 6.2 beta), the menu beside Start Bitwig lists them, the one in use ticked. Picking another one switches Patchbay, the map and the mod list to it. On macOS the launcher looks for `Bitwig Studio*.app` in Applications (also one folder down), on Windows in the installed programs, on Linux in `/opt/bitwig-studio*`.

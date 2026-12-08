@@ -86,6 +86,7 @@ final class Doctor {
             pb.directory(tmp.toFile());
             Map<String, String> env = pb.environment();
             env.put("BML_MOD_SELECTION_ACTIVE", "1");
+            Platform.ownJava(env);
             env.put("BML_ENABLED_MODS_FILE", list.toString());
             env.put("BML_ENABLED_MOD_IDS", String.join(",", mods));
             env.put("BML_TRACE_ENABLED", "0");
