@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.20
+
+- **Pick which Bitwig the mods run with.** With more than one Bitwig Studio installed (for example 6.1.10 and a 6.2 beta), the menu beside Start Bitwig lists them, the one in use ticked. Picking another one switches Patchbay, the map and the mod list to it. On macOS the launcher looks for `Bitwig Studio*.app` in Applications (also one folder down), on Windows in the installed programs, on Linux in `/opt/bitwig-studio*`.
+- **The mod list follows a changed Bitwig.** After "Change Bitwig location…" the list now shows at once which mods run on that Bitwig.
+
 ## 1.0.19
 
 - **Ready map for Bitwig 6.2 Beta 1.** The launcher now finds the published 6.2 Beta 1 map pack (its version has spaces in the name, so the download was looked up under the wrong name and the map was built on your computer instead).
