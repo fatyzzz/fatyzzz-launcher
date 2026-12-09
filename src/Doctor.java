@@ -237,6 +237,13 @@ final class Doctor {
      * The line of Bitwig's log that says why it closed: "crashing" first, then "fatal", then the first exception; null
      * when none. A line ending in ":" takes the next one along (Bitwig puts the message there).
      */
+    /** True when Bitwig's log ends with its normal shutdown line (the user quit it), so earlier errors didn't close it. */
+    static boolean cleanExit(String log) {
+        String t = log.strip();
+        int last = t.lastIndexOf('\n');
+        return t.substring(last + 1).contains("Application event loop has finished");
+    }
+
     static Crash crash(String log) {
         String[] lines = log.split("\\R");
         int at = -1;
@@ -286,6 +293,8 @@ final class Doctor {
         Crash ex = crash("[t info] started\njava.lang.IllegalStateException: boom\n\tat a.B.c(B.java:2)\n");
         if (ex == null || !ex.line().equals("java.lang.IllegalStateException: boom")) throw new AssertionError("Doctor.crash exception: " + ex);
         if (crash("[t info] started\n[t info] Application event loop has finished\n") != null) throw new AssertionError("Doctor.crash on a clean log");
+        if (!cleanExit("x\njava.lang.NoClassDefFoundError: pnB\n[t info] Application event loop has finished\n") || cleanExit("[t info] Application event loop has finished\njava.lang.Error: x\n"))
+            throw new AssertionError("Doctor.cleanExit");
         // Windows output: CRLF line ends, and a closing line after the list
         Map<String, String> w = failures("Preparing 2 mods for Bitwig 6.1.10\r\nPREPARE_FAILED: Selected mods can't load:\r\n"
             + "  Flügel Tool (fluegel-tool) needs a newer map.\r\nRun Patchbay for details.\r\n  Not (a-mod) in the list.\r\n");

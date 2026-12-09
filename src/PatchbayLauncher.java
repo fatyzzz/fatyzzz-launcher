@@ -22,7 +22,7 @@ import java.util.zip.ZipEntry;
  * Not affiliated with Patchbay's author or with Bitwig GmbH.
  */
 public final class PatchbayLauncher {
-    static final String VERSION = "1.0.21";
+    static final String VERSION = "1.0.22";
     static final String APP_NAME = "fatyzzz Launcher";
     /** The release list of the Patchbay source in use (the built-in one unless the user picked another). */
     static String t(String en) { return I18n.t(en); }
@@ -2726,7 +2726,9 @@ public final class PatchbayLauncher {
             boolean stayed = up;
             for (int i = 0; i < 60 && stayed; i++) { Thread.sleep(1000); stayed = bitwigRunning(); }
             boolean ok = stayed;
-            Map<String, String> suspects = ok ? Map.of() : Doctor.suspects(Files.exists(Doctor.bitwigLog()) ? Files.readString(Doctor.bitwigLog()) : "", root.resolve("mods"), ids);
+            String blog = ok || !Files.exists(Doctor.bitwigLog()) ? "" : Files.readString(Doctor.bitwigLog());
+            // quit from Bitwig's menu: its log ends with the clean-exit line, and errors a mod logged earlier didn't close it
+            Map<String, String> suspects = ok || Doctor.cleanExit(blog) ? Map.of() : Doctor.suspects(blog, root.resolve("mods"), ids);
             SwingUtilities.invokeLater(() -> {
                 if (quiet) {
                     // quit by hand, or a new start under way: only a mod named in Bitwig's log is worth a word

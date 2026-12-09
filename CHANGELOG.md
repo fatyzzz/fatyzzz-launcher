@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.22
+
+- **No false alarm after quitting Bitwig.** Closing Bitwig in its first minute showed "Bitwig closed right after starting" and named mods from errors they had logged earlier. The launcher now reads the end of Bitwig's log: when Bitwig shut down normally there is no message.
+
 ## 1.0.21
 
 - **Starts with Bitwig 6.2 Beta 1 installed.** Bitwig 6.2's own Java has no desktop part, so the launcher's window couldn't open on it. The launcher now skips such a Java: on macOS it takes a Java 22 or newer from Bitwig, JAVA_HOME, the system or Homebrew, else downloads Eclipse Temurin 25 once (about 50 MB); on Windows the same with a downloaded Temurin 21.
